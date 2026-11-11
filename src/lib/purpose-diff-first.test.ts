@@ -17,6 +17,46 @@ function fixture(withComparison = true) {
     return {input,spec,backend,clauseId:spec.goals[0].clauses[0].id};
 }
 const selection=(clauseId:string, refs:string[])=>({actions:[],clauses:[{clauseId,evidenceRefs:refs,counterEvidenceRefs:[]}],stopReason:'unresolved'});
+it.each(['selected','budget','unresolved'])('rejects first no-read %s completion when an exact source target is exposed, without retry',async stopReason=>{
+ const f=fixture(),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});
+ const invoke=vi.fn(async()=>({...selection(f.clauseId,[]),stopReason}));
+ const onInvalid=vi.fn(({reason})=>{throw new Error(reason);});
+ await expect(localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke,onInvalid})).rejects.toThrow('localization_schema');
+ expect(invoke).toHaveBeenCalledOnce();expect(onInvalid).toHaveBeenCalledOnce();expect(f.backend.readBlob).not.toHaveBeenCalled();repo.dispose();
+});
+it('uses the same conditional first-read contract in provider and server, preserving input and patch policy',async()=>{
+ const {purposeRequestSchema,purposeProviderInput}=await import('./purpose-provider'),Ajv=(await import('ajv')).default;
+ const f=fixture(),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});let first:any;
+ const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke:async(q:any)=>{
+  const l=q.localization;if(l.round!==0)return selection(f.clauseId,l.selectionSources.map((e:any)=>e.id));
+  first=structuredClone(l);const target=l.diff.hunks[0].targets.find((t:any)=>t.side==='head'),action={targetId:target.id,startLine:1,endLine:2,clauseId:f.clauseId};
+  for(const schema of [purposeRequestSchema(q),localizationRequestSchema(f.spec,false,true,l)]){
+   const valid=new Ajv().compile(schema);expect(valid(selection(f.clauseId,[]))).toBe(false);
+   expect(valid({actions:[action],clauses:[],stopReason:'continue'})).toBe(true);
+  }
+  const before=JSON.stringify(q),sent=JSON.parse(purposeProviderInput(q)[1].content);expect(JSON.stringify(q)).toBe(before);
+  expect(sent.localization.diff.hunks[0].patchOmitted).toBe('inspect_source');expect(sent.localization.diff.hunks[0]).not.toHaveProperty('patch');
+  return {actions:[action],clauses:[],stopReason:'continue'};
+ }});
+ expect(result.evidence).toHaveLength(1);expect(result.calls).toBe(2);
+ const candidates=[{...first,round:1},{...first,selectionSources:[{id:'pe_existing'}]},{...first,readOutcomes:[{outcome:'unavailable'}]},{...first,results:[{resolution:'source_unavailable'}]},
+  {...first,initial:{changed:[]}},{...first,diff:{...first.diff,hunks:[]}},
+  {...first,diff:{...first.diff,hunks:first.diff.hunks.map((h:any)=>({...h,targets:h.targets.map((t:any)=>({...t,revision:'e'.repeat(40)}))}))}},
+  {...first,diff:{...first.diff,hunks:first.diff.hunks.map((h:any)=>({...h,before:null,after:{startLine:0,endLine:0}}))}}];
+ for(const l of candidates)expect(new Ajv().compile(localizationRequestSchema(f.spec,false,true,l))(selection(f.clauseId,[]))).toBe(true);
+ expect(new Ajv().compile(localizationRequestSchema(f.spec,true,true,first))(selection(f.clauseId,[]))).toBe(true);
+ expect(new Ajv().compile(localizationRequestSchema(f.spec,false,false,first))({actions:[],clauses:[],stopReason:'unresolved'})).toBe(true);repo.dispose();
+});
+it.each(['absent_target','read_unavailable','already_acquired'])('allows honest no-action completion with %s',async kind=>{
+ const f=fixture();if(kind==='absent_target')f.backend.manifest.mockImplementation(async(_side:any,revision:string)=>({repository:'acme/work',revision,treeSha:'c'.repeat(40),complete:true,entries:[]}));
+ if(kind==='read_unavailable')f.backend.readBlob.mockResolvedValue(null as any);
+ const repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});
+ const read={kind:'inspect' as const,view:'source' as const,targetId:repo.initial().changed.find(f=>f.side==='head')?.id??'lf_none',startLine:1,endLine:2,clauseId:f.clauseId,cursor:0,literal:''};
+ if(kind==='already_acquired')await repo.execute(read);
+ const onInvalid=vi.fn(),result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',onInvalid,invoke:async(q:any)=>q.localization.round===0&&kind==='read_unavailable'?{actions:[{targetId:read.targetId,startLine:1,endLine:2,clauseId:f.clauseId}],clauses:[],stopReason:'continue'}:selection(f.clauseId,q.localization.selectionSources.map((e:any)=>e.id))});
+ expect(onInvalid).not.toHaveBeenCalled();expect(result.evidence.length).toBe(kind==='already_acquired'?1:0);expect(result.calls).toBe(kind==='read_unavailable'?2:1);
+ if(kind==='read_unavailable')expect(result.coverage.readOutcomes[0].outcome).toBe('unavailable');repo.dispose();
+});
 it('starts from original diff without downloading all hunks, binds only selected source, and preserves merge-base identity',async()=>{
     const f=fixture(), repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});
     const seen:any[]=[];
@@ -82,7 +122,7 @@ it.each([false,true])('passes bounded diff/read facts through one final assessme
  const r=await assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),{mode:'shadow',flow:'explore_final_v1',frozenSpec:f.spec,...(staged?{stageProviders:{purpose:async()=>{throw Error('frozen_spec_must_skip_extraction');},exploration:provider,final:provider}}:{provider}),localization:{mode:'ai',backend:f.backend}});
  expect(seen.map(q=>q.stage)).toEqual(['locate','locate','assess']);
  const final=seen.at(-1);expect(final.spec).toEqual(f.spec);
- expect(Object.keys(final.coverage)).toEqual(['omittedEvidence']);
+ expect(Object.keys(final.coverage)).toEqual(['omittedEvidence','changeInventory']);
  expect(final).not.toHaveProperty('localization');expect(final).not.toHaveProperty('executionSignals');
  const facts=(r.assessment as any).facts;
  expect(facts.coverage.diffCoverage.hunks[0].evidenceRefs).toEqual([final.evidence[0].id]);
@@ -95,8 +135,9 @@ it('limits slim reads to changed-file source and rejects old tool/justification 
         const f=fixture(),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});
         const invoke=vi.fn(async(q:any)=>{const l=q.localization,h=l.diff.hunks[0],target=l.initial.changed.find((t:any)=>t.side==='head');
             return {actions:[{kind:kind==='root_browse'?'browse':'inspect',targetId:kind==='root_browse'?'ld_unissued':target.id,view:kind==='root_browse'?'none':'outline',startLine:0,endLine:0,cursor:0,literal:'',clauseId:f.clauseId,question:'Q',knownRefs:[h.id],reportImpact:'R'}],clauses:[],stopReason:'continue'};});
-        const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke});
-        expect(result.limitations).toContain('localization_invalid');expect(result.limitations.some(r=>r==='localization_schema'||r==='localization_scope_expansion')).toBe(true);expect(f.backend.readBlob).not.toHaveBeenCalled();expect(result.evidence).toHaveLength(0);repo.dispose();
+        const onInvalid=vi.fn();
+        const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke,onInvalid});
+        expect(result.limitations).toContain('localization_invalid');expect(result.limitations).not.toContain(onInvalid.mock.calls[0][0].reason);expect(onInvalid.mock.calls[0][0].reason).toMatch(/^localization_(schema|scope_expansion)$/);expect(f.backend.readBlob).not.toHaveBeenCalled();expect(result.evidence).toHaveLength(0);repo.dispose();
     }
     const f=fixture(),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal}),span=buildPurposeSources(f.input).spans[0].id;
     const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke:async(q:any)=>{const l=q.localization;

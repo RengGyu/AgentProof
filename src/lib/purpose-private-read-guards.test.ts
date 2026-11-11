@@ -30,7 +30,7 @@ function fixture(delayed=false){
     throw Error('Unexpected network endpoint');
   });
   vi.stubGlobal('fetch',transport);
-  const runtime=createRuntimePurposeOptions(input,{env:{DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>input});
+  const runtime=createRuntimePurposeOptions(input,{env:{AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>input});
   const open=(backend=runtime.localization!.backend,authorize=runtime.authorizePrivate!)=>createPurposeRepository(input,backend,{signal:new AbortController().signal,authorizePrivate:authorize});
   const inspect=(targetId:string)=>({kind:'inspect' as const,view:'source' as const,targetId,clauseId:'c',startLine:1,endLine:1,cursor:0,literal:''});
   return {state,input,grant,status,visible,transport,runtime,open,inspect,reset(){grant.mockClear();status.mockClear();visible.mockClear();transport.mockClear();}};
@@ -50,17 +50,18 @@ it('assessment invoke still rejects a proposal when authority is revoked during 
   expect(provider).toHaveBeenCalledOnce();
 });
 
-it('runtime DeepSeek provider leaves the adjacent pre/post checks to the assessment invoke and calls no budget RPC',async()=>{
+it('runtime Luna authorizes around count/generation and keeps paid admission/settlement',async()=>{
   vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.fixture');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','SERVICE_CANARY');
   const c=fixture(),order:string[]=[];c.visible.mockImplementation(async()=>{order.push('authorize');return true;});
-  const config={timeZone:'UTC',krwPerUsd:'1500',validUntil:'2099-01-01T00:00:00Z',prices:{'deepseek/deepseek-flash':{inputUsdPerMillion:'0.3',outputUsdPerMillion:'1.2',callReserveKrw:'1000',source:'https://api-docs.deepseek.com/quick_start/pricing/'}}};
+  const config={timeZone:'UTC',krwPerUsd:'1500',validUntil:'2099-01-01T00:00:00Z',prices:{'openai/gpt-6-luna':{inputUsdPerMillion:'0.1',outputUsdPerMillion:'0.5',callReserveKrw:'100',source:'https://developers.openai.com/api/docs/models/gpt-6-luna'}}};
   c.transport.mockImplementation(async(url:any,init?:any)=>{
-    if(String(url)==='https://api.deepseek.com/responses'){order.push('transport');return Response.json({model:'deepseek-flash',status:'completed',usage:{input_tokens:100,output_tokens:20,total_tokens:120},output:[{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}]});}
+    if(String(url).endsWith('/input_tokens')){order.push('count');return Response.json({object:'response.input_tokens',model:'gpt-6-luna',input_tokens:100});}
+    if(String(url)==='https://api.openai.com/v1/responses'){order.push('transport');return Response.json({model:'gpt-6-luna',status:'completed',usage:{input_tokens:100,output_tokens:20,total_tokens:120,input_tokens_details:{cached_tokens:0,cache_write_tokens:0}},output:[{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}]});}
     const b=JSON.parse(String(init?.body));if(b.p_action!=='check')order.push(b.p_action);return Response.json({allowed:true,...(b.p_action==='config'?{config}:{})});
   });
   const {withPaidAnalysis}=await import('./paid-budget');
   expect(await withPaidAnalysis('runtime',()=>c.runtime.provider!({stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one',text:'SOURCE_CANARY'}]}} as any,new AbortController().signal))).toEqual({goals:[],ambiguities:[]});
-  expect(order,JSON.stringify(order)).toEqual(['transport']);
+  expect(order,JSON.stringify(order)).toEqual(['authorize','count','authorize','config','reserve','authorize','transport','settle','authorize','close']);
 });
 
 it.each([false,true])('still denies the first entry when revoked, including frozenSpec=%s',async frozen=>{

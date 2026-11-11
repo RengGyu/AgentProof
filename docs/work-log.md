@@ -1420,3 +1420,378 @@
 - Kept and measured the two WIP edits (wide split list 19rem; purpose spacing 20px). Added: reference chip + GitHub + full-path toggle on one grid row (long label wraps inside its chip; opened full path spans below); purpose heading→first section 4px; mobile toolbar shares one row when it fits; cited-code side label and mobile repository chevron no longer wrap.
 - Synthetic Chromium harness (EN/KO multi-purpose with intentMembers, counterevidence, test-only, location-only, legacy; long monorepo paths): mobile report height 390 EN 2669→2264, KO 2642→2237; 360 EN 2748→2375; Details open 390 EN 3501→3008; desktop reader 1668→1632. All 12 viewport/scenario runs: horizontal overflow 0, page errors 0, controls <44px 0, body 16px, code-close focus returns to the reference.
 - Focused tests 53/53 (ReportTopSummary, PrEvidenceReview, RepositoryCommitBrowser, shared-report-copy, reading-workspace), typecheck and build pass. Not covered: real authenticated reports, Safari/macOS fonts, keyboard-only walkthrough beyond close-focus.
+
+### 2026-10-26 Reader points vs code/test evidence notes (purpose_units_v2)
+- Runtime now requests purpose_units_v2: the same final call returns readerPoints (main body: what changes, under which condition, with what result; memberRefs to candidate purpose/condition/exception) and evidenceNotes (mechanism/test, linked by explainsPointIndexes). Reader points occupy the existing changeDescriptions slot; notes are a new optional stored evidenceNotes field shown folded beside their point ("코드·테스트 근거") and after the point in Copy/Markdown. Server rejects notes for missing points and member links to non-members/missing qualifiers (new closed codes). v1/old final parsing and stored reports without notes stay valid; no stored report rewritten.
+- New direct tests 6 (red with start files), related 604 pass (same 6 retained-analysis baseline failures), type/build pass; harness 360/390/1280 no overflow, note code-view focus return fixed (one-way open). Deployed dpl_5w4LUvLYRtQZLxw6cpVbRhSRSohs (snapshot e181f450…, 13 files), rollback dpl_2j5294ZYfN2pmzZtS7bEfYx3SwqU. Actual PR45 run not executed: no signed-in session available to this agent. Evidence /private/tmp/diffevidence-reader-points-claude-20261026/.
+
+
+### 2026-10-26 Purpose JSON output reliability (Sol, local validation then approved deploy)
+- The actual DeepSeek Responses request already matches documented json_schema/name/schema; no unsupported strict flag or proven extraction bug. Keep reasoning exclusion, completed-final selection, legacy complete-fragment joining and strict JSON.parse/schema/ref validation. Purpose instructions now explicitly require one complete JSON object without Markdown/commentary/prefix/suffix; no parsing repair/retry/model call added.
+- Closed JSON-failure metadata only: fixed kind, optional UTF-16 position, UTF-8 bytes, message/text-part counts plus existing allowlisted status/usage. No output text/parser message/key names/stack retained. Unknown engine formats remain unknown/syntax without changing acceptance. All other v2/auth/quote/model/high32768/300deadline/budget/UI contracts unchanged.
+- New checks red9→green; focused141/typecheck/build/diff pass. Evidence /private/tmp/diffevidence-purpose-json-reliability-sol-20261026/. Actual prior malformed response is unavailable; prompt hardening is not a demonstrated fix for that response or a guarantee of model reliability. No paid run authorized/performed.
+- Approved deploy: dpl_G24U7naXBVDi1sFzLuVTuht9Cjky READY/canonical; uploaded288/288 hashes match, safe smoke21/21, runtime/build advisory and diagnostics0. Rollback dpl_5w4LUvLYRtQZLxw6cpVbRhSRSohs. No paid run; original syntax/cause and live recurrence remain unverified.
+
+### 2026-10-27 v2 final input de-duplication and shared evidence notes shown once (local only)
+- v2 final user JSON now sends spec candidates as IDs + sourceRefs (goal id/sourceRefs/authority and spec hashes/ambiguities kept); the first model's restated purpose/conditions/exceptions/obligation/evidenceNeed stay server-side for validation, authority and intentMembers. Sources, evidence, coverage and counter links unchanged; purpose/locate/v1 requests unchanged. Mock input 2344→1820 bytes (spec 1074→550). New v2 requests no longer ask readerPoint memberRefs (extra key is outside the request schema); an older response's memberRefs is still read and validated. v2 selection wording replaced in place (no added sentences).
+- Display: a note object explaining several points, or byte-identical notes (kind, text, ref set) in one clause, shows once under its first point; later points get a 44px link that opens and focuses it; Copy/Markdown print it once plus a reference line. Storage/signature unchanged; distinct kind/text/refs stay separate. Tests red8→green10; related 580 pass (same 6 baseline), type/build pass; harness 360/390/1280. Real-model effect unverified. Evidence /private/tmp/diffevidence-final-input-notes-claude-20261027/. Deployed on user approval: dpl_B6jK7T44nLLnU6QiWA7CgnHsi1tq (snapshot da4e8769…, 6 files), 288/288, smoke pass; rollback dpl_G24U7naXBVDi1sFzLuVTuht9Cjky.
+
+
+### 2026-10-27 Writer comparison experiment (Sol, local only)
+- Approved design /private/tmp/diffevidence-writer-comparison-astra-20261027/result.md. CLI-only scripts compare B formatted final (same E, analysis regenerated) with C writer (same F, original analysis/refs/verdict preserved). Presentation is a checked sidecar; runtime, stored schema, UI and existing report text are unchanged. Addresses are provenance only, not semantic verification.
+- Synthetic behavior/config/docs x ko/en pairs; authored A baseline, no natural-PR quality claim. Max12 attempt slots/immutable ledger, no retry, current DeepSeek Flash/high32768, caller absolute deadline/cancel, active analysis scope, optional current-authorization boundary and safe usage/timing only. No new endpoint/dependency/provider.
+- New24 and related78 pass (one opt-in live batch skipped); typecheck pass. Twelve mock attempts successful; controlled clock30ms=authorization10+transport/body20, not real provider latency. Production code/import graph unchanged, so build/fullsuite not repeated. Existing dirty/HEAD/index preserved.
+- Actual paid comparison BLOCKED before network: current server process has no DEEPSEEK_API_KEY; existing app has no authorized comparison execution route and no deploy is approved. No secret/env download, session extraction or new test endpoint. Actual calls0; real readability/semantic fidelity/provider latency/full300s feasibility UNKNOWN, no adoption/default switch. Evidence/guide: /private/tmp/diffevidence-writer-comparison-sol-20261027/.
+
+### 2026-10-27 Authenticated writer comparison entry (Sol, approved deploy)
+- Connect the completed harness only at /experiments/writer and /api/experiments/writer. Existing durable workspace auth/CSRF, owner/admin and current billing/plan gates; fixed synthetic behavior/config/docs x ko/en, explicit B+C(max2) or B/C(max1). No arbitrary prompt/report/tenant/private selector, no private source read or report mutation. Existing normal analysis/native path unchanged.
+- B/C independent calls share one300s deadline and run concurrently. No retry. Per-instance bounded15min replay/busy/results cache is not durable/cross-instance exactly-once or background completion; network uncertainty uses read-only last-result action. Results/prose/usage/packet hash shown with authored baseline and meaning-preservation limits.
+- New server17/UI3 + related checks113pass/1 explicit-live skip; type/build pass. Mac Chrome local MOCK390/1280 overflow0,44px, pending lock/POST1 and read-only check without extraPOST. Harness usage fields required a type-only narrowing correction for UI. .vercelignore allows only the two required comparison modules; CLI batch/tests stay excluded.
+- Agent actual paid/provider calls0, no DB/commit/push. Approved deploy dpl_4seULP3pzyy2GTxZE63F2qAZmphy READY/canonical, upload294/294; safe smoke24/24; normal-auth Chrome catalog ready with checkbox unchecked/paid0. Rollback dpl_B6jK7T44nLLnU6QiWA7CgnHsi1tq. Result/guide /private/tmp/diffevidence-writer-comparison-release-sol-20261027/. Existing dirty/HEAD/index and ordinary model/high32768/300deadline/advisory/diagnostics0 preserved. Actual model comparison quality is unverified; user explicitly runs it after deployment.
+
+
+### 2026-10-27 — Ordinary PR reader writer (Sol)
+Authorized correction: connect C writer once after real final assessment, within the existing 300s signal; preserve original analysis/verdict/qualifiers/refs and store optional readerPresentation + numeric readerWriting before signing. Main UI/Copy/Markdown use writer prose, original analysis stays in details; old reports unchanged. Focused actual-entry/store/auth/UI/worker and cancellation/privacy mock checks completed, type/build pass; no paid calls. Production READY dpl_5YDybhQnGtVRSj2sEKsg29hdDYgp; snapshot and user PR45 retry instructions: /private/tmp/diffevidence-production-writer-20261027/. Real-model readability/latency/remaining-window success await the user's normal Regenerate.
+
+### 2026-10-27 Isolated PR45 writer lab (not production)
+- User-approved isolated runs with the supplied DeepSeek key (read in-process only): analysis run 1 failed from my repositoryPrivate=false harness override (purpose call only); override removed, run 2 kept the private repo with a scoped local approval that re-reads GitHub visibility by repository id: 209.4s total (final 65.5s, production writer 65.0s). Writer calls 12/12 (1 production + 11 lab), 18 DeepSeek HTTP sends total, upper bound ~$0.11.
+- Best lab config v6 (packet without notes/tests text, selection-first instructions, `from` limited to sent addresses, effort high): PR45 7→4 blocks, ~18–26s writer, core 415/attachValidation/missing-type/plain-body kept; holdouts config-ko/docs-en/behavior-en ok. Production writer and runtime unchanged; not deployed. Evidence /private/tmp/diffevidence-writer-pr45-claude-20261027/.
+
+### 2026-10-27 Single-final v3 format and comparison lab (Claude, isolated, not production)
+- `purpose_units_v3` final: title/points/unconfirmed/verdict/counter refs only, no writer. Stored as existing purpose/changeSummary (title + point-ref union)/changeDescriptions plus new optional `unconfirmed` (label 확인되지 않음/Not confirmed, main body after points); signing unchanged; legacy v2/readerPresentation reports validate and render as before. Runtime selector unchanged (v2 + writer).
+- Lab `scripts/v3-final-lab.ts`: real purpose+locate stops at the final request (packet 0600 under /private/tmp, deleted by cleanup), then v2 baseline and v3 finals on that same request; caps 3 collections/9 finals, fact sheet first, review before a second v3, stops on 2 validator failures or 2 wrong v3 for one case. Key from process env only.
+- No-network: new 9 + 7 tests pass (4 paid entries skipped); related 43 files 797 pass with 2 pre-existing `purpose-diff-first` failures (v1 coverage `changeInventory`); typecheck/build pass. Paid calls 0; v3 efficacy unverified. Handoff /private/tmp/diffevidence-v3-final-claude-20261027/handoff.md (Sol runs S0–S2).
+
+
+### 2026-10-28 — Isolated v3 live evaluation (Sol)
+Authorized source-first PR45 +2 public PR experiment, no production switch. S0 facts/code frozen before calls.3 collections/3 finals=13 DeepSeek provider calls; writer/retry0. PR45 v2 77.146s/v3 63.575s on identical packet: v3 preserves the missing option condition but still has7 technical points+3 out-of-purpose unknowns. Public cache collection JSON failure and config v2 final schema/type failure caused operator stop at2 observed validation failures; config v3/second v3 attempts not run. NO_GO; full3-case accuracy/time acceptance remains unfulfilled. Only lab observer allowlist/count privacy fix +regression;8 mock pass/type/diff pass, previous product checks not repeated. Raw packets/source copies cleaned, key scan false, HEAD/index/unrelated dirty and v2+writer runtime preserved. Full outputs/facts/measurements/stop evidence: /private/tmp/diffevidence-v3-evaluation-sol-20261028/.
+
+### 2026-10-28 — Summary integration (Sol, local only)
+- Existing v2+writer input now preserves explicit evidence-note point links as transient `explains` addresses, once per note. Replaced ko/en writer editing rules with outcome-based summaries that keep material conditions/exceptions beside the behavior; no inferred merge, new model stage, stored schema or UI change. Original frozen analysis/hash/ref tables and full details remain unchanged; isolated v3 preserved.
+- New source-facts-authored PR45 regressions plus behavior/config/docs enko and legacy cases; 79 focused +7 signed-entry/store/auth/export checks pass, typecheck/build/diff pass. No full-suite claim; scoped entry run skips55 unrelated cases. Paid0/deploy0. Actual prose/semantic improvement remains unverified without a separately authorized model run. Evidence: /private/tmp/diffevidence-summary-integration-sol-20261028/.
+
+### 2026-10-28 Report-level reader summary (Claude, isolated, not production)
+- Writer `format:'summary'`: same input/model/high/32768/deadline/one call; output `summary:[{text,from:[{clauseId,address}]}]` may combine units or omit background; short prompt keeps independent outcomes, conditions/exceptions/counterevidence and per-purpose verdicts (no overall verdict). Stored optional `readerSummary={version:1,blocks}` with server-derived refs re-checked on read; clauses/verdicts/SHAs/references unchanged; signing unchanged. UI/Copy/Markdown top = summary, details = each purpose's original analysis and verdict; legacy reports unchanged. Runtime still per-unit writer.
+- Lab `scripts/reader-summary-lab.ts` (cap 4, key from env, files 0600) + gated entry. No-network: new 8 pass; related 46 files 817 pass with the 2 pre-existing `purpose-diff-first` failures; typecheck/build pass. Paid calls 0; effect unverified. Handoff /private/tmp/diffevidence-reader-summary-claude-20261028/handoff.md.
+
+### 2026-10-28 Report summary prompt fix after the real 4-call run (Claude, isolated)
+- Cause in the exact summary prompt: it reused the per-unit "explain the supplied analysis; purposes and verdicts fixed" frame and the "change/test are candidate changes to summarize" tail, with no task or length target, so outputs restated each purpose verdict and listed mechanisms/tests. Summary format now has its own short task (top-of-report change sentences, usually 2–3, more only for independent changes; no purpose/verdict/analysis/test/metadata introduction; important unknown/contradiction/exception as its own sentence; proof in from) plus one different-topic example checked against the real validator. Per-unit prompt byte-identical; input/schema/API/model/high/32768/validation/storage/runtime unchanged; no length gate or cut.
+- Harness-only closed rejection reason (json/size/schema+keyword/field/secret_pattern/unsafe_text/duplicate_from/unknown_pair/cannot_write + counts); public error codes unchanged; no output text kept. Over-600 text is a schema maxLength failure. Earlier I1 cause remains unknown. New/updated 10 + related 186 tests pass; type/build pass. Paid calls 0; effect unverified. Handoff /private/tmp/diffevidence-summary-fix-claude-20261028/handoff.md.
+
+### 2026-10-28 Summary prompt finishing edit (Claude, isolated)
+- After the v2 real run (shorter outputs; one wrong merge of two documented facts under one negation; repeated general review limits): summary-only text now targets newly changed results and important independent changes, allows one precise sentence for preserved behavior without restating unchanged branches, forbids joining facts with different conditions/negations under one qualifier, and keeps only limits that change a summarized change or requested outcome. Example/input/schema/validation/per-unit prompt/API/model/runtime unchanged; no PR-specific wording. Related 55 tests pass, typecheck pass; paid calls 0, effect unverified. Handoff /private/tmp/diffevidence-summary-fix3-claude-20261028/handoff.md.
+
+### 2026-10-28 Model input view reduction and single freshness re-collection (Claude, local)
+- `purposeProviderInput` now sends a transmitted copy (server request objects untouched): author spans without `textHash`/`canonicalAliases` (purpose compile re-reads aliases server-side); evidence without `repositoryHash`/`rawHash`/`contentHash` and the constant `completeness`/`collection`; diff-first locate tool results without the generic `capabilities` block and with evidence already in `selectionSources` sent as `{id}`. Kept: span id/kind/sourceUnitId/authority/text/offsets, evidence id/path/side/revision/lines/code/clauseIds, read outcomes/failures, spec, limits, protocol. Fixed synthetic input (purpose + 2 locate + v2 final) user payload 59,225 → 48,277 bytes; system prompts unchanged; tokens/latency not measured.
+- With a writer, the current-input re-collection runs once after the writer (stale/head-moved/missing input and revoked private grant still block); without a writer (incl. v3 and shadow) the existing pre-return check stays. New 5 tests + updated reader-points expectation; related suites pass except pre-existing `purpose-diff-first` (2) and workspace-server queued/retained (8, same on the start snapshot); typecheck/build pass.
+
+### 2026-10-28 Diff-first minimal reading and duplicate patch omission (Claude, local)
+- Locate (diff-first) instruction now starts from core changed hunk ranges and extends with inspect only for a needed condition/exception/definition/test setup. Transmitted locate view omits a hunk patch only when the hunk is complete and every needed side (head for after, base for before) is fully covered by same-request selectionSources with the same path/side/revision and an exact whole-line interval; the hunk keeps coordinates, targets, coveredBy and removedLines/addedLines. Incomplete/one-sided/other revision-side-path/partial/truncated/budget-omitted/unverified-before/legacy/final keep the patch; server diff and evidence objects unchanged.
+- New 4 tests (conditions, each fallback, original unchanged, actual locate rounds); related suites pass except the known 2 + 8 preexisting failures; typecheck/build pass. Fixed synthetic input: locate round-2 user payload 16,459 → 15,868 bytes, locate system prompt +309 bytes per call; tokens/latency/quality unverified. Handoff /private/tmp/diffevidence-diff-dedup-claude-20261028/handoff.md.
+
+### 2026-10-29 Selective diff input and document provenance (Sol, local)
+- Model-facing diff-first locate keeps all changed-file/hunk navigation, exact revision targets and before/after coordinates; patch bodies are selected through existing inspect only when all needed targets are exposed and before coordinates verified. Unavailable targets keep the original patch; already acquired complete source keeps the coveredBy marker. Server diff/source objects and validation remain unchanged. Author spans now inherit kind/authority/sourceUnitId once per document; exact span IDs/text/offsets retained, hashes/aliases stay server-side. Updated existing instructions, no model/API/output/deadline/store/UI changes.
+- 180 focused tests pass (incl. actual inspect on both revisions, authority/ref linkage, fallbacks and immutability), typecheck/build pass; no full-suite claim. Same-SHA PR7096 reconstructed fixed input: first locate user bytes69,238→31,809; later twelve-interval case80,918→53,210. Original spec/actions unavailable, so not an exact historical replay; tiny-input HTTP body can increase. API latency/quality/token effect unmeasured; paid0/deploy0. Recovery artifacts, incremental diff and next authorized live-test guide: /Users/jeonggyuju/.codex/artifacts/diffevidence-selective-input-sol-20261029/.
+
+### 2026-10-29 Luna analysis runtime (Sol, local only)
+- Purpose/every locate/final now use the verified OpenAI gpt-6-luna/high/32768 profile; count/generation share input/schema/settings. Preserved 64k counted-input cap, current grant/refs/SHA/parser/signed-store boundaries, exact uncached usage, reserve/settle/close and unknown-usage reservation. Purpose/final reuse remaining overall300s; locate60/90s unchanged. No fallback. Existing separate DeepSeek writer/high/32768 and its key remain unchanged; no expression/prompt/schema tuning. Explicit server AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED=1 is required, as are the real OpenAI price/reserve/ledger settings (not verified/applied here).
+- 284 focused +5 worker +57 retained-entry tests pass;5 pre-existing UI/export literal assertions reproduced with pre-task runtime/provider/test sources. Typecheck/build pass; paid calls/deploy/DB/Git changes0. Prior dirty/index/HEAD preserved. Evidence and exact settings/limits: /Users/jeonggyuju/.codex/artifacts/diffevidence-luna-runtime-sol-20261029/result.md.
+
+### 2026-10-29 Shared final evidence and summary branches (Sol, local + isolated live test)
+- Final transmitted view alone omits evidence.clauseIds; source/IDs/revision/coordinates, server originals, locate and known-counter links remain. Replaced active v2 shared-evidence instruction and report-summary KO/EN sentence-pressure rules; legacy per-unit writer/schema/from/refs/model/deadlines unchanged. 113 focused tests, typecheck/build pass.
+- Authorized Luna/high/32768 analysis+report-summary pipelines attempted once each, no retry: Flask6045 EN52.696s completed (both accessor corrections supported; prior false unknown absent); Fastify7137 KO87.266s completed (length-header and consumed-body conditions separated; long error identifier remains); Werkzeug3298 EN99.747s failed at assess/projection purpose_summary_invalid after completed final, before writer.18 generation +18 count calls; no deployment/DB/Git mutation. Third-case final prose was not retained before rejection; exact summary-validator rejection detail remains unknown. Product runtime remains Luna analysis + DeepSeek per-unit writer; lab used Luna summary envelope/metadata sidecar only. Full outputs/metrics/diff/recovery: /Users/jeonggyuju/.codex/artifacts/diffevidence-shared-evidence-summary-sol-20261029/. No further execution authorized by completion.
+
+### 2026-10-29 Completion-contract metadata and closed reasons (Sol, local + isolated live)
+- Removed only localization catch's persisted internal reason; localization_invalid and existing onInvalid detail/fatal runtime policy remain. Added value-free summaryFailure enum (limitation_enum/shape/duplicate_goal/overall_mismatch/assurance_ceiling), retaining public purpose_summary_invalid and the old boolean accepted set. Network-free retained-source repro rejected before/accepted after with signed roundtrip; fatal path still stops before final.594old/new validator cases equivalent;182focused pass/2known unchanged coverage-key baseline failures;typecheck/build/diff-check pass.
+- Lab now uses production-equivalent fatal onInvalid. One Luna/high/32768 analysis+summary pipeline each: exact-SHA Werkzeug3298 EN120.222s, new Windows behavior Werkzeug3309 KO58.998s, docs Fastify7159 EN64.705s;all completed,18generation+18count,total243.925s,retry0. Source/Copy review found a residual documentation-attribution loss in3298summary; no writer/prompt change or universal-stability claim. Original actual failure branch still unknown. Product runtime remains Luna analysis + existing DeepSeek writer; no deployment/DB/Git/price/model-setting change. Protected evidence/result/full outputs/metrics/incremental diff: /Users/jeonggyuju/.codex/artifacts/diffevidence-completion-contract-sol-20261029/. Stop after report.
+
+### 2026-10-29 Provisional counter role, retained candidate source (Sol, local/offline)
+- Active v2 final now distinguishes locate hypotheses, before-state comparison and actual counterexamples. Unit validation retains every counter-candidate source ID in its own candidate unit's final reference union (general/counter/claim/test/note/summary/scope/unconfirmed), without forcing counter labels. Unknown IDs, dropped source IDs, wrong-unit/context hiding and partition/quote/note guards still reject; localization/assessment packet contents, stored schema/legacy/HMAC/UI/authority unchanged. Synthetic base reclassification red3→green;genuine counters and independent unknowns preserved.210focused tests/typecheck/build/diff pass.
+- Protected baseline prompt/parser snapshots + pinned same-packet A/B helper prepared;offline identical request/user/schema/profile check and mocked one-count/one-generation/no-retry guard pass. Temporary0600packets consumed/deleted on success/error. Actual model/API calls0,credentials read0,no deployment/DB/Git mutation. Meaning improvement unverified;actual future packets require newly authorized normal collection,not projected historical reports. Artifacts/result/diff/handoff: /Users/jeonggyuju/.codex/artifacts/diffevidence-counter-role-sol-20261029/. Stop after report;paid comparison is a later task.
+
+### 2026-10-29 V2 final test-only notes (Sol, local/offline)
+- New v2 final requests allow evidenceNotes.kind=test or notes=[]; replaced the existing mechanism/before-after note-writing task with sourced main-body conditions and distinct supplied-test assertions. Legacy mechanism/test parser, stored DTO/signature/UI/Copy, original input/refs/counter/other formats/writer remain unchanged. Runtime test fixture now returns empty notes normally while retaining its invalid-index negative case.
+- 134 related tests pass;1 v3 counter expectation also fails on the pre-task provider/contract snapshots and is left unchanged. Typecheck/build/diff pass. Pinned baseline/candidate prompt/schema/parser and same-packet final helper: input/profile/parser equal, only intended test-kind request enum differs; offline/mock one-count/one-generation/no-repeat and packet cleanup pass. Paid/model/credential reads/deploy/DB/Git mutation0. Meaning improvement unverified; erroneous explanation moving into body/test notes remains a failure criterion. Evidence/handoff: /Users/jeonggyuju/.codex/artifacts/diffevidence-test-notes-sol-20261029/. Stop after report.
+
+
+### 2026-10-29 Luna free report-summary product connection (Sol, local/offline)
+- Normal runtime now pins both analysis and one report-level free writer to gpt-6-luna/high/32768. Existing KO/EN summary instructions unchanged; Luna-only strict result-envelope unwrap reuses exact-pair/schema/ref validation. Writer uses exact count + existing paid admission/settlement and remaining analysis deadline/private rechecks; no fallback or DeepSeek-key requirement. Honest Luna model/usage metadata is stored alongside untouched original analysis; legacy DeepSeek/per-unit/mechanism reports remain readable.
+- 69 focused checks pass; affected worker/queued/native/retained entry checks174 pass (172 +2 language rechecks),3 existing retained-content assertions also reproduce against pre-task source snapshots and remain unchanged. Typecheck/build pass; existing real free outputs3 replayed unchanged through ReportTopSummary and Copy/Markdown on Mac Chrome390/1280 (6 captures, overflow0/exact refs/details preserved); authenticated code-body API not fetched. New model calls/credential reads/DB/env/price/deploy/Git mutation0; production configuration/price/account-contract readiness is a separate next step. Evidence/incremental diff/UI events/replay: /Users/jeonggyuju/.codex/artifacts/diffevidence-luna-summary-product-sol-20261029/. Stop after report.
+
+### 2026-10-30 First source-read contract and closed freshness reasons (Sol, local/offline)
+- Fresh diff-first requests require1–4 inspect actions/zero clauses/continue only when no source or read attempt exists and an exposed exact-revision hunk range is available. Provider schema and server validation share the condition; repository attempt count is metadata only. Legitimate no-target/failed-read/acquired-source/final/legacy exits, no-citable rejection and all read/authority guards remain. No automatic read/repair/retry, patch restoration, prompt/model/profile/deadline change.
+- Existing failure diagnostics now retain allowlisted typed GitHub fetch reason/status and head/base/source-change reasons through causes, separate from providerHTTPStatus; original errors and freshness refusal remain unchanged.21 new failing regressions→pass;158 related pass/2 pre-existing coverage-key assertions reproduced before edits and left unchanged. Typecheck/build/diff-check pass; payload/prompt/profile preservation and canary checks pass. Paid/credential reads/deploy/DB/env/Git mutation0; real completion/semantic improvement untested. Evidence/diff/checks: /Users/jeonggyuju/.codex/artifacts/diffevidence-first-read-diagnostics-sol-20261030/. Stop after report.
+
+
+### 2026-10-30 — Luna production connection and saved-report consent gate
+
+- Scope: owner approved existing tested Luna/high/32768 analysis + free report-summary production connection/deploy and one public saved-report attempt. No extra tuning, commit/push, install/grant changes or paid retry. Known Flask meaning error remains.
+- Deployed validated local web snapshot: 300/300 uploaded SHA-1 matches; READY `dpl_AWw1tRMkLyM4b8Em3npYDHS9B96K` at `https://agentproof-pearl.vercel.app`. Production target/cron deployment agree; other aliases preserved. Prior rollback `dpl_5YDybhQnGtVRSj2sEKsg29hdDYgp`. CLI Git-author gate rejected its default Git-tagged upload; normal authenticated non-Git files API used without author impersonation or access change. Two task-created unpromoted candidates were removed with safe alias protection after a packaging oversight included old recovery tooling/capture; final package excludes these, tests, native sources and caches.
+- Normal root OpenAI key model GET200, secret supplied by CLI stdin only; production key updated and contract flag1/diagnostics runtime+build0/advisory explicit. No secret dump or credential/session extraction. Existing operating Luna prices0.10/0.50 USD per1M, FX1500, reserve100KRW (ceiling34.176), pausefalse, expiry2026-10-31T15:00Z read; budget/RPC/limits/FX/price/expiry not changed.
+- Canonical safe HTTP/auth/logo/CSS checks9/9; prior hash-linked tests/type/build reused, deployment cloud build passed. Actual authenticated public PR122 same-head confirmation submitted once: POST409 github_save_reports_disabled before queue; Saved reports OFF verified in repository settings. New target jobs0, new budget calls0, global accounted3821.914KRW unchanged. Model generation/count0; no new report/store/settlement success claimed.
+- Existing PR122 v2 read/details/ref/code body verified in actual app (README.md head533b43ad994ced329b6691d33c549e9c17b102de,109–116; authenticated code API200); Copy toast observed. This is legacy compatibility, not a new Luna output. Remaining blocker: repository-level Saved reports consent must be enabled before a future authorized generation; left OFF and no PR replacement/retry. Evidence/rollback/provenance: `/Users/jeonggyuju/.codex/artifacts/diffevidence-luna-production-sol-20261030/`.
+
+### 2026-10-30 — Fixture PR candidate audit and finite budget renewal
+
+- Final authorized state: main lifted its extra duplicate-PR restriction. Reposted exact PR45 fixture as https://github.com/RengGyu/agentproof-evaluation-fixtures/pull/49 on codex/replay-body-content-types-20261030; same head7709125b5f2fe51f376e3d52701d12607e3f4a5b /base main fb488c776e92e9c28ba141e143f8f3ff2734e623. Six existing fixture/source/license/test files only,106additions, newcommit0; originalPR45/branches/main unchanged. Exact fixture Node tests5pass; temporary rawfiles removed. Product tree/HEAD/index/dirty and private visibility/consent preserved.
+- Existing auto-analysis/save/private consent already ON. PR49 job28c5662b was queued at05:16:17.615Z, first attempt failed_retryable analysis_worker_failed at05:17:05.269Z; new reports0/new budgetcalls0 at observation. Direct cause beyond generic fixed code unknown. No manual paid/worker/retry; existing automatic backoff unchanged (runAfter05:19:05.269Z). No new diagnosis/product work started.
+- Budget validUntil renewed once via normal conditional transaction to2026-11-29T05:12:02.854844Z (KST14:12:02.854844),30days from renewal; RPC allowed/readback verified. Other config fingerprint,pausedfalse,FX1500,Luna0.10/0.50/reserve100 and run387/call832 rows unchanged; no second renewal/env/deploy/merge. Initial readback SELECT parsing error corrected without another UPDATE. Evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-fixture-pr-budget-sol-20261030/result.md.
+
+### 2026-10-30 Summary quality writer-only iteration (Claude, not adopted)
+- 24 actual gpt-6-luna/high writer calls (count+generation, local production-SQL budget, no retry) on frozen real analyses; tuning/held-out split fixed before reading outputs. Three prompt rounds (new-behavior-first/merge, claimed-effect caveats, one sentence per item + intent is author request). r3 helped some tuning cases but held-out did not improve (14→13 sentences, 1,855→1,937 chars) and added minor writer errors (cross-unit subject merge, stronger wording, restated review limit). Product prompt restored to start hash; no product change. Main remaining cause is upstream: preserved behavior/caveats/code vocabulary inside final change:* statements. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-summary-quality-claude-20261030/result.md.
+
+### 2026-10-30 Summary quality r2: preserved-behavior enumeration fix (Claude, local, not deployed)
+- Cause from actual outputs: the summary prompt's "separate sentences for branches / do not omit conditions" applied to preserved behavior too, so preserved branches were enumerated (PR49 stored 4 blocks). A view-only hypothesis (drop purpose/intentQualifiers) was falsified on PR49 and reverted. Candidate: three replaced sentences in the summary prompt (write what is new; unchanged behavior is not a change; split only new outcomes by condition, keeping the conditions that make a sentence true). View/schema/refs/model unchanged.
+- 21/24 actual Luna generations (+21 counts): fresh PR49 pipeline (stored-report access unavailable), urllib3#5330 and click#3884 pipelines plus start-prompt writer calls, 2 exploratory. PR49 2→1 sentence, urllib3 2→1, click 2→2 (unchanged items dropped); source-checked, no new writer error; pre-existing: author "strict mode" wording (urllib3), upstream missing show_envvar condition (click). typecheck/build pass; focused tests pass except 2 pre-existing writer-comparison failures. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-summary-quality-claude-20261030/r2/result.md.
+
+### 2026-10-30 Summary quality r3: claim-source boundary candidate, regression, not kept (Claude, local)
+- Prepared summary request sends purpose/intentQualifiers unlabeled (urllib3#5330 "strict mode" lives only in intent). Candidate sentence "claims only from cited statements; intent/title are not evidence" removed strict mode on the #5330 regression, but on unseen urllib3#5305 it hid the primary effect (no OverflowError) because the analysis states the mechanism, not the effect; pydantic-settings#1093 also dropped the empty-list consequence. Worktree restored to the r2 brevity candidate (tests/typecheck pass). 14/16 actual Luna generations (+14 counts). Upstream observation: Armenian intent text in a ko pydantic analysis. Next hypothesis: allow a requested effect only when a cited change statement shows the change that produces it. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-summary-quality-claude-20261030/r3/result.md.
+
+### 2026-10-30 Summary quality r4: balanced claim-source sentence (Claude, local, not deployed)
+- Replaced r2's "use only the supplied statements" with: claims must be supported by cited statements, direct consequences may be paraphrased plainly; purpose/intent/title only guide which supported effect matters, never evidence alone. r2 brevity kept. Regressions: #5330 no "strict mode" (pass), pydantic#1093 empty-list consequence kept (pass), PR49 one sentence (pass), urllib3#5305 accurate but main effect only implied (partial). New click#3865 via normal pipeline: accurate, no inventory or unsupported condition, slightly terser than r2. 11/12 actual Luna generations (+11 counts); focused tests 33/33, typecheck pass. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-summary-quality-claude-20261030/r4/result.md.
+
+### 2026-10-30 — Purpose/result/verdict table with row-scoped evidence (local, not deployed)
+- User requested all assessed purposes as a table and per-row conditions/explanations/refs. Claude implemented the presentation package; root resumed after Claude session limit, completed tests and fixed active-code row focus retention plus mobile caption layout. Source4files: ReportTopSummary/shared-report-copy/report-copy/reading-workspace.css; existing unit verdicts, original analysis, refs, reportSummary and legacy readers preserved. No generation/runtime/schema changes.
+- Related127/127 pass; typecheck/build/diff pass. Wider v3 expectation failure reproduced against start-snapshot modules, unrelated. Native Chrome checked saved PR49 KO and two-purpose Click KO/EN at1200/390, disclosure/keyboard/ref binding/return-focus/Markdown. No authenticated source API in preview. Model calls/deploy/DB/commit/push0; HEAD/index/other dirty preserved. Evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-table-claude-20261030/result.md.
+
+### 2026-10-31 — New natural PR verification; UI owned by user
+- User requested continuation of non-UI testing. Two exact-snapshot public PRs (HTTPX3747 KO, Werkzeug3331 EN), source facts fixed first, normal Luna/high product pipeline each once with isolated production-SQL budget. Both complete; SSR/table/own refs/qualifiers/Copy/Markdown2/2. No model or UI edits, retry0, generation13/count13.
+- Times115.0/96.1s, input58,841/output13,256 (reasoning10,135 included), processing sum211.2s. HTTPX sourced condition/result correct; Werkzeug core removal supported but author old-Windows workaround elevated into broad purpose, so unknown retained. Purpose-boundary calibration is unresolved, not an observed source-false claim or a reason to auto-change verdict. Both outputs1unit, so no new multi-purpose coverage. No deploy/live store/upstream test execution. Product source hashes unchanged. Evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-table-new-pr-20261031/result.md.
+
+### 2026-10-31 Purpose table readability pass (Claude, local, not deployed)
+- Report top is a "PR purpose | Actual change | Verdict" table over stored units (no data/verdict change). Readability pass from rendered saved reports (pytest-15153, uvicorn-3221, werkzeug-3298, pydantic-1093) at 1280px/390px: one visible title ("PR 목적과 실제 수정 비교 · 모델 해석", caption kept for screen readers), regular-weight purpose text, a real 44px "근거 보기/접기" button with a rotating chevron, verdict and button on one line on mobile, and each opened row as one sunken panel under its row with the PR's stated purpose/conditions first, then changes and evidence (duplicate verdict chip removed). Related tests updated to the table contract; only 7 pre-existing failures remain; typecheck/build pass. Detector findings are all in older styles (side stripes, Inter), not changed here. Screenshots /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-table-claude-20261030/screenshots/.
+
+
+### 2026-10-31 — Source-only purpose status and mixed real-PR check
+- Request/scope: assess only collected source; separate core fit, ancillary requirements and excluded execution/environment claims. UI/CSS owned by user and untouched.
+- Local implementation: compatible signed sourceAssessment metadata; supported/core_supported/needs_attention status helpers; existing execution assurance and protections preserved. API/model settings unchanged.
+- Checks: new 5-test scope suite including tenant storage/signature; related wire fixtures updated and focused29 passed; types/build passed. Real5 PR pipelines completed, generation29/count29, no retry. Source scope regression resolved in Werk3331, but Click3782 width condition and Click3334 unreported positional hazard prevent a general accuracy pass. Live teal/red cases not established; deterministic branches pass.
+- No deploy/commit/push/production DB or settings change. UI handoff, exact results and metrics: /Users/jeonggyuju/.codex/artifacts/diffevidence-source-scope-20261031/result.md .
+
+### 2026-11-02 Per-purpose structured rows writer format (Claude, local, not deployed)
+- Optional writer format `rows`: exactly one row per existing interpreted purpose (change sentence + 0–3 notes), addresses limited to the unit's own statements, refs derived server-side; stored as optional per-clause `readerRow` (complete table, interpreted clauses only, not beside readerPresentation); old reports/signing unchanged; runtime/UI unchanged. Short common prompt rules: concrete target/action/condition, no generic caution without a named case, change/notes consistent, unknown not strengthened. Terra/high on 8 frozen Luna analyses (4 ko/4 en, 12 rows): all valid; 7 pass, 1 fail (flask repeats the analysis's false "does not restore" claim; inherited, not writer-invented). 8+8 calls, no retries; input 9,530 / output 3,824 tokens; 62.8 s. New tests 5/5; related suites only 7 preexisting failures; typecheck/build pass. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-rows-claude-20261102/result.md.
+
+### 2026-11-02 Source-grounded per-purpose rows (Claude, local, not deployed)
+- `rows` preparation accepts optional `sources` (exact selected reference lines only: id/path/side/revision/range/line count; anything else refused), sends them with each statement's ref ids and a short source-first rule; default request/schema/storage/runtime/UI unchanged. Same 8 cases, Terra/high, once each, sources re-read in memory and hash-checked (not stored): structure 7/8 (pydantic projection rejection, reason not recorded), content 7/7 accepted pass; flask false note fixed, generic caveats reduced. Input 35,489 vs 9,530 tokens, writer 96.4 s vs 62.8 s (+18.1 s source). Writer suites 49/49, typecheck pass. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-rows-claude-20261102/source/result.md.
+
+### 2026-11-02 Rows rejection reasons and unsupported-note rule (Claude, local, not deployed)
+- Rows projection now records fixed rejection reasons (schema+keyword/field, unsafe_text, secret_pattern, row_coverage, unknown_pair; counts only) and collapses repeated addresses losslessly; prompt adds the transport-dropped contract (single line ≤600 chars, address once) and replaces the notes rule (only cited-material conditions/exceptions/negations/limits; no library/environment-dependent consequences or general disclaimers). Terra grounded rows on 8 frozen analyses (2 regressions + 6 not yet run as rows): 7/8 accepted, content 7/7 (5 remarks); flask no longer assumes library behavior; pydantic rejected with recorded `secret_pattern`, deterministically reproduced as the existing guard matching identifier=value text (guard not relaxed). 8+8 calls; input 23,057 / output 4,864; writer 72.9 s + source 12.5 s. Writer suites 61/61, typecheck pass. Evidence /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-rows-claude-20261102/fix/result.md.
+
+
+## 2026-11-02 — 보안 검출 오탐 축소
+- 요청/범위: 정상 설정 표기를 허용하도록 보고서 비밀값 검출만 좁히고 원문 마스킹 유지. UI/배포/운영 설정 제외.
+- 상태: Claude 구현 후 세션 한도로 중단, 감독 세션이 검증 마무리. redact.ts + redact-detection.test.ts. 관련 58개 통과, 타입/빌드 성공 로그 확인. 전체 suite는 기존 실패와 실행 간 불일치가 남아 clean 주장 안 함.
+- 실제 시험: Terra/high grounded rows 2/2 수락(count2/generation2, 재시도0), 입력4,223/출력672, 요약12.123초+조회3.305초. 이전과 요청 해시 동일. 과거 응답 내용은 미보존이라 특정 문자열 원인은 미확정.
+- 한계/근거: 임의 비밀값 완전 검출 보장 없음. 미배포. /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-rows-claude-20261102/secret-fix/result.md
+
+
+## 2026-11-02 — 목적별 두 칸 정보 선택 최소 실험 (미채택)
+- 요청/범위: rows KO/EN 편집 지침만 교체해 핵심 수정/필수 보충 선택을 개선하고 실제 출력으로 판단. UI·모델·schema·입력·저장 계약 제외.
+- 결과: 고정 회귀 3건(Fastify 기능/타입, Flask 테스트, Vitest 문서) Terra 각1회, 3/3 구조 수락이나 불필요한 테스트·사용법·종료 후 상태 설명이 남아 목표 미달. 핵심칸 2/3 더 길어짐. 후보 미채택, 제품 지침 시작 바이트로 복원.
+- 검증: 관련47개·typecheck 통과, 요청9개 비교에서 rows system 이외 불변. generation3/count3·재시도0·신규Luna0. 입력10,635/출력2,666(추론2,146 포함), 작성40.034초+원문조회7.328초. 표본 단회·기존 회귀뿐이라 일반 정확도/속도 주장 없음.
+- 미배포·운영DB/설정·Git상태 변경 없음(작업 로그만 추가). 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-row-selection-20261102/result.md
+
+
+## 2026-11-02 — readerRow 표/복사 연결 및 rows 지침 정리
+- 요청/범위: 구현솔 high가 readerRow.change/notes를 기존 목적별 표·Copy/Markdown·정확 refs에 연결(제품4/테스트2), 아스트라 Max가 KO/EN rows 및 source 지침 중복 정리(제품1/테스트1). 원분석·조건·판정·counter·legacy 보존, 모델/API/schema/운영 설정 유지.
+- 확인: Sol 관련50개+실저장출력6개 재생, MacChrome390/1280 확인. Astra 관련82개·타입 통과, 새 Terra출력4건/5행 SSR/Copy/Markdown/서명 왕복. 감독 diff 검토·git diff --check·통합 pnpm build1회 통과.
+- 실제 출력: Fastify 핵심186→92자, 테스트 절차 제외·타입/필수조건 유지. Vitest 핵심382→306자이나 notes124→169자로 부가설명 문제 남음. HTTPX 테스트 변경·Uvicorn 설정/unknown 보존. 모두 기존 보존 평가 PR이므로 자연 holdout/일반 정확도 검증 아님.
+- 호출: Terra/high generation4/count4·재시도0·신규Luna0. 입력11,159/출력2,036(추론1,391 포함), 작성6.6–11.0초/건. 연결은 로컬 확인, 문구 개선은 부분적. 배포/commit/push/운영DB 변경 없음.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-reader-row-display-sol-20261102/result.md 및 /Users/jeonggyuju/.codex/artifacts/diffevidence-rows-prompt-cleanup-astra-20261102/result.md .
+
+
+## 2026-11-03 — 운영 Terra 호출 예약액 50원 등록
+- 사용자 재명시 요청대로 production budget의 openai/gpt-6.1-terra.callReserveKrw=50 등록. 운영에는 이전 Terra 항목이 없었고 Luna는100원(실험설정50원과 구별). 공식 Terra 모델 페이지의 입력$1/출력$5 per1M 단가를 사용.
+- 정상 로그인 Supabase SQL Editor에서 transaction/advisory lock 및 원설정 보존 대조로 update1/테라50/루나100/나머지설정동일true 확인. 다른 가격·한도·환율·만료·pause·정산 기록 유지. 키 노출/저장·모델호출·제품코드 변경·배포0.
+- 남은 충돌: 기존 max-output32768 기반 admission 검사를 유지했으므로 Terra50원 예약은 현재 generation 전 budget_reserve_invalid로 차단됨. 예산 설정 변경 성공과 분석 정상 실행을 구분. 근거 /Users/jeonggyuju/.codex/artifacts/diffevidence-terra-reserve-50-20261103/result.json .
+
+- 추가 사용자 요청으로 Luna도50원으로 변경: 동일 정상SQL transaction 결과 update1/테라50/루나50/그 외 설정동일true 확인. 단가·모델·코드·출력상한·운영배포 변경 없음. 기존 Terra admission 충돌은 그대로 남음. 근거 동일 폴더 both-50-confirmed.json .
+
+
+## 2026-11-03 — 서비스 50원 예약과 생성 코드 충돌 해소
+- 사용자 지적 후 설정만 반영한 불완전 처리를 바로잡음. 운영 DB Luna/Terra 호출당50원 확인값을 사용하며 paid-budget.ts의 두 모델 예약을 서비스 설정 추정액으로 처리. output32768 최대비용보다 작다는 이유만으로 generation을 막던 비교 제외. 모델/API 출력설정 변경 없음.
+- 실제 사용량은 예약액보다 커도 그대로 정산. 50원은 과금 하드상한 아님. 다른 공급자 strict admission, 월정지/만료/중복/권한/알수없는사용량 보존. 코드1파일/직접테스트3파일만 수정, 기존 dirty/HEAD/index 보존.
+- 검증: 수정 전 Terra2회귀 실패 재현; 관련106개+로컬실제SQL8개=114통과. 타입·build·diff 검사 통과. 모의 Terra count/50원예약/generation/정산/종료 및 Luna50원 예약 확인. 실제 모델호출0·미배포. 이제 이전 차단 상태 기록은 로컬에서 해소됐고 운영 적용은 배포 때 반영.
+- 근거 /Users/jeonggyuju/.codex/artifacts/diffevidence-service-reservation-50-20261103/result.md .
+
+
+## 2026-11-03 — 50원 서비스 예약 수정 및 rows 운영 배포 완료
+- 사용자 배포 승인에 따라 검증본 `0782b593a471`을 production `dpl_3FsXNZnheSk7FjHddT16ebuKkCp7` READY로 배포. https://agentproof-pearl.vercel.app 및 프로젝트 production/cron target 모두 같은ID로 확인.
+- Luna/Terra 서비스50원 선예약+실사용정산, Terra rows 표/참고/refs/Copy 연결 및 지침정리 포함. 설정·권한·원분석·판정·모델/output상한 유지. DB 예산각50원 유지, 이번 배포에서 DB수정0.
+- 근거: 최종297/297 업로드 해시 일치, 비로그인 기본/인증경계9/9. 로컬114개·타입·빌드 통과 검증본 재사용, cloud빌드성공. 모델generation/count0, 새보고서 실제 생성·저장 성공은 미검증.
+- Vercel staged 승격409로 project/cron이 구버전에 남은 문제는 동일소스 자동승격 운영 재배포로 해결 후 재확인. 이전 안정배포 `dpl_AWw1tRMkLyM4b8Em3npYDHS9B96K` 보존. HEAD/index/기존 dirty보존, commit/push0.
+- 결과 /Users/jeonggyuju/.codex/artifacts/diffevidence-terra-service-production-20261103/result.md .
+
+
+## 2026-11-03 — 목적별 핵심 비교와 근거 펼치기 마무리
+- 요청/범위: 사용자 PR49 모바일 화면을 기준으로 목적→실제수정→상태를 먼저 표시. readerRow 참고·정확 refs는 해당 행 상세로 이동하고, 원 분석은 별도 펼치기. 생성 문구를 잘라내거나 다시 쓰지 않음. 제품4/직접테스트2파일, 기존 dirty/HEAD/index 보존.
+- 기존 sourceAssessment/purposeSourceStatus를 UI·Copy에 연결: 초록 요청반영, 청록 핵심반영+추가확인, 빨강 확인필요. 실행/외부환경 주장은 상세에 판단범위밖으로 보존하며 legacy 보고서 판정은 재평가하지 않음. 모바일 행 상단 상태/버튼, 데스크톱3열, 접근성·키보드·코드출처·복귀포커스 유지.
+- 검증: 관련108개+실저장출력6개 재생, 타입·로컬빌드·최종cloud빌드·diff 통과. MacChrome390/1280 가로넘침0, 접힌 근거목록0, 행별펼치기/참고origin/복사 확인. 실제 운영 PR49 v2 저장본 열기→after.js 근거 본문 로딩→복귀포커스→복사성공 확인. 물리iPhone/Safari·새 의미정확도 검증은 아님.
+- 배포: dpl_5QADPnJWXriNA8xz1YmnUUeQktSb READY. canonical/production/cron 일치, source297/297해시 일치, 비로그인 smoke9/9. 최종 표시 보완 배포1회 포함. 모델generation/count0·DB/예산/프롬프트/모델/저장본변경0·commit/push0. 장문 생성/기존 원분석 의미 오류를 해결했다고 주장하지 않음.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-overview-20261103/result.md .
+
+
+## 2026-11-03 — 모바일 3열 비교와 짧은 변경 제목 운영 완료
+- 사용자 재지정 범위: 목적 | 수정 | 적합 여부를 모바일에서도 3열 유지. 기존 짧은 changeSummary를 우선하고 목적·제목을 자르지 않음. 전체 readerRow·notes·조건·refs는 해당 행 펼침과 Copy/Markdown에 보존. 판정/저장 문구 불변. Codex frontend-skill 적용, Astra 구현·감독 실제 화면 검증.
+- 변경 제품5파일: ReportTopSummary/PublicGitHubDashboard/report-copy/shared-report-copy/reading-workspace.css, 직접테스트3파일. 관련84개·실저장6개 재생·타입·최종빌드 통과. MacChrome360/390/1440 가로넘침0, 독립펼침·키보드·정확origin·복귀포커스 확인. 실제 운영 PR49 기존v3에서 펼침→인증된after.js본문→복귀→Copy성공 확인.
+- 배포 dpl_DEvn3ozDsRrcovhajxmGKoKLHom3 READY, canonical/production/cron 일치, 소스297/297, smoke9/9. 모델generation/count·재생성·DB/예산/프롬프트/모델설정변경·commit/push0. HEAD/index보존. 물리iPhone/Safari와 새 의미정확도 검증은 아님. 긴 목적은 행 높이가 늘 수 있음.
+- 근거 /Users/jeonggyuju/.codex/artifacts/diffevidence-comparison-ui-production-20261103/result.md .
+
+
+## 2026-11-03 — 모바일 탐색·비교표 및 중복 안내 정리 운영 완료
+- 사용자 화면 지적 범위: 상단56px 한 줄(뒤로/저장소/메뉴), 별도 뒤로가기 행과 반복 안내 삭제. 모바일 목적·수정 열 확대, 판정+펼침48×44px 아이콘, 보조 액션 아이콘화. 상세에 원문·판정·정확 refs/조건 보존. 날짜·시간은 기존 상세로 이동. 저장소 메뉴 겹침을 단일 패널로 수정. 연결/설정/수동입력의 중복 안내 삭제, 동의·개인정보 경고·오류는 유지.
+- 제품7파일/직접테스트9파일. 관련15파일205개·타입·최종로컬/cloud빌드·diff통과. 실제Chrome320/390/1440 넘침0, 여러목적·한영·메뉴·설정·복귀 확인. 운영 PR49 기존v4 모바일390×844에서 상세→실제after.js→복귀포커스→Copy→목록복귀/재열람 확인. 물리iPhone/Safari와 의미정확도 검증은 아님.
+- 배포 dpl_8XBCmQ9jYNQdbTcRsWuQ1LNrV7L4 READY, canonical/production/cron 동일·297/297소스·smoke9/9. 이전 dpl_DEvn3ozDsRrcovhajxmGKoKLHom3 보존. generation/count·재생성·DB/예산/모델/프롬프트변경·commit/push0. 기존dirty/HEAD/index보존.
+- 결과/운영모바일PNG/데스크톱시안: /Users/jeonggyuju/.codex/artifacts/diffevidence-mobile-workspace-20261103/result.md .
+
+
+## 2026-11-03 — 목적별 실제 수정문 표시·Copy 중복 최소 정리
+- 승인 범위: readerRow.change 원문을 목적표 수정 열에 사용, 펼친 행은 정확 refs/notes만 표시. 기존 제목·원분석은 명시적 원래 분석 펼치기에 보존. readerRow Copy/Markdown은 원분석을 자동 재직렬화하지 않고 조건·예외·범위·미확인·반대근거·추가요구는 유지. legacy fallback·모델/저장 계약 불변.
+- 실제 운영 PR49 CURRENT v4(2026-11-03T04:20:13.696Z, head7709125b)를 정상 UI JSON 복사로 확보. 다른 보존 실출력3개와 재생: KO/EN·복수목적·unknown·빈 notes. 관련81검사+실출력4재생, 타입·최종빌드1회·diff통과. MacChrome CSS viewport390/1280 넘침0·터치최소44px, refs origin·원분석펼침·Copy 확인. 새 코드API/닫기복귀는 이번 로컬 브라우저에서 미실행; 기존 경로 불변과 직접 회귀로 확인.
+- 한계: 장문을 자르지 않아 390px PR49 행328px/Flask행513px, 좁은3열 가독성은 남음. 반대근거는 합성회귀이며 실출력4개에는 없음. 물리모바일/Safari·새 의미정확도 검증 아님. paid/deploy/commit/push0.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-purpose-change-display-sol-20261103/result.md
+
+
+## 2026-11-03 — rows 핵심결과 지침1회 교체·유한 writer 비교
+- 승인범위: purpose-reader-writing.ts의 KO/EN rows 지침 일부 교체만. 목적별 독자 결과 우선, 보조 증명/절차 목록 제외, 자체가 목적일 때 테스트·문서·타입 유지. 조건/예외·원분석·판정·정확 refs·schema·모델/API/마감과 직전 표시/Copy 패치 보존.
+- PR49/Pydantic/pytest 기존분석을 사전고정. PR49 Terra baseline/candidate 각1회 후 후보가 일부 처리 설명을 본문에 남겨 prompt동결; 승인조건대로 같은 candidate/input/schema를 Terra/Luna로 PR49와Pydantic 비교. 총generation5/count5·retry0·전체분석0, adapter수락5/거절0. EN pytest는 조건분기상未실행. 동일SQL 격리local budget 실제예약/정산/close 사용, 운영DB/env변경0.
+- 관련39검사/type통과, 실제출력5개 SSR/Copy 검사통과. 문구만변경하여 기존표시빌드재사용·새build미실행. Chrome390/1280 넘침0·최소44px, PR49 후보Terra328px/Luna190px. Terra는 테스트목록제거했으나 PR49 처리설명 남음. Pydantic Terra는 핵심/빈리스트조건분리; Luna는 마지막일치→마지막디렉터리 일반화오류. 짧음/수락을 의미성공으로 보지 않음. 모델전환효과 일반화 불가, selector불변.
+- 근거 /Users/jeonggyuju/.codex/artifacts/diffevidence-rows-core-live-sol-20261103/result.md . 추가튜닝/유료반복/배포/commit/push0, 기존dirty/HEAD/index보존.
+
+
+## 2026-11-03 — Isolated exact-span selection → Terra rows evaluation
+- Scope: optional lab-only clause-span selector + existing Terra/high rows; no product selector/prompt/model or runtime change. Frozen PR49 v4, Uvicorn3200 KO and pytest15153 EN saved analyses; original source/ref/condition/verdict preserved.
+- Result: NO_GO for adoption. PR49 same-body prior baseline reused; new generation8/count8, retry0. Selection+writer 35.6/19.7/43.2s vs baseline15.9/7.1/16.9s; main-cell inventory/background not consistently improved. All accepted; acceptance is not semantic quality proof.
+- Checks: span/view15 + existing Terra/rows18 passed; helper strict TS + pnpm typecheck; actual6 SSR/Copy/Markdown; native390 PR49 overflow0/target44px but row513px. Desktop/native clipboard unconfirmed. No build/runtime modification, deployment or production writes.
+- Recovery/evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-span-plan-live-sol-20261103/{result.md,readableoutputs.md,metrics.json}; helper/harness optional only. No follow-up started.
+
+
+## 2026-11-04 — Optional formal change-facts contract and fixed rows
+- Authorized: local opt-in formal facts at existing Terra writer boundary; actual diff/source changed-line provenance, fixed operation/target/result/conditions/exceptions and supporting details. Default Luna analysis/Terra rows runtime, persistent schema, guards and prior display remain unchanged.
+- Checks:63 focused tests/4files, typecheck, final build1 passed;4 actual accepted SSR/Copy/Markdown replays. Native390 PR49: overflow0/44px, Copy/ref origin/original analysis work; primary row328→421px.
+- Live: frozen saved PR49/Uvicorn3200/pytest15153 analyses;3 exact-body baseline reuses, Terra generation3/count3, no Luna rerun/planner/retry. Product projection1 accepted/2 rejected; inputs24554/output6191(reasoning3320 subset), writer86.754s vs baseline39.852s. NO_GO: path/mechanism-first primary persists; before/ref binding conflict and over-granular repeated facts exceed existing cell contract. No post-output tuning.
+- Recovery: /Users/jeonggyuju/.codex/artifacts/diffevidence-formal-change-facts-sol-20261104/{result.md,readableoutputs.md,metrics.json,incremental.diff}. Optional/unconnected; no deploy/production/Git writes. No follow-up started.
+
+## 2026-11-04 — 목적표 수정 칸 첫 문장 표시 (표시 계층만)
+- 저장 `readerRow.change`를 첫 문장 경계에서 나눠 표 칸에는 첫 문장, 나머지는 원문 그대로 해당 행 펼침 첫 위치와 Copy/Markdown 상세에 1회 표시. 모호한 경계(코드·인용·약어·소문자 연속)는 나누지 않음. 나머지·notes가 있으면 닫힌 칸에 `설명 +N`/`+N more`.
+- 모델·프롬프트·schema·저장·서명·판정·refs·legacy 경로 불변. 유료 호출/배포/commit/push 0.
+- 저장 실출력 9묶음 13행 재생과 실제 컴포넌트 Chrome 360/390/1280 확인, 타입·빌드 통과. 관련 실패 11개는 시작 파일로도 동일. 첫 문장 품질은 모델 출력에 의존하고 한 문장 장문은 그대로. 새 출력·독자 효과 미검증.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-report-delivery-claude-20261104/result.md
+
+## 2026-11-04 — rows 작성 계약: 핵심 결과·조건·보충 분리와 입력 축소
+- 모델 출력을 `result`(핵심 결과 한 문장, change/test만 인용), `conditions`(최대 2), `details`(최대 1)로 분리(`reader_rows_v2`). 서버가 저장 형식 `change`와 `notes`(조건→보충 순)로 투영해 저장·서명·표시·Copy 계약은 불변. 저장본에 조건/보충 구분은 남지 않음.
+- 입력에서 제목 statement, excludedClaims, 빈 의도 조건, revision, 미인용 source를 빼고 ref id를 짧은 키로 대체. 지침을 세 필드 역할 기준으로 재작성. 모델·API·예산·재시도 불변, 사례별 규칙 없음.
+- 저장 분석 5건 입력 재생과 관련 테스트 통과. 실모델 미검증이라 출력 품질·토큰 감소는 미확인. 큰 PR 입력은 source 줄이 지배해 절감이 작음.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-writer-contract-claude-20261104/
+
+## 2026-11-04 — reader_rows_v2 실모델 비교 (미채택 판단)
+- PR49·uvicorn3200·pytest15153 저장 분석으로 Terra generation3/count3, 재시도0, 제품 동결. 형식 3/3 수락.
+- result 합계 858→666자, 전체 1228→1201자. pytest 첫 목적에서 getini int 호환성 경고가 행에서 누락. 입력 -7.4%, 출력 +92%(pytest 추론 849→2887), 시간 39.9→68.3초. 1회 표본.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-writer-contract-live-claude-20261104/result.md
+
+## 2026-11-04 — writer 지침 "요청에 답하는 결과"와 새 PR 비교 (미완료)
+- `rowsInstructions`만 변경: purpose를 작성자 요청으로 두고 result가 각 부분에 답하게 함, conditions에 의도 예외·기존 사용자 영향·미확인 부분 추가. wire·입력·저장 불변.
+- aiohttp#14176(head 560621c2) 신규 분석 Luna 6회 + Terra 2회. 후보 수락(result 170자), 사실 오류 미발견, 그러나 unknown 판정 이유가 행에서 누락. baseline v2 generation은 300초 시간초과로 출력 없음, 재시도 0이라 전후 비교 불가.
+- 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-writer-answer-claude-20261104/result.md
+
+
+## 2026-11-05 — 단계별 개선 1단계: 수집 상태 final 전달 (모델 품질 문제로 중단)
+- 승인: 수집 상태 전달→미확인/충돌 집계→판단·작성 통합 순차 진행. 환경·실행기 오류는 해결하며 진행하고, 모델 성능/출력 문제 시 중단. 1단계만 수정: 기존 readOutcomes/omittedToolResults/collection/diffCoverage를 final에 전달, 메타데이터는 구현·동작 보존 증거가 아님을 명시. API/모델/UI/저장 계약 불변.
+- 오프라인: 직접 관련5파일159검사/typecheck/diff check 통과. 최초 local PGlite 상위 폴더 ENOENT는 실행기에서 수정 후 재개.
+- 실제: aiohttp14176 고정SHA의 공통 purpose+locate와 같은 근거 final A/B 시도. 한국어 설정에도 목적·조건이 비한국어 키릴문자로 생성되어 품질 중단. 목적 단계는 이번 패치와 무관한 기존 경로. baseline final은 응답했고 진행 중 candidate 요청은 중단했으므로 개선/회귀 판단 불가.
+- generation/count7/7 시도, 완료6건 입력54,421/출력11,748(추론9,805 포함), 중단1건 사용량·과금 미확인. Terra0. 격리SQL 원장은 완료6건 known, 중단1건 unknown으로 정리하고 run close; 미확인 비용을0으로 처리하지 않음. 원문소스/추론/키 저장0.
+- 2단계·통합 미착수. build/배포/commit/push/운영DB 변경0. 실행 중 제품해시 동결 확인, 기존 타인 변경 보존. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-coverage-stages-root-20261105/{checkpoint.json,incremental.diff,stage1-tests.log,stage1-types.log,live/purpose-output.json,live/quality-stop.json,live/budget-cleanup.json}.
+
+
+### 2026-11-05 — 활성 LLM 프롬프트 역할·중복 정리 (로컬 완료)
+- 요청/범위: 연구 제안에 따라 활성 purpose·diff-first locate·v2 final·Terra rows의 중복/충돌 지침 교체. 목적 추출에서 구현 판정 지침을 분리하고, final은 소스 부합 판단·관측 사실, rows는 핵심 결과 우선·필수 조건·필요한 보충으로 역할을 정리. 한 문장에 모든 부분을 몰아넣는 요구 제거; 소스와 고정 목적/판정을 동시에 지킬 수 없으면 기존 cannot_write 사용. 언어 검사·새 필드·모델/입력/저장/UI 변경 없음.
+- 변경: src/lib/purpose-provider.ts, src/lib/purpose-reader-writing.ts 및 기존 문구/계약 검사 3파일. 현재 dirty·HEAD/index 보존.
+- 검증: 관련 16파일 276통과/4실패. 실패는 수정 전 확인한 동일 4개(purpose-diff-first 2, reader-writing Copy 1, runtime-luna reserve 1). 타입·빌드·diff 검사 통과. 합성 6사례에서 provider user 입력18건·schema30건 동일, 구 provider prompt30건·구 writer12건 동일, writer count/generation24건은 지침 외 동일.
+- 지침 글자수(ko/en): purpose 2542/2543→1855/1856, locate 2466/2467→2410/2411, final 6691/6692→5073/5074, rows+source rule 1335/2279→1144/1997. 토큰·속도·의미 개선 수치가 아님. 유료/실모델 호출·배포·운영/DB/Git 변경0. 실출력 품질 미검증; 프롬프트 외 AI 기술은 사용자 지정 연구아스트라가 읽기 전용 조사 중.
+- 복구/검사 로그: /Users/jeonggyuju/.codex/artifacts/diffevidence-coverage-stages-root-20261105/prompt-cleanup/ .
+
+- 후속 승인 실시험(같은 날): PR49 저장 분석·동일 소스로 직전/수정 rows 지침 각2회 비교. Terra generation4/count4, 재시도·Luna0; 형식4/4 수락. 핵심칸 평균183.5→171자이나 전체 설명277.5→391자, 한 후보는 경로·예시·테스트 선두로 회귀해 목표 미달. 다른3사례/추가12호출 중단, 추가 튜닝·제품소스 수정·배포0. 평균 작성19.35→19.59초; 입력6398→6228/출력2400→2689(각2회 합). 실제 문구·측정: /Users/jeonggyuju/.codex/artifacts/diffevidence-prompt-output-ab-root-20261105/ .
+
+
+### 2026-11-05 — 원문 근거 통합 판단·작성 비교 (품질 NO_GO, 미채택)
+- 승인/범위: 작성자 원문+동일 선택 소스로 목적·소스 부합·독자 결과를 한 번에 만드는 opt-in 경로 구현·실시험. `purpose-direct-report.ts`/테스트 신규, provider·DeepSeek 거절 경계·모델 진단만 연결. 기존 런타임 선택기·UI·writer·저장 형식·다른 dirty/HEAD/index 보존.
+- 직접125검사 통과, 넓힌 관련297통과/동일 기존4실패, 타입·빌드·diff 검사 통과. Terra split-final+writer와 Terra direct를 비교해 모델을 통제하고 Luna 목적/탐색을 공유. 동결 후 추가 튜닝·재시도0. 원문/키/추론 저장0, 인용·해시·권한·제품SQL 격리 예산 검증 유지.
+- 새 고정6PR 중5실행: direct5수락, split3완성/2 usage count 불일치로 거절(동일 input/schema hash, 각각 실제+267토큰). 검증 우회 없이 실패 격리; 두 실패 원인은 미확정. Fastify7132의 내부 분기를 실제 경로 충돌로 강화한 통합 판정 위험에서 품질 중단, Flask6176 미실행. 분리형도 미확인 error-handler 보존 확정 표현이 있어 정답으로 간주하지 않음.
+- 완성3쌍 판단·작성 입력27755→15302(-44.9%), 출력8738→4837(-44.6%), 시간126.0→66.6초. 공통 Luna 포함 입력79433→66980(-15.7%). 부가 요구까지 포함한 독자문구901→1021자로 장문 목표 미달. 일반 정확도/큰 PR 안정성 미증명.
+- 실제 generation30/count30(재시도0), Luna 입력73307/출력13103, Terra67184/20688; 추론은 출력에 포함. 로컬 SQL30call·11run 모두 close, known28건228.755원/unknown2건 예약100원 유지. 운영DB·commit/push/배포0. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-direct-report-root-20261105/{result.md,metrics.json,readableoutputs.md,incremental.diff,execution-note.json}.
+
+
+### 2026-11-05 — 수집/판단/작성 단계 원인 분리 (추가 진단 완료, 제품 미변경)
+- 승인: 추가 시험으로 근거 누락·해석·작성 중 과장을 확인. 기존 문제 PR2건에서 원래 입력·연결 근거 보충·저장 분석 writer replay를 비교. 기준/8회 순서 동결, 기존 input/wire schema 및12제품파일 해시 일치. 진단용 보충 원문은 메모리만, 정답/평가문 모델 입력0, 출력 후 튜닝0.
+- 실제 Terra generation7/count8, 재시도/Luna0. 수락7은 형식 검증이며 정확도 점수 아님. 마지막 Click 원래 입력은 count단계 purpose_timeout, generation 미전송. 입력60024/출력14762(추론12354 포함). 제품SQL 격리 예산7call/7run known·close, 로컬 정산200.753원·unknown0, 실 credential 값 매칭0.
+- Fastify 원래 입력2회: core 충돌/미확인으로 변동, error-handler는 모두 미확인. 연결 원문 보충2회: 해당 충돌없음·error-handler 모두부합, 500 연결은 여전히미확인. 변경 파일 전용 run guard가 미변경 ContentType/error-handler 읽기를 차단하는 구조 확인. 같은 변경 파일 내 Click helper 선택 누락도 확인; 보충1회에서 번역 근거 표현 회복(현행 replay timeout이므로 이전 저장 baseline과만 비교).
+- 동일 저장 분석 writer2회 모두 판정 unknown은 유지하지만, 원분석이 미확인한 error-handler fallback을 독자 설명에서는 확정. 실제 동작 거짓의 실행 증명과 구분. Fastify 보충 입력9427→12906(+36.9%), count+generation 평균44.8→42.0초(2회씩, 일반 속도개선 아님); 장문/전체정확도 미해결.
+- 방향: 필요한 직접 정의·호출부·기본값을 제한적으로 자동 수집하는 효과를 같은 입력예산·새 PR에서 검증할 근거가 생김. 사람이 채운 이번 근거를 제품 검색 개선으로 주장하지 않음. 제품코드/프롬프트/UI/운영DB/설정/배포/commit/push 변경0; 제품 tests/build 반복0. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-stage-diagnosis-root-20261105/{result.md,diagnosis.md,metrics.json,actual-outputs.md,verification.json}.
+
+
+### 2026-11-05 — LLM 실험 이력 단일 파일·설계 전 필수 읽기
+- 사용자 요청: 예전 시도를 모두 정리해 반복 제안을 막고, 설계/구현 방향 설명 전 항상 읽기. docs/llm-experiment-history.md 신규: 보존된09/14–11/05 시도를 E01–E50(31은4변형)·연구후보Q01–Q06으로 정리, 실제 결과/실패/철회·미검증·runtime/배포 구분, 전체 diffevidence 근거 디렉터리 목록. AGENTS.md에 감독자 필수 읽기·기존과 차이 확인·동일 파일 갱신 연결.
+- 정정: 제한 원문/호출부 수집은10/03, browse/search·JS/TS 정의/참조는10/07 이미 구현·시험. 10/11 변경 파일 전용 제한은 당시 사용자 지정 범위에 따른 의도적 축소.11/05 수동 근거 보충 진단을 새 자동 수집 해법처럼 권한 이전 설명을 이력에서 명시 정정.
+- 확인: 작업 로그/보존 결과 대조, 옛 tmp 원자료 일부 소실을 표시. 제품코드·모델·설정·유료/API·배포·Git상태 변경0. 문서 참조/목록/ID·필수읽기 연결 및diff 검사만 수행, tests/build 반복0.
+
+
+### 2026-11-06 — 목표 출력 개선 재개 (진행 중)
+- 사용자 승인: 연구 아스트라(gpt-6-astra/max) 설계, 구현솔(gpt-6.1-sol/high) 구현, Claude Opus5.5/high 실제 결과 검토로 목표 달성까지 진행. 목표는 목적·구체적 수정·소스 부합을 즉시 이해하는 모델 출력, 중요한 조건/예외/미확인/반대 근거 보존. 결과 확인 전 배포 없음.
+- 시작: 실험 이력 필수 읽기 완료. 아스트라 읽기 전용 설계, Claude 평가 기준 검토, 구현솔 실행기 사전 준비를 기존 세션에 인계. 제품 편집·유료 호출은 아직 없음. 단일 구현 소유권은 설계 검토 후 부여.
+- 목표 도구: 기존 DeepSeek 목표가 blocked인 미완료 상태여서 새 목표 등록 거절. 완료로 위장하지 않고 실제 작업을 진행하며 도구 상태와 구분.
+- 준비 결과: Claude 평가 기준 v1 고정(`/Users/jeonggyuju/.codex/artifacts/diffevidence-output-eval-rubric-claude-20261106/rubric.md`), 구현솔 기존 실행기/동결/예산 경로 사전 점검 완료(`diffevidence-eval-preflight-sol-20261106/result.md`). 현행 모델 호출 재확인·과거 count 불일치 원인 규명은 아직 없음.
+- 감독자가 새 공개 PR 후보3개와 평가 전용 사실표를 출력 전에 동결: `/Users/jeonggyuju/.codex/artifacts/diffevidence-goal-output-root-20261106/cases.json` 및 facts-v1.md. 사실표·정답은 설계/구현/모델/첫 평가자에게 전달하지 않음. 실제 충돌 판별 일반 성능을 증명하는 corpus라고 주장하지 않음.
+- 설계 수신/대조: E48 통합 보고기 자체의 추가 읽기(최대2회)로 E47 미시험 부분을 격리 검증. 기존 제한 수집의 확장임을 명시. 설계 artifact=diffevidence-output-design-astra-20261106/result.md. 구현솔에 단일 변경/실제3PR A(정상 Luna-final+Terra-writer)/B(Terra-direct)/C(보충 direct) 패키지 승인 인계. 최대33generation/33count·입력합300000·격리예산5000KRW·재시도0, 기존 runtime/서비스예약/가격/UI/운영 불변. 사실표 비공개, 심각한 회귀 시 남은 유료 실행 중단 후 원인 분리.
+- 1차 실제 결과 확인: 관련97·type/build 통과,21generation/count·입력132185/출력21150·local218.654KRW·9arm수락이나 C모두read0. 원문보충 효과 미시험·채택 안함. 모델별 Luna51127/10257,Terra81058/10893.
+- Claude 블라인드 v1:9출력에서 큰사실오류 미발견,엄격1/9은 주로 첫세칸에 범위밖 미확인까지 요구한 지표영향. 템플릿 요구 승격/테스트 목적분리도 관찰. methods 대응 후 C의 우위 근거없음. 추가source조정은 Claude session한도로 미실행(07:20 KST reset 보고); 감독자가 Hono exacthead 공개runtime string분기를 확인, 함수범위를 전체SSR로 넓힌 문구 문제를 별도 adjudication 기록(diffevidence-goal-output-root-20261106/supervisor-adjudication-v1.md). 원v1평가 불변, 정확도100% 주장 안함.
+- 구현솔 offline최소수정 검토: 원래B/C 요청/schemahash 재구성,512occurrence 반복metadata+enum이 주입량 원인. 위치/ID/권한/스키마를 보존한 grouping으로133204→75158B(-43.6%),31검사/type/diff 통과. 새count/gen0·token/모델이해 효과 미검증. artifact=diffevidence-direct-read-sol-20261106/input-contract-20261106.
+- 후속설계 수신: Q01 미시험범위를 좁혀 B fixed-direct에 평가와무관한 완성합성예시2쌍만 추가하는 B+ 비교. 기존지시/실제source/schema/model 고정, C OFF. 설계=diffevidence-direct-read-next-astra-20261106/result.md. 구현솔에 opt-in구현/합성schema검수/해시동결만 인계, 유료/새PR선정0. 예시동결 후 감독자가 새3PR/정답을 별도고정하여 A/B/B+ 비교예정. Claude quota는보고된07:20KST까지 제약, 독립재검증을 대체완료로 주장하지 않음.
+- E52 구현/동결 완료(실시험 전): fixed direct에 synthetic_v1 opt-in만 연결, authored synthetic 2개 원문→완성wire의 KO/EN 출력 고정. OFF 시작input/schema hash·ON developer/실제packet/schema 동일; 현재 refs/counter/unknown/SHA/paid/private검증 유지, C와동시사용 거절. 관련37통과·type/최종build 통과(초기 재귀반환타입오류 수정). 새generation/count·PR선정0. A=Luna-final+Terra-rows/B=fixed/B+=examples 실행기·교차순서/동일잔여deadline·회계/블라인드export 준비; 새cases/승인 없이는credential/network 전 차단. 동결: /Users/jeonggyuju/.codex/artifacts/diffevidence-direct-examples-sol-20261106/prepared-freeze.json 및 frozen-examples.md.
+- E52 실행 인계: 동결 후 새3PR(Requests7066/Jinja2275/Vitest11516)·KO/EN·중형26파일 포함, root가 출력 전 사실표/사례/rubric v2 hash 고정. 구현솔2에 A/B/BP 정상 최대27gen+27count·I300000·로컬정산5000KRW·재시도0의 격리 비교 인계. 사실표 모델/worker 비공개. 실출력 개선·독립채점·채택 미확정. 준비/사실표 경로: /Users/jeonggyuju/.codex/artifacts/diffevidence-examples-root-20261106/. Claude quota reset07:20KST 전 재호출하지 않음.
+- E52 freshness 취소 계약 복구(2026-11-06): writer 유무 양쪽 freshness가 분석 신호를 callback에 전달하고 비협조 대기도 abort/기존300초에서 종료. 실제 workspace/worker→runtime→GitHub 수집기의 모든 중첩 HTTP에 같은 부모취소+기존 개별timeout 전달; 정상/null/stale/typed오류·private grant 전후검증 유지. 신규14회귀 통과, 관련232개 중231통과/1개 기존UI문구 실패는 수정전 snapshot에서도 재현, type/최종build 통과. generation/count0·E52재시도/DB마감/배포0. 당시 pending HTTP의 외부 원인은 UNKNOWN. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-freshness-cancellation-sol-20261106/.
+- E53 공통 소스부합 계약·선택파일 완전성(2026-11-06): 구현·오프라인 동결 후 새HTTPX3748 KO/p-limit109 EN을 공통purpose/locate→baseline/candidate split으로 비교. 14generation/count·I59684/O15386(R11705 부분집합)·local38.827원, baseline2수락/candidate1수락1거절(HTTPX base-test ID누락→purpose_final_counter_reference·writer미시도). p-limit candidate40.844vsbaseline28.039s·명확한 가독성/시간 이득없음; completeFiles 두건0으로 효과미시험. **미채택: 제품7파일·직접테스트4파일을 E53 시작snapshot으로 복원**, 복원전 candidate/end 해시와 복원후 before/start 해시 일치 확인. freshness 취소수정/E52·다른dirty·HEAD/index 및 실출력/동결/SQL증거 보존. 복원 관련113검사 중112통과/기존Copy1실패·typecheck/diffcheck 통과; 이번 복원 paid/count/운영/배포0. 근거=/Users/jeonggyuju/.codex/artifacts/diffevidence-source-fit-contract-sol-20261106/ (live-result.md·live-readableoutputs.md·live-metrics.json·rollback-20261106/). 후속 별도 A1 수집참조 보존(유료0): 활성final v2에서 raw검증 후 같은candidate unit 일반evidenceRefs만 stable union·기존한도 재검증, 판정/문장별인용/실제counter 불변; v1/v3 및 직접저장wire 검증 유지. 보존E53 wire/ID메타 구간은 기존거절→중립refs3→4·의미필드동일 확인(원문없어 전체재현/소급합격 아님). 신규20회귀·관련138중137통과/기존v3 기대값1실패 시작snapshot재현, typecheck/diffcheck 통과; 서명/Copy/상세 중립ref·counter 구분 및 writer count/generation입력동일 확인. 근거=동artifact retained-refs-20261106/; 의미/장문/완성률 효과 미시험·배포0.
+- 현황/남음: E52 실제3PR 7/9arm수락(22gen/count·I216344/O36562·로컬213.803원), 완성2쌍 목적묶음은 개선됐으나 Jinja/Vitest 판정 해석·큰PR대조·Claude독립채점 완료(아래 결과), 큰PR대조·판정 해석 미완으로 채택보류. freshness 취소 계약은 오프라인 수정·검증 완료, 추가 모델/API 재실행 없음. UI/운영모델·가격·서비스예약/운영DB/배포/HEAD/index 유지. 사용자지시로 목표모드 사용 없이 동일 성과목표로 계속 진행. 11/06 10:51KST quota reset후 실제 Claude-opus-5-5/high 세션에 E52 블라인드 독립평가 인계(제품호출0·정답/arm키/감독결론 비공개). Vitest 탐색4회 실제입력116027토큰을 ledger에서 분리확인, 고유입력량/정확 byte구성 원인은 미측정. 판정 검증 전 새 튜닝/유료반복 없이 보존출력부터 대조.
+- E52 Claude 독립평가 완료: 첫읽기hash00a9fe44… 고정, 수락7개와 정확SHA 소스 대조. 기존A Requests 함수추가 오표현1건, Jinja/Vitest 판정 해석차이; Jinja는 B3행 선호라 예시의 일반 가독성우위 미입증. 고정rubric #2의 사실오류를 경미하다는 이유로 삭제하지 않음. 평가근거=diffevidence-examples-eval-claude-20261106/evaluation.md. 연구아스트라 기존세션에 원인/판정 계약 최소일반설계 인계(읽기전용·API0), 제품 채택/튜닝 전. 목표모드 사용 없음.
+- E53 실제비교 인계(종료): 새HTTPX3748 KO/p-limit109 EN의 사전고정 사례/기준으로 실행완료, 실제결과 및 미채택 복원은 위 E53 항목 참조. root 사실표는 구현자/모델 비공개 유지; root근거=/Users/jeonggyuju/.codex/artifacts/diffevidence-source-fit-contract-root-20261106/.
+
+### 2026-11-06 — Opt-in direct reporter source supplementation (recovery)
+- Authorized protocol-only implementation: same-source-store issued file inspect/literal search, static same-file definitions and unique direct JS/TS relative import one hop; report/read branches, at most two supplemental turns plus final, append-only initial evidence/counters and cumulative 24 reads/4MB/16 slots/48KB. Operational Luna→Terra rows selector, stored wire and prior reports unchanged.
+- Focused 97 pass, type/build pass; related diff-first 2 existing coverage-key expectations reproduced against before snapshot. Fixed3 A=Luna final+Terra writer/B=fixed Terra direct/C=direct+tools completed: 9 accepted arms,21 generation/count each,132185 input/21150 output, localSQL 218.654KRW allknown/closed. C requested no supplemental reads in all3; Hono tool/schema input4199→49843, Click C splits tests into extra purposes. No efficacy/adoption claim; default selector unchanged; no retry/deploy. Evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-direct-read-sol-20261106/.
+- Offline input-contract follow-up (E18/E19 optimization family): exact original Hono B/C input/schema/count-body hashes reconstructed. All25 files/512 occurrences/32 links and original IDs/actions retained; occurrence columns plus consecutive file-owner groups reduce C count-body UTF8 bytes133204→75158 (-43.6%), schema21298B unchanged. Focused31/typecheck pass; generation/count0, no repeated build, token/semantic effect untested. Evidence: /Users/jeonggyuju/.codex/artifacts/diffevidence-direct-read-sol-20261106/input-contract-20261106/.
+
+## 2026-11-09 소스 부합·메모 구현 전 준비 완료
+
+- 요청/범위: 불필요 파일을 명확히 찾고 설계·정책·평가 자료를 직접 작성. 구현은 다른 세션. 활성 recovery worktree의 docs/eval만 수정.
+- 결과: `docs/superpowers/plans/2026-11-09-source-fit-preimplementation.md`에 구현 계약·활성 파일·관련 검사·짧은 작업 카드 작성. `eval/preimplementation-20261109/`에 제거 권고 26개/연결 해제 후 제거 15개, 일반 정책 14개, 기존 PR 15개/소스 확인 사실 24개, 정확 revision 소스 39건/원문 출처 2건, 미실행 채점표 30행 보존.
+- 정정: latest-results-summary의 E52 오류는 기존 경로 A Requests sample-2임을 명시. 이전 broad review handoff는 역사 자료로 표시하고 이번 인계로 연결. 실험 이력에 준비와 효과 미시험을 구분해 기록.
+- 검증: JSON 4개·case/출처 연결·39개 revision/범위·41개 정리 파일 hash·인계 경로/링크 검사 통과. 제품/스크립트/관련 설정 717개 시작/종료 hash 일치. 상세는 `eval/preimplementation-20261109/verification.json`.
+- 경계/남은 일: 제품 수정·삭제, 제품 test/typecheck/build, 새 모델 생성/count, 학습·배포 0. 15개 모두 노출된 기존 사례이며 사람 독립 gold/새 holdout 0. 구현 세션은 인계서·일반 정책만 받고 평가 정답은 받지 않는다. 남은 일은 A 구현과 직접 관련 검증이며 정리·재실험을 선행 조건으로 늘리지 않는다.
+
+### 2026-11-09 — 소스 부합·출처 메모 A 구현
+- 확정 인계서 A만 구현: 비교 task→PR본문→issue→title 우선순위는 기존 authority와 분리해 purpose/locate/final로 전달. v2 sourceNotes(3개·발급 sourceRefs1–8개), 서버 redacted authorReferences≤160자·기존 identity 링크, optional 저장/서명·legacy 호환. UI/Copy 세 label/tone 분리, 추가요구 상태 배지는 제거하고 미확인 내용/조건·counter·중립refs 보존.
+- 지정10파일194검사 중 최종193통과/기존 Model interpretation UI 기대1실패 시작snapshot 재현. 마지막 변경 경계3파일50통과, typecheck/diffcheck 통과. B 수집보강/정리·전체suite/build·유료/count·운영/Git/배포0; route/빌드의존성 변경없어 인계 조건상 build 생략. 형식·privacy 검사이며 실모델 의미/가독성 개선 미검증. 근거=/Users/jeonggyuju/.codex/artifacts/diffevidence-source-notes-A-sol-20261109/.
+
+### 2026-11-09 — A 실제 출력·품질 비교 종료
+- 사용자 1–2번 승인: 지정3PR의 동일 공통근거로 A전후 비교, 6arm중4수락/2탐색예약guard 미실행. 19gen/20count·Luna I218836/O20287·Terra I19984/O3364·로컬103.255원, unknown예약50원은 청구액과 별도. root source hash16/16·작성자/paired packet 일치 확인. 명백한 새 핵심모순/조건손실 미발견이나 Starlette 장문화·Vitest 판정동일/저가치메모·중복으로 핵심전달 개선 미입증. 모델문장합614→833자. Starlette 준비metadata 차이·실행기복구·p-limit 미완료/전체wall미기록 한계 보존. 반복/B/튜닝/배포 없음. 평가정답 모델비공개·원문미보관. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-source-notes-A-eval-root-20261109/assessment.md, rater-sheet.csv 및 diffevidence-source-notes-A-live-sol-20261109/.
+
+### 2026-11-10 — 시드 판단 보고서 후속: 기본 OFF·기존 기록 대조
+- 요청/범위: 지정 판단 보고서에 따라 자율 로컬 진행. 먼저 기본 OFF·코드 유지 2파일을 기존 구현솔(gpt-6.1-sol/high)에게 배정했고, 사용자 ‘남은 작업 모두’ 후속 요청으로 Black 변형·Fastify 사용량 실패의 기존 기록 대조와 같은 보고서/구조화 근거 보완까지 완료. Astra·유료 재실험·stage·커밋·푸시·배포 권한 없음.
+- 완료: 보충 옵션 생략/false는 추가 읽기0, true만 후보 실행. 다른 수정3개 보존. 후속 §7에는 Black 759–760 마스킹의 두 receipt 재현, Fastify 동일 common hash의3708≠3843(+135) usage 거부 경계·실패 분모·비용 구분과 남은 UNKNOWN 근거를 추가했다. 이 후속에서 제품/테스트는 수정하지 않았다.
+- 검증: 앞선 코드 변경은 시드15/15·관련132중128통과/기존4실패·typecheck/diffcheck 통과. 이번 기록 대조는 근거22개·62/62 검사, 감독자 별도 재현 일치·Vue packet4개 확인. 시작/종료 제품/스크립트719개와 원자료2287개(합계3006), 기존 보고서 prefix, 공개 봉인 hash5개·HEAD/브랜치/index 보존. 제품 suite/typecheck/build는 반복하지 않았다.
+- 근거: `eval/blind-eval-seed-judgment-20261110/{report.md,offline-followup-20261110.json}`; 기존 코드검사=`/private/tmp/agentproof-seed-default-off-20261110-at9jdoy7/`; 원인 감사=`/private/tmp/agentproof-offline-followup-20261110-0f2fh31x/`; 감독자 재현=`/var/folders/z1/tvwxg8zj4q74myx__52b1_440000gn/T/agentproof-seed-followup-supervisor-ec08jaki/verification.json`.
+- 한계/남음: 확인 가능한 기존 기록 대조·보고서 보완 완료. 역사적 변형 trace·모델 판정 인과·공급자 내부 mismatch 원인과 효과/독해/운영/실청구는 기존 자료로 확정 불가이며 필요한 입력을 보고서에 명시했다. 기존 테스트4실패와 제품 수정은 이번 후속에서 다루지 않았고 유료 실험·추가 계측·새 수집 규칙·커밋·배포도 시작하지 않음.
+- 후속 구현 완료: 사용자 ‘더 구현 가능한지/설계가 필요한지’ 질문에 기존 남은 작업 권한으로 Black 정상 소스 가림 오탐을 Sol/high에게 배정. `redact.ts`·직접 collector3개·신규 합성 테스트만 변경. `.py/.pyi` 정확 revision 소스의 보수적 제어문 예외를 일반 PR문장·비Python 마스킹과 분리하고 인접/멀티라인/walrus 보호·LF/CRLF를 검증했다. 중간안의 실제 가림 회귀를 직접 검사와 보안상 필요한 독립 Sol/high 검토1회에서 발견해 수정했고, 감독자가 최종43/43을 대조했다.
+- 최종 검증: 관련132/132(신규77), 합성1344건·보호비교5376회 회귀0, typecheck/diffcheck 통과. 전체4623통과/105skip/57실패:56은 시작snapshot에서도 재현,1은 시간제한 실패이나 시작/현재 단독통과로 원인·변경기인여부 미확정. 중간2회·최종1회 전체실행 기록. Black은 수정전278B·과거receipt2/2일치→수정후294B/7행·원문hash일치. 근거=`/private/tmp/agentproof-source-redaction-fix-20261110-v7zf02ke/`, 감독자=`/var/folders/z1/tvwxg8zj4q74myx__52b1_440000gn/T/agentproof-redaction-fix-supervisor-7ot63uby/supervisor-verification.json`; 보고서§8에 구현/버전/한계 추가. 원자료·기존점수·기본OFF·Fastify검증·Git상태 보존, Astra/제품모델/count/네트워크/재채점/커밋/배포0. 코드 오탐 수정은 완료, 보충선택설계·Fastify공급자근거·품질효과는 남음.
+
+### 2026-11-11 — 평가 전 정리: 비밀값 가림·토큰 수 수락·테스트 57건·평가 절차
+- 요청/범위: 사용자 지시로 비밀값 노출 차단, 토큰 수 불일치 수락, 실패 테스트 정리 후 정확도·사람 독해 평가 준비. Claude Code 세션. 모델/API 호출·커밋·배포 0.
+- 제품 변경: `redact.ts`(타입이 낀 대입의 값 가림, 이름 탐색을 식별자 연속당 1회로 줄여 긴 한 줄의 제곱 시간 제거), `purpose-provider.ts`·`purpose-reader-writing.ts`(공급자 보고 입력 토큰을 수락하고 그 값으로 정산, 입력 상한 유지), `workspace-server/report-code.ts`(코드 보기에 근거와 같은 소스 가림 규칙).
+- 테스트: 전체 실패 57→0, 통과 4693·skip 105, typecheck 통과. 56건은 바뀐 계약에 맞춰 기대값·fixture·mock 경계를 갱신(표/라벨/언어 21, 분석 경로 25, 스키마·반대 근거·예약 10). 1건(`purpose-direct-read` 시간 초과)은 가림 정규식의 제곱 시간이 원인이었고 제품에서 수정. `/api/analyze` 하위 테스트 6파일은 핵심 목적 분석을 mock으로 분리했다(실경로는 retained-analysis·purpose-runtime-luna가 검증).
+- 검증: 가림 결과는 기존 fixture 107개 blob·108,005줄과 합성 28,600건에서 수정 전과 동일, 47KB 한 줄 3.5초→1ms 미만. 독립 코드 리뷰 1회 수행, 지적 중 긴 줄 성능과 코드 보기 불일치를 반영.
+- 문서: `docs/2026-11-10-launch-direction.md`에 3.3 정확도 실행 절차(실제 20 + 반례 6, 52회), 3.4 독해 실행 절차, 7절 정리 결과 추가.
+- 남음: 사용자 결정(유료 실행 승인·상한, 코드 고정 방식, 독자). 미수정 잔여: `containsSecretPattern`의 타입 대입·일부 값 형태 미탐지, diff 조각의 넓은 가림, Luna 개별 60초 제한의 호출자 마감 의존, `.py` 제어문 예외의 긴 줄 비용.
+
+### 2026-11-11 — 승인 baseline 동결 및 52회 출시 평가 실행기 준비
+- 승인/범위: 현재 코드의 로컬 baseline 커밋, 운영 기본 Luna 분석→Terra rows·보충 읽기 OFF의 26 opaque 입력×fresh 2회. 누적 로컬 추정 상한 3,000원, 재시도·공통 prefix 재생·push·배포 없음. 유료 시작은 봉인 입력과 `RUN-AUTHORIZED.json` 검증 후다.
+- 현재 검증: 기존 green 기록에 당시 runtime hash가 없어 현 상태를 hash로 먼저 고정하고 전체4693통과/105skip·typecheck 통과를 새로 확인했다. 제품 코드는 변경하지 않았다. 정답·채점 가능성이 있는 과거 평가/서술 자료는 읽지 않고 커밋에서 제외해 원위치 보존한다.
+- 복구/실행 메타데이터: `/Users/jeonggyuju/.codex/artifacts/launch-gate-20261111-live-sol/`의 baseline manifest·검사 로그·커밋 영수증·실행기 봉인을 기준으로 한다. 입력·정답·채점은 감독자 소유이며 실행기는 의미 품질을 판단하지 않는다. 현재 유료 generation/count 0, 실행 준비 중이다.

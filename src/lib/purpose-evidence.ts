@@ -1,7 +1,7 @@
 import ts from "typescript";
 import path from "node:path";
 import { PaidBudgetError } from "./paid-budget";
-import { redactSecretsPreservingLines } from './redact';
+import { redactSecretsPreservingLines, redactSourceSecretsPreservingLines } from './redact';
 import { purposeHash, purposeContentHash, isPurposeReadRequest, type PurposeEvidence, type PurposeReadRequest } from './purpose-contract';
 import type { PullRequestInput } from './types';
 export type PurposeSourceReader = (request: PurposeReadRequest & {
@@ -58,7 +58,7 @@ export function createPurposeCollector(input: PullRequestInput, reader?: Purpose
             if (offset > req.startLine || req.endLine > rawLines.length + offset - 1)
                 return limit('interval_unavailable');
             // Redact complete bounded blob first, so a secret crossing the selected boundary cannot escape.
-            const content = redactSecretsPreservingLines(raw).split('\n').slice(req.startLine - offset, req.endLine - offset + 1).join('\n');
+            const content = redactSourceSecretsPreservingLines(raw, req.path).split('\n').slice(req.startLine - offset, req.endLine - offset + 1).join('\n');
             if (Buffer.byteLength(content) > 8000)
                 return limit('artifact_budget');
             const rawHash = blob.rawWindowHash ?? purposeContentHash(rawLines.slice(req.startLine - offset, req.endLine - offset + 1).join('\n')), contentHash = purposeContentHash(content);

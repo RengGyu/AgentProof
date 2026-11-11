@@ -12,9 +12,9 @@ describe("web beta guided reviewer UX copy", () => {
     expect(page).not.toContain("generateVerificationReport");
     expect(page).not.toContain("demoScenarios");
     expect(workspace).toContain('useState<"demo" | "manual">("manual")');
-    expect(workspace).toContain("Start with a GitHub PR URL");
-    expect(workspace).toContain("Demo is optional");
-    expect(workspace).toContain("Connect repositories you own or administer with the GitHub App");
+    expect(workspace).toContain('htmlFor="prUrl"');
+    expect(workspace).toContain("https://github.com/org/repo/pull/123");
+    expect(workspace).not.toContain("Guided beta steps");
     expect(workspace).not.toContain('id="githubToken"');
   });
 

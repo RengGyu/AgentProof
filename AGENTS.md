@@ -2,6 +2,20 @@
 
 AgentProof is not a generic AI code review tool. Preserve the product position: it produces evidence reports for AI-generated pull requests, grounded in deterministic signals first and LLM interpretation second.
 
+## Mandatory Experiment History
+
+- Before proposing a design, implementation, fix, or further experiment, the
+  user-facing supervisor must read `docs/llm-experiment-history.md` first.
+- Find the relevant prior E/Q entries and consult their source records when
+  needed. Explain the actual difference from prior attempts before calling
+  a direction new. Reproducing an old failure is diagnosis, not a new solution.
+- Preserve the distinction between researched, implemented, actually tested,
+  adopted, and deployed. Missing historical artifacts remain unverified.
+- Update the same history file after an authorized attempt, including its
+  result, limits, and evidence path. This rule grants no additional work or
+  execution authority. Do not forward the full history or evaluation answers
+  to workers or independent evaluators.
+
 ## Core Rules
 
 - Prefer deterministic evidence before model judgment: PR metadata, diff, changed files, tests, typecheck, lint, build output, CI logs, and file references.

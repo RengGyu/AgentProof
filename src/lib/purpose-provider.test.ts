@@ -305,3 +305,11 @@ it('requests a concrete behavior headline and keeps actual behavioral constraint
  expect(final).toContain('A limitation that changes the judgment belongs with the affected action');
  expect(final).not.toContain('do not restate purpose conditions or exceptions already given except');
 });
+
+it('rejects new-script purpose prose after schema validation with a typed reason and no retry',async()=>{
+ const clause={sourceRefs:['gpsp_fixture'],expectedObservable:'Preserve Ошибка work',conditions:[],exceptions:[],obligation:'required',evidenceNeed:'behavioral'};
+ const request={stage:'purpose',flow:'explore_final_v1',reportLanguage:'en',sources:{spans:[{id:'gpsp_fixture',text:'Preserve pending work'}]}};
+ const output=[phaseMessage('final_answer',JSON.stringify({goals:[{clauses:[clause]}],ambiguities:[]}))];
+ const {purposeFailureDiagnostic}=await import('./purpose-failure');
+ try{await protocolCall(output,request);throw Error('expected_language_failure');}catch(e){expect(purposeFailureDiagnostic(e)).toMatchObject({stage:'purpose',phase:'parse',code:'purpose_language_mismatch'});}
+});

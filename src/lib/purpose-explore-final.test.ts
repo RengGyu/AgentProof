@@ -1,3 +1,5 @@
+import {freezeReaderAnalysis,projectWriter} from './purpose-reader-writing';
+import {GitHubFetchError} from './github';
 import {describe,it,expect,vi} from 'vitest';
 import {createHash} from 'node:crypto';
 import {capturePurposeDiffIndex} from './purpose-github';
@@ -32,7 +34,7 @@ it('private facts are bound against mutation and never persisted/shared; saved U
  const {renderToStaticMarkup}=await import('react-dom/server');const {createElement}=await import('react');
  const r=await run(explorer([]));expect(validateRuntimeReportBoundary({boundary:'generated_private_full',input,report:r.report}).valid).toBe(true);
  const html=renderToStaticMarkup(createElement(PrEvidenceReview,{review:buildPrEvidenceReview(r.report)}));
- for(const text of ['<h4>Changes</h4>','Model interpretation','The changed source retains pending work.'])expect(html).toContain(text);expect(html).not.toContain('pending = retain()');expect(html).not.toMatch(/Remaining questions|Collection limits/);
+ for(const text of ['<h4>Changes</h4>','Needs confirmation','The changed source retains pending work.'])expect(html).toContain(text);expect(html).not.toContain('pending = retain()');expect(html).not.toMatch(/Remaining questions|Collection limits/);
  expect(html).not.toContain('Purpose 1: unclear');
  const saved=prepareTenantDetailReportForStorage(r.report,'verified_agentproof','fixture-signing-secret');
  expect(validateTenantPersistedReport(projectTenantPersistedReport(saved,'fixture-signing-secret'),'fixture-signing-secret').valid).toBe(true);
@@ -105,7 +107,6 @@ it.each([
  'Updates the import  behavior and export names for a class option.',
  'The function signature lets users select *.{js,ts} and {name}.',
  'Does not establish that tests passed or verified behavior.',
- '테스트 통과 여부는 확인하지 않았다. 실행 후 성공 메시지는 기능 설명이다.',
  'Tests passed.',
  'pending = retain()',
  'The {name} placeholder maps input => output.'
@@ -120,6 +121,9 @@ it.each([
  expect((decoded.report as any).purposeReview).toEqual(r.report.purposeReview);
  expect(JSON.stringify(stored)).not.toMatch(/"source_text"|"changeObservations"|"facts"|"content"/);
  expect((sanitizeReportForShare(r.report) as any).purposeReview).toBeUndefined();
+});
+it('rejects model prose written in another language than the frozen report language',async()=>{
+ await expect(run(explorer([],q=>{const p=final(q);p.clauses[0].implementation='supports';p.clauses[0].changeObservations[1].text='테스트 통과 여부는 확인하지 않았다. 실행 후 성공 메시지는 기능 설명이다.';return p;}))).rejects.toThrow('purpose_language_mismatch');
 });
 it('preserves an author purpose overlapping acquired source without an echo classifier',async()=>{
  const purpose='Preserve pending = retain() as the setting.',sample={...input,description:purpose};
@@ -269,4 +273,32 @@ describe('purpose extraction uses the remaining absolute analysis deadline',()=>
  it('caller abort during purpose is not attributed to a timer and aborts the overlapped repository preparation',async()=>{clock();try{const controller=new AbortController(),b:any=backend();let seen:AbortSignal|undefined;const manifest=b.manifest;b.manifest=async(s:any,r:string,signal:AbortSignal)=>{seen=signal;return manifest(s,r,signal);};
   const pending=run(slowPurpose(900000),b,{frozenSpec:undefined,signal:controller.signal}).then(()=>null,e=>e);await vi.advanceTimersByTimeAsync(70000);controller.abort(new DOMException('','AbortError'));const error=await pending;
   expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'purpose',timeoutOrigin:'external_unknown'});expect(seen?.aborted).toBe(true);}finally{vi.useRealTimers();}});
+});
+
+// A user callback may ignore its signal: freshness must still obey the analysis deadline.
+it.each([['abort',false],['deadline',false],['abort',true],['deadline',true]] as const)('bounds a non-cooperating freshness callback on %s (writer=%s)',async(kind,writer)=>{
+ vi.useFakeTimers();const controller=new AbortController();let entered!:()=>void,release!:(v:PullRequestInput)=>void;
+ const ready=new Promise<void>(r=>entered=r),blocked=new Promise<PullRequestInput>(r=>release=r);
+ let outcome:unknown='pending';const reason=new DOMException('','AbortError');
+ const pending=run(explorer([]),backend(),{signal:controller.signal,...(writer?{readerWriter:freshnessWriter}:{}),readCurrentInput:(active:AbortSignal)=>{expect(active.aborted).toBe(false);entered();return blocked;}}).then(()=>{outcome='resolved';},e=>{outcome=e;});
+ try{await ready;if(kind==='abort')controller.abort(reason);else await vi.advanceTimersByTimeAsync(300000);
+ await vi.advanceTimersByTimeAsync(0);
+ expect(outcome).toBeInstanceOf(Error);if(kind==='abort')expect(outcome).toBe(reason);else expect(purposeFailureDiagnostic(outcome)).toMatchObject({timeoutOrigin:'analysis_deadline',phase:'freshness'});
+ }finally{release(input);await pending;vi.useRealTimers();}
+});
+
+function freshnessWriter(review:any) {
+ const f=freezeReaderAnalysis(review),presentation=projectWriter(f,{status:'ok',units:f.view.units.map(u=>({clauseId:u.clauseId,title:{text:'Retain pending work',from:['change:0']},changes:[{text:'Pending work remains available.',from:['change:0']}],essentials:[]}))});
+ if(presentation.status!=='ok')throw new Error('test_writer_invalid');
+ return Promise.resolve({presentation,usage:{input:1,output:1,total:2,cachedInput:0,reasoning:0},wallMs:0});
+}
+it.each([false,true])('preserves normal/null/stale/typed freshness behavior (writer=%s)',async(writer)=>{
+ const extra=writer?{readerWriter:freshnessWriter}:{};
+ expect((await run(explorer([]),backend(),{...extra,readCurrentInput:async()=>input})).report.purposeReview).toBeTruthy();
+ for(const current of [null,{...input,sourceProvenance:{...input.sourceProvenance!,headSha:'f'.repeat(40)}}])
+  await expect(run(explorer([]),backend(),{...extra,readCurrentInput:async()=>current})).rejects.toThrow('purpose_stale');
+ const error=new GitHubFetchError(403,'github_permission_denied','canary-private-message',true);
+ await expect(run(explorer([]),backend(),{...extra,readCurrentInput:async()=>{throw error;}})).rejects.toBe(error);
+ expect(purposeFailureDiagnostic(error)).toMatchObject({phase:'freshness',sourceHTTPStatus:403});
+ expect(JSON.stringify(purposeFailureDiagnostic(error))).not.toContain('canary');
 });

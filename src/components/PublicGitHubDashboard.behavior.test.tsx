@@ -672,7 +672,7 @@ it.each(['transport', 'json'])("keeps a first %s load failure distinct from empt
     : kind === 'json' ? new Response('<html>unavailable</html>') : Promise.reject(new TypeError('Load failed')));
   hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
   expect(nodes().filter(n => n.props['aria-label'] === 'Workspace refresh status')).toHaveLength(1);
-  expect(text()).not.toContain('No active repository.');
+  expect(text()).not.toContain('No active repositories.');
   expect(text()).not.toContain('Add a repository');
   expect(text()).not.toContain('Connect a repository to view pull requests.');
   expect(text()).not.toContain('Connect a GitHub repository to review saved evidence reports.');
@@ -738,13 +738,13 @@ it.each([401, 403])('keeps denied reads (%s) distinct and clears inaccessible da
   expect(text()).toContain(status === 401 ? 'Your sign-in session has expired.' : 'Workspace access is unavailable.');
   expect(nodes().some(n => n.type === 'button' && text(n).includes('Continue with GitHub'))).toBe(status === 401);
   expect(text()).not.toContain('Previously loaded data is unchanged.');
-  expect(text()).not.toContain('No active repository.');
+  expect(text()).not.toContain('No active repositories.');
 });
 
 it('renders a genuine empty connection list only after a successful read', async () => {
   repositories = []; reports = []; activity = [];
   await click(find('Refresh reports and activity'));
-  expect(text()).toContain('No active repository.');
+  expect(text()).toContain('No active repositories.');
   expect(text()).toContain('Add a repository');
   await click(find('Open Inbox')); expect(text()).toContain('No recent activity.');
 });
@@ -760,9 +760,9 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
 it('uses icon-only top navigation and shows settings in the repository report language, with a back control',async()=>{
  repositories=[{...repository,reportLanguage:'ko'}];
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();
- // The brand and the settings toggle carry their words only as accessible names and titles.
+ // The workspace keeps an icon menu; its disclosed actions retain readable names.
  const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence home');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
- const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe('');
+ const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe(' Settings');
  await click(toggle);
  expect(find('Show reports').props.title).toBe('Show reports');
  const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
@@ -809,4 +809,26 @@ it("leads a first connection with the guide and keeps the installation access co
   expect(guide()?.props.stage).toBe("reauth");
   expect(nodes().some(n => n.props.className === "dashboard-reauth")).toBe(false);
   expect(nodes().some(n => typeof n.type === "function" && n.type.name === "WorkspaceSignIn")).toBe(false);
+});
+
+
+it('keeps report back navigation in the compact topbar and all workspace tools in one disclosure', async()=>{
+ const workspace=nodes().find(n=>typeof n.type==='function'&&n.type.name==='RepositoryPullRequestWorkspace')!;
+ workspace.props.onOpenReport(report.id);await settle();
+ const back=find('Back to PR list'),bar=nodes().find(n=>n.props.className==='dashboard-topbar')!;
+ expect(nodes(bar)).toContain(back);expect(text(back)).toBe('');
+ expect(nodes().filter(n=>n.props['data-report-action']==='back')).toHaveLength(1);
+ const menu=nodes(bar).find(n=>n.type==='details'&&n.props.className==='dashboard-tools')!;
+ expect(nodes(menu).find(n=>n.type==='summary')?.props['aria-label']).toBe('Workspace menu');
+ for(const label of ['Open Inbox','Open settings','Refresh reports and activity'])expect(nodes(menu)).toContain(find(label));
+ await click(back);expect(find('Pull request list').props.hidden).toBe(false);
+});
+
+
+it('keeps repository heading actions and choices inside one dropdown panel',()=>{
+ const strip=nodes().find(n=>n.type==='details'&&String(n.props.className).includes('dashboard-repository-strip'))!;
+ const panel=nodes(strip).find(n=>n.props.className==='dashboard-repository-menu')!;
+ expect(panel).toBeTruthy();expect(nodes(panel)).toContain(find('Close repository list'));
+ expect(nodes(panel).some(n=>n.props.className==='repository-tabs')).toBe(true);
+ expect(nodes(strip).filter(n=>n.props.className==='dashboard-repository-menu')).toHaveLength(1);
 });

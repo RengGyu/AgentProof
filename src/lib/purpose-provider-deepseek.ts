@@ -6,7 +6,7 @@ import {purposeProviderInput,purposeRequestSchema,purposeResponseText,purposeWir
 import {parsePurposeFinalWire,parsePurposeUnitsWire,normalizePurposeExploreWire} from './purpose-contract';
 import {assertPaidAnalysisScope,PaidBudgetError,DEEPSEEK_MAX_OUTPUT_TOKENS} from './paid-budget';
 import {purposeDeadline} from './purpose-timeout';
-import {closedProviderResponseMetadata,annotatePurposeFailure,closedProviderFailure,purposeFailureDiagnostic,type PurposeFailurePhase} from './purpose-failure';
+import {closedProviderResponseMetadata,annotatePurposeFailure,closedProviderFailure,purposeFailureDiagnostic,type PurposeFailurePhase,type PurposeSchemaFailure} from './purpose-failure';
 import {analysisDiagnostic,analysisHash,nextAnalysisDiagnosticCall} from './analysis-diagnostics';
 
 export const DEEPSEEK_PURPOSE_PROFILE={provider:'deepseek',model:'deepseek-flash',effort:'high',maxOutputTokens:DEEPSEEK_MAX_OUTPUT_TOKENS,inputUpperBound:1048576} as const;
@@ -21,6 +21,7 @@ const token=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number
 /** Reuse the current common instructions verbatim, adapting only the native role/format. */
 export function prepareDeepSeekPurposeRequest(request:PurposeProviderRequest,profile:DeepSeekProfile,signal:AbortSignal,maxOutputTokens:number=DEEPSEEK_PURPOSE_PROFILE.maxOutputTokens) {
   signal.throwIfAborted();
+  if(request.directReport)throw new Error('purpose_direct_provider');
   if(request.flow!=='explore_final_v1'||!['purpose','locate','assess'].includes(request.stage))throw new Error('purpose_stage_flow_required');
   if(!['deepseek-flash','deepseek-v4-pro'].includes(profile.model)||!['none','low','high','max'].includes(profile.effort))throw new Error('purpose_stage_provider_unavailable');
   if(!Number.isSafeInteger(maxOutputTokens)||maxOutputTokens<1||maxOutputTokens>DEEPSEEK_MAX_OUTPUT_TOKENS)throw new Error('purpose_provider_schema');
@@ -49,12 +50,28 @@ export function readDeepSeekUsage(raw:unknown) {
 }
 
 const SCHEMA_KEYWORDS=new Set(['required','additionalProperties','enum','type','minItems','maxItems','minLength','maxLength','anyOf','pattern','const']);
-const schemaFailures=new WeakMap<Error,{reason:'output_bound'|'empty'|'size'|'json'|'schema';keyword?:string}>();
-/** Same closed code; only a fixed reason and an allowlisted JSON Schema keyword are kept, never text, paths or values. */
-function schemaFailure(reason:'output_bound'|'empty'|'size'|'json'|'schema',keyword?:unknown){
+const schemaFailures=new WeakMap<Error,PurposeSchemaFailure>();
+/** Same closed code; only fixed kinds and bounded numeric diagnostics reach the private logger. */
+function schemaFailure(reason:'output_bound'|'empty'|'size'|'json'|'schema',keyword?:unknown,details?:Omit<PurposeSchemaFailure,'reason'|'keyword'>){
   const error=new Error('purpose_provider_schema');
-  schemaFailures.set(error,{reason,...(typeof keyword==='string'&&SCHEMA_KEYWORDS.has(keyword)?{keyword}:{})});
+  schemaFailures.set(error,{reason,...(typeof keyword==='string'&&SCHEMA_KEYWORDS.has(keyword)?{keyword}:{}),...details});
   return error;
+}
+
+/** V8 messages stay in memory: only fixed kinds, UTF-16 offset and bounded counts reach the closed logger. Never repairs text. */
+function jsonSyntaxMetadata(text:string,error:unknown,output:unknown) {
+  const message=error instanceof SyntaxError?error.message:'';
+  const jsonKind=text.trimStart().startsWith('```')?'markdown'
+    : /^Unexpected end of JSON input/.test(message)?'unexpected_end'
+    : /^Unterminated string/.test(message)?'unterminated_string'
+    : /^Bad (?:escaped character|Unicode escape)/.test(message)?'invalid_escape'
+    : /^Bad control character/.test(message)?'control_character'
+    : /^Unexpected non-whitespace character after JSON/.test(message)?'trailing_content'
+    : error instanceof SyntaxError?'syntax':'unknown';
+  const match=message.match(/ at position (\d+)(?: \(line \d+ column \d+\))?$/),position=match?Number(match[1]):NaN;
+  const messages=Array.isArray(output)?output.filter(item=>item?.type==='message'):[];
+  return {jsonKind,...(Number.isSafeInteger(position)&&position>=0&&position<=text.length?{jsonPosition:position}:{}),textBytes:Buffer.byteLength(text),
+    outputMessages:messages.length,outputTextParts:messages.reduce((n,item)=>n+(Array.isArray(item.content)?item.content.filter((p:any)=>p?.type==='output_text').length:0),0)};
 }
 
 /** Syntax/local-schema adapter; downstream compiler, exact quote and source guards still apply. */
@@ -69,12 +86,12 @@ export function decodeDeepSeekPurposeResponse(prepared:ReturnType<typeof prepare
   if(!text.length)throw schemaFailure('empty');
   if(Buffer.byteLength(text)>256000)throw schemaFailure('size');
   let value:unknown;
-  try{value=JSON.parse(text);}catch{throw schemaFailure('json');}
+  try{value=JSON.parse(text);}catch(error){throw schemaFailure('json',undefined,jsonSyntaxMetadata(text,error,body.output));}
   if(prepared.stage==='purpose')value=normalizePurposeExploreWire(value);
   const validate=new Ajv().compile(JSON.parse(prepared.schemaJson));
   if(!validate(value))throw schemaFailure('schema',validate.errors?.[0]?.keyword);
   signal.throwIfAborted();
-  return {value:prepared.stage==='assess'?(prepared.finalFormat?parsePurposeUnitsWire(value):parsePurposeFinalWire(value)):value,usage};
+  return {value:prepared.stage==='assess'?(prepared.finalFormat?parsePurposeUnitsWire(value,prepared.finalFormat):parsePurposeFinalWire(value)):value,usage};
 }
 
 /** One shared operational provider for purpose, every locate round and final; no fallback. */
@@ -133,7 +150,8 @@ export function createDeepSeekPurposeProvider(options:{apiKey:string;fetchFn?:ty
    return decoded.value;
   }catch(error){
    if(error instanceof PaidBudgetError&&error.code!=='purpose_usage_unconfirmed'&&error.code!=='purpose_model_mismatch'){failureCode=undefined;if(error.code!=='budget_call_timeout')phase='budget';}
-   annotatePurposeFailure(error,{stage:request.stage,phase,providerHTTPStatus,code:failureCode,...(error instanceof Error&&error.message==='purpose_provider_incomplete'&&providerResponse?{providerResponse}:{}),...(error instanceof Error&&schemaFailures.has(error)?{schemaFailure:schemaFailures.get(error)}:{})});
+   const schema=error instanceof Error?schemaFailures.get(error):undefined;
+   annotatePurposeFailure(error,{stage:request.stage,phase,providerHTTPStatus,code:failureCode,...(providerResponse&&(error instanceof Error&&error.message==='purpose_provider_incomplete'||schema?.reason==='json')?{providerResponse}:{}),...(schema?{schemaFailure:schema}:{})});
    analysisDiagnostic(['budget','usage'].includes(phase)?'provider_budget':'provider_generate','failure',()=>({purposeStage:request.stage,counts:{call},failure:purposeFailureDiagnostic(error)}));
    throw error;
   }finally{deadline.dispose();}

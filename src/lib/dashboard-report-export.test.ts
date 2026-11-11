@@ -372,8 +372,8 @@ describe("selected report plain text", () => {
       }, rawCode: "PRIVATE_SOURCE_SENTINEL", rationale: "PRIVATE_RATIONALE_SENTINEL", accessKey: "SECRET_ACCESS_SENTINEL",
         purposeAssessment: { facts: { text: "PRIVATE_FACTS_SENTINEL" } } }
     };
-    const copied = selectedReportToText(selected, "Stated purpose\nFits\nInspect first\nsrc/search.ts:4-9");
-    for (const value of ["PR #424242", "Preserve empty-state feedback", "Fits", "The changed handler", "The assertion checks", "search.ts:4-9", "CI passed", "Typecheck pending"]) expect(copied).toContain(value);
+    const copied = selectedReportToText(selected, "Stated purpose\nSource aligned\nInspect first\nsrc/search.ts:4-9");
+    for (const value of ["PR #424242", "Preserve empty-state feedback", "Source aligned", "The changed handler", "The assertion checks", "search.ts:4-9", "CI passed", "Typecheck pending"]) expect(copied).toContain(value);
     expect(copied).not.toMatch(/PRIVATE_|SECRET_ACCESS|accessKey|purposeAssessment|rawCode|selected-version/);
     expect(copied).toContain("Model interpretation");
     expect(copied).not.toMatch(/do not verify behavior or test execution|Evidence only|^Head:/m);
@@ -386,7 +386,7 @@ describe("selected report plain text", () => {
     expect(copied).not.toMatch(/Stated purpose|Changed material fits|Tests passed|PRIVATE/);
     const empty = selectedReportToText({ pullRequestNumber: 121, report: {} });
     expect(empty).toContain("PR #121");
-    expect(empty).not.toMatch(/Unavailable|No explicit requirement|fulfilled|Fits|passed/);
+    expect(empty).not.toMatch(/Unavailable|No explicit requirement|fulfilled|Fits|Source aligned|passed/);
   });
 });
 
@@ -399,5 +399,5 @@ it('keeps the frozen report language and complete safe reviewer content consiste
  for(const text of ['빈 검색 결과 안내 유지','변경된 처리기는 빈 결과 안내를 유지합니다.','조건','예외','변경']){expect(html).toContain(text);expect(copied).toContain(text);expect(markdown).toContain(text);}
  expect(copied).toContain('모델 해석');expect(copied).toContain('변경 요약');expect(copied).toContain('정적 테스트');expect(copied).not.toContain('소스 읽기와 정적 테스트는 동작이나 테스트 실행을 검증하지 않으며');expect(copied).not.toContain('Changed material fits');
  expect(copied).toContain('search.ts:4-9');expect(copied).toContain('https://github.com/synthetic-org/agentproof-rendering-fixture/blob/');expect(markdown.match(/DiffEvidence evidence report/g)).toHaveLength(1);expect(json.purposeReview).toEqual(review);expect(JSON.stringify({copied,markdown,json})).not.toMatch(/PRIVATE_RAW|SECRET_ACCESS|accessKey|purposeAssessment/);expect(JSON.stringify(selected)).toBe(before);
- const legacy={...selected,report:{...selected.report,purposeReview:{...review,locale:undefined}}};expect(selectedReportToText(legacy)).toContain('Change summary');expect(selectedReportToText(legacy)).toContain('Fits');expect(selectedReportToText(legacy)).toContain(review.clauses[0].purpose);
+ const legacy={...selected,report:{...selected.report,purposeReview:{...review,locale:undefined}}};expect(selectedReportToText(legacy)).toContain('Change summary');expect(selectedReportToText(legacy)).toContain('Source aligned');expect(selectedReportToText(legacy)).toContain(review.clauses[0].purpose);
 });

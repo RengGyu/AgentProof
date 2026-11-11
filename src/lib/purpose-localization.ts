@@ -35,8 +35,26 @@ const localizationWireSchema = object({actions: array(object({targetId: {...str,
 function expandLocalizationWire(wire: LocalizationWireProposal): LocalizationProposal {
     return {actions: wire.actions.map(a => ({...a, kind: 'inspect', view: 'source', cursor: 0, literal: ''})), clauses: wire.clauses.map(c => ({clauseId: c.clauseId, implementationRefs: c.evidenceRefs, definitionRefs: [], callerRefs: [], testSetupRefs: [], testAssertionRefs: [], counterEvidenceRefs: c.counterEvidenceRefs})), stopReason: wire.stopReason};
 }
+/** Only a fresh diff-first request with an actually exposed, exact-revision source range needs a first read. */
+function requiresFirstSourceRead(value: unknown): boolean {
+    const l = value as any;
+    if (!l || l.round !== 0 || l.actionsRemaining !== 4 || l.sourceReadAttempts !== 0 || l.diff?.policy !== 'diff_first_v1'
+        || !Array.isArray(l.selectionSources) || l.selectionSources.length || !Array.isArray(l.readOutcomes) || l.readOutcomes.length
+        || !Array.isArray(l.results) || l.results.length || l.omittedCandidates?.length
+        || !Array.isArray(l.initial?.changed) || !Array.isArray(l.diff.hunks)) return false;
+    return l.diff.hunks.some((h: any) => (['head', 'base'] as const).some(side => {
+        const range = side === 'head' ? h.after : h.before;
+        if (!range || !Number.isSafeInteger(range.startLine) || !Number.isSafeInteger(range.endLine)
+            || range.startLine < 1 || range.endLine < range.startLine || range.endLine > 1000000 || !Array.isArray(h.targets)) return false;
+        if (side === 'base' && (!l.diff.beforeCoordinatesVerified || !/^[a-f0-9]{40}$/.test(l.diff.comparison?.diffBaseSha ?? ''))) return false;
+        return h.targets.some((t: any) => t.side === side && /^lf_/.test(t.id) && /^[a-f0-9]{40}$/.test(t.revision)
+            && l.initial.changed.some((f: any) => f.id === t.id && f.side === side && f.revision === t.revision && f.size > 0
+                && f.path === (side === 'head' ? h.path : h.previousPath)
+                && t.revision === (side === 'base' ? l.diff.comparison.diffBaseSha : l.diff.comparison?.headSha ?? f.revision)));
+    }));
+}
 /** Request-specific wire contract; runtime still owns exposure, ranges and phase validation. */
-export function localizationRequestSchema(spec: unknown, finalOnly: boolean, simplified = false): object {
+export function localizationRequestSchema(spec: unknown, finalOnly: boolean, simplified = false, localization?: unknown): object {
     const schema: any = structuredClone(simplified ? localizationWireSchema : localizationProposalSchema);
     const clauseIds = (spec as PurposeSpec | undefined)?.goals?.flatMap(g => g.clauses.map(c => c.id)) ?? [];
     const clauseId = clauseIds.length ? enumeration(...clauseIds) : {...str, pattern: '^.+$'};
@@ -54,6 +72,10 @@ export function localizationRequestSchema(spec: unknown, finalOnly: boolean, sim
         schema.properties.actions.maxItems = 0;
         schema.properties.clauses = {...schema.properties.clauses, minItems: clauseIds.length, maxItems: clauseIds.length} as any;
         schema.properties.stopReason = enumeration('selected', 'budget', 'unresolved');
+    } else if (simplified && requiresFirstSourceRead(localization)) {
+        schema.properties.actions.minItems = 1;
+        schema.properties.clauses.maxItems = 0;
+        schema.properties.stopReason = enumeration('continue');
     }
     return schema;
 }
@@ -64,6 +86,8 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
     mode: LocalizationMode;
     timingAnchor?: LocateTimingAnchor;
     flow?: 'explore_final_v1';
+    /** Supplement acquired source with changed hunks only on explicit opt-in; off by default. */
+    seedUnreadChangedHunks?: boolean;
     invoke: PurposeProvider;
     signal?: AbortSignal;
     onInvalid?: (event: {
@@ -95,7 +119,6 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
     const initial = repository.initial();
     const diff = diffFirst ? {policy: 'diff_first_v1', citable: false, comparison: diffIndex.comparison ?? null, beforeCoordinatesVerified: Boolean(diffIndex.comparison), files: diffIndex.files,
         hunks: diffIndex.hunks.map(h => ({...h, targets: initial.changed.filter(f => f.side === 'head' ? f.path === h.path : Boolean(diffIndex.comparison) && f.path === h.previousPath).map(f => ({id: f.id, side: f.side, revision: f.revision}))})), limitations: diffIndex.limitations} : undefined;
-    const validateWire = contract<LocalizationWireProposal>(localizationRequestSchema(spec, false, true));
     const readOutcomes: PurposeCoverage['readOutcomes'] = [], omittedToolResults = new Set<number>();
     let modelSearchClaims: Array<{clauseId: string; searchState: LocatedClause['searchState']}> = [];
     let selected: LocatedClause[] = [], calls = 0, results: any[] = [];
@@ -125,6 +148,14 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         trace.push({ round: calls, kind: a.kind, targetId: a.targetId, resultHash: purposeHash(result) });
         return result;
     };
+    let seeded = false;
+    const seedUnread = async () => {
+        if (options.seedUnreadChangedHunks !== true || seeded || !cumulative || !diffFirst || !clauses.length || !repository.candidates.length) return;
+        seeded = true; guard();
+        const outcomes = await timeLocate('source_read', () => repository.seedUnreadChangedHunks(clauses.map(c => c.id), signal));
+        readOutcomes.push(...outcomes.map(o => ({...o, round: calls})));
+        guard();
+    };
     const diffUnavailable = cumulative && !diffIndex.hunks.length;
     if (diffUnavailable) limitations.push(...diffIndex.limitations);
     if (options.mode === 'ai' && !diffUnavailable) {
@@ -132,6 +163,8 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
             setLocateTimingRound(round);
             guard();
             calls++;
+            // Supplement only after the model's action turns, so its reads keep priority.
+            if (round === 3) await seedUnread();
             // Each stateless request carries bounded actual earlier source, not metadata-only memory.
             const selectionSources: PurposeEvidence[] = [], omittedCandidates: {id: string; reason: string}[] = [];
             for (const candidate of repository.candidates) {
@@ -153,15 +186,17 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 toolMetadata = bounded;
             }
             analysisDiagnostic('selection','start',()=>({counts:{round,candidates:repository.candidates.length,selected:selectionSources.length,omitted:omittedCandidates.length,bytes:Buffer.byteLength(JSON.stringify(selectionSources))},hashes:{packet:analysisHash(selectionSources)}}));
-            const proposal = await timeLocate('round_invoke',()=>options.invoke({stage: 'locate', ...(cumulative ? {flow: 'explore_final_v1' as const} : {}), sources: buildPurposeSources(input), spec, localization: {
+            const localization = {
                 initial: cumulative ? {changed: initial.changed} : initial, ...(diff ? {diff} : {}), results: toolMetadata,
-                ...(cumulative ? {readOutcomes, omittedToolResults: [...omittedToolResults]} : {}), selectionSources, omittedCandidates,
+                ...(cumulative ? {readOutcomes, sourceReadAttempts: repository.metrics().attempts, omittedToolResults: [...omittedToolResults]} : {}), selectionSources, omittedCandidates,
                 selectionRule: 'Select only selectionSources IDs; metadata/omitted IDs are not available source. Code is never summarized or byte-truncated.',
                 ...(cumulative ? {} : {candidateMetadata: repository.candidates.map(({content: _content, ...e}) => e)}), round, actionsRemaining: round === 3 ? 0 : 4, roundsRemaining: 3 - round,
                 protocol: cumulative ? {validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once with evidenceRefs and counterEvidenceRefs from selectionSources'}, tools: {inspect: {targetKinds: ['file'], view: 'source'}}} : {
                     validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once; role refs must be shown selectionSources IDs, or honest unresolved searchState'}, tools: {browse: {targetKinds: ['directory'], view: 'none'}, inspect: {targetKinds: ['file', 'occurrence'], views: ['source', 'outline', 'diff']}, definition: {targetKinds: ['occurrence'], view: 'none'}, references: {targetKinds: ['directory', 'occurrence'], view: 'none'}, searchText: {targetKinds: ['directory', 'occurrence'], view: 'none', literal: 'Nonempty literal <=120 characters'}}, unusedFields: 'Use view=none, startLine=endLine=cursor=0, literal=empty when not used; clauseId is always required and valid.'
                 }, limits: {sourceRangeLines: diffFirst ? 1000000 : 80, sourceRangeBytes: diffFirst ? null : 8000, sourceReads: 24, sourceBytes: 4194304, evidenceSlots: 16, evidenceBytes: 48000}, rolesAreHypotheses: true
-            }}, signal));
+            };
+            const validateWire = contract<LocalizationWireProposal>(localizationRequestSchema(spec, false, true, localization));
+            const proposal = await timeLocate('round_invoke',()=>options.invoke({stage: 'locate', ...(cumulative ? {flow: 'explore_final_v1' as const} : {}), sources: buildPurposeSources(input), spec, localization}, signal));
             guard();
             try {
                 if (cumulative ? !validateWire(proposal) : !valid(proposal)) throw new Error('localization_schema');
@@ -206,7 +241,6 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 const body = redactSecretsPreservingLines(JSON.stringify(proposal));
                 options.onInvalid?.({ reason, proposal: Buffer.from(body).subarray(0, 65536).toString('utf8'), hash: purposeHash(proposal) });
                 limitations.push('localization_invalid');
-                if (diffFirst) limitations.push(reason);
                 break;
             }
         }
@@ -262,6 +296,7 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
             }
         }
     }
+    if (!limitations.includes('localization_invalid') && !diffUnavailable) await seedUnread();
     if (!selected.length && !diffUnavailable) {
         selected = clauses.map(fallbackClause);
         if (!cumulative && !repository.candidates.length)

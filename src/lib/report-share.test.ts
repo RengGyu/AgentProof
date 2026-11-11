@@ -675,3 +675,14 @@ describe("report share", () => {
     expect(shared.evidenceIndex).toEqual([]);
   });
 });
+
+it('keeps tenant author excerpts and source notes out of public share/markdown payloads',async()=>{
+ const {isPurposeReview}=await import('./purpose-summary');
+ const report:any=generateVerificationReportV2FromInput(demoScenarios.clean),ref='pe_'+'1'.repeat(24),id='pc_'+'1'.repeat(24);
+ report.purposeReview={version:1,flow:'explore_final_v1',headSha:'a'.repeat(40),baseSha:'b'.repeat(40),comparisonBasis:{version:1,policy:'pr_body_first_v1',primaryKind:'pr_body'},
+  authorReferences:[{id:'author_private',sourceUnitId:'doc_private',kind:'pr_body',start:0,end:60,textHash:'a'.repeat(64),excerpt:'PRIVATE_AUTHOR_EXCERPT_CANARY'}],
+  clauses:[{clauseId:id,goalId:'pg_'+'1'.repeat(24),purpose:'Keep pending work.',implementation:'unknown',changeDescriptions:[{text:'Source retains work.',evidenceRefs:[ref]}],testDescriptions:[],sourceNotes:[{text:'PRIVATE_SOURCE_NOTE_CANARY',sourceRefs:['author_private'],evidenceRefs:[]}]}],
+  references:[{id:ref,path:'queue.ts',side:'head',revision:'a'.repeat(40),startLine:1,endLine:1}]};
+ expect(isPurposeReview(report.purposeReview)).toBe(true);
+ for(const value of [sanitizeReportForShare(report),decodeSharedReport(encodeReportForShare(report)),reportToMarkdown(report),reportToMarkdown(sanitizeReportForShare(report))])expect(JSON.stringify(value)).not.toMatch(/PRIVATE_AUTHOR_EXCERPT_CANARY|PRIVATE_SOURCE_NOTE_CANARY|author_private|doc_private/);
+});

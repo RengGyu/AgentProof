@@ -3,7 +3,6 @@ import {createDeepSeekPurposeProvider,DEEPSEEK_PURPOSE_PROFILE} from './purpose-
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
 import {purposeDeadline,purposeTimeoutMetadata} from './purpose-timeout';
-import {createRuntimePurposeOptions} from './purpose-runtime';
 
 const request={stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one',text:'SOURCE_CANARY'}]}} as const;
 let actions:any[];
@@ -13,16 +12,14 @@ function setup(options:{price?:boolean;reserve?:string;pause?:boolean;onReserve?
 }
 const body=()=>({model:'deepseek-flash',status:'completed',usage:{input_tokens:100,output_tokens:20,total_tokens:120,input_tokens_details:{cached_tokens:7},output_tokens_details:{reasoning_tokens:12}},output:[{type:'reasoning',content:[{type:'reasoning_text',text:'REASONING_CANARY'}]},{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}]});
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.useRealTimers();});
-it('pins the shared server/worker runtime to DeepSeek and never falls back to an OpenAI key',async()=>{
- const input={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'} as any;
- expect(()=>createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OLD_KEY_CANARY'},readCurrentInput:async()=>input})).toThrow();
+it('retains the explicit DeepSeek adapter without falling back to an OpenAI endpoint',async()=>{
  setup();const replies=vi.mocked(fetch),ledger=fetch;let calls=0;
  vi.stubGlobal('fetch',vi.fn(async(url,init)=>{
   if(String(url)==='https://api.deepseek.com/responses'){calls++;expect(new Headers(init?.headers).get('authorization')).toBe('Bearer DS_KEY_CANARY');return Response.json(body());}
   return ledger(url,init);
  }));
- const runtime=createRuntimePurposeOptions(input,{env:{DEEPSEEK_API_KEY:'DS_KEY_CANARY',OPENAI_API_KEY:'OLD_KEY_CANARY'},readCurrentInput:async()=>input});
- await withPaidAnalysis('runtime',()=>runtime.provider!(request,new AbortController().signal));
+ const provider=createDeepSeekPurposeProvider({apiKey:'DS_KEY_CANARY'});
+ await withPaidAnalysis('explicit-deepseek',()=>provider(request,new AbortController().signal));
  expect(calls).toBe(1);expect(replies.mock.calls.some(c=>String(c[0]).includes('openai.com'))).toBe(false);
 });
 it('uses the operational profile, one generation and actual cache/thinking usage with no per-call budget RPC or pre-count',async()=>{
@@ -83,7 +80,7 @@ it.each([
  ['a missing required field',JSON.stringify({goals:[{clauses:[clauseJson()]}]}),{reason:'schema',keyword:'required'}],
  ['an invalid enum value',JSON.stringify({goals:[{clauses:[clauseJson({obligation:'PRIVATE_CANARY'})]}],ambiguities:[]}),{reason:'schema',keyword:'enum'}],
  ['a reference outside the supplied spans',JSON.stringify({goals:[{clauses:[clauseJson({sourceRefs:['gpsp_PRIVATE_CANARY']})]}],ambiguities:[]}),{reason:'schema',keyword:'enum'}],
- ['invalid JSON','{"goals":[PRIVATE_CANARY',{reason:'json'}],
+ ['invalid JSON','{"goals":[PRIVATE_CANARY',{reason:'json',jsonKind:'syntax',textBytes:24,outputMessages:1,outputTextParts:1}],
  ['empty output','',{reason:'empty'}],
 ] as const)('rejects %s with the same closed code and only a fixed reason/keyword in the private log',async(_label,text,expected)=>{
  setup();const raw:any=body();raw.output[1].content[0].text=text;

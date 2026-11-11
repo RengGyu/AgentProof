@@ -8,7 +8,6 @@ import {
   Database,
   GitPullRequest,
   History,
-  KeyRound,
   LifeBuoy,
   Plug,
   Play,
@@ -262,22 +261,6 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
             </div>
             <Database size={18} aria-hidden="true" />
           </div>
-
-          <div className="automation-note beta-note">
-            <KeyRound size={16} aria-hidden="true" />
-            <span>
-              <strong>Start with a GitHub PR URL</strong>
-              Sign in to analyze a GitHub PR URL. Connect repositories you own or administer with the GitHub App;
-              Private PRs require a connected repository with Analysis on and consent in Settings.
-              Public PRs from other accounts use your GitHub sign-in. Demo is optional.
-            </span>
-          </div>
-
-          <ol className="first-run-steps" aria-label="Guided beta steps">
-            <li>Paste a public or connected private PR URL.</li>
-            <li>Read the 30-second card after generation.</li>
-            <li>Send only short feedback, never raw code, logs, or tokens.</li>
-          </ol>
 
           <div className="mode-tabs" role="group" aria-label="Analysis source">
             <button

@@ -73,7 +73,7 @@ it("shows the entry brand as the logo only, with its name kept as the accessible
 describe("front door and first connection", () => {
   it("shows the value and sign-in, one fictional sample with code references, and the three start steps, with no public analysis", async () => {
     const html = renderToStaticMarkup(createElement(PublicGitHubEntry));
-    for (const text of ["Understand a pull request’s purpose and key changes.", "Read a concise report with code references, related tests and GitHub CI results.", "Sample report · Fictional repository", "upload.ts:40–58", "upload.test.ts:12–30", "Model interpretation", "GitHub CI", "Get started", "Sign in with GitHub.", "Connect repositories.", "Install the GitHub App if needed.", "Choose a PR and generate its report."]) expect(html).toContain(text);
+    for (const text of ["Understand a pull request’s purpose and key changes.", "Read a concise report with code references, related tests and GitHub CI results.", "Sample report · Fictional repository", "upload.ts:40–58", "upload.test.ts:12–30", "Model interpretation", "GitHub CI", "Get started", "Sign in with GitHub.", "Connect repositories.", "Choose a PR and generate its report."]) expect(html).toContain(text);
     // The long scope/limits section is not on the home page.
     for (const removed of ["What a report covers", "Does not", "How it connects"]) expect(html).not.toContain(removed);
     expect(html).not.toMatch(/\/analyze|Analyze a public PR|customers|trusted by/i);

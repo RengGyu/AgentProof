@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { POST } from "./route";
+// These fixtures cover the downstream requirement/navigation evidence only. The core purpose analysis is
+// isolated here; retained-analysis.test.ts and purpose-runtime-luna.test.ts exercise it through the same route.
+vi.mock("@/lib/purpose-runtime", async original => ({ ...await original<typeof import("@/lib/purpose-runtime")>(), createRuntimePurposeOptions: () => undefined }));
 vi.mock("@/lib/tenant-auth", async original => ({ ...await original<typeof import("@/lib/tenant-auth")>(), resolveTenantAuthAccess: async () => ({ authorized: true, tenantId: "gh_123", memberId: "github:123" }) }));
 vi.mock("@/lib/github-analysis-access", () => ({ resolveGitHubAnalysisCredential: vi.fn(async () => ({ ok: true, token: "server-selected-test-token", kind: "installation" })) }));
 const head = "a".repeat(40), tree = "b".repeat(40);

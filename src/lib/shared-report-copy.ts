@@ -1,4 +1,5 @@
 import type { PurposeReview } from './purpose-contract';
+import { sourceFitImplementation } from './purpose-source-assessment';
 import { reportCopy } from '@/components/report-copy';
 import { isPurposeReview, purposeClauseHasInterpretation, purposeClauseReferences, purposeVisibleClauses } from './purpose-summary';
 
@@ -6,25 +7,76 @@ import { isPurposeReview, purposeClauseHasInterpretation, purposeClauseReference
 export function purposeIntentDetails(clause: PurposeReview['clauses'][number]) {
   return clause.intentMembers ?? [{purpose:'', conditions:clause.conditions??[], exceptions:clause.exceptions??[]}];
 }
+/** Display grouping only (storage unchanged): one note object, or byte-identical notes in the same clause with the same kind, text and ref set, shows once under its first point; other points link to it. */
+export function purposeNoteGroups(clause: PurposeReview['clauses'][number]) {
+  if (!clause.changeDescriptions.length) return [];
+  const groups: {key: string; note: NonNullable<PurposeReview['clauses'][number]['evidenceNotes']>[number]; noteIndexes: number[]; points: number[]}[] = [];
+  (clause.evidenceNotes ?? []).forEach((note, noteIndex) => {
+    const key = JSON.stringify([note.kind, note.text, [...note.evidenceRefs].sort()]);
+    let group = groups.find(g => g.key === key);
+    if (!group) groups.push(group = {key, note, noteIndexes: [], points: []});
+    group.noteIndexes.push(noteIndex);
+    for (const point of note.explainsPointIndexes) if (!group.points.includes(point)) group.points.push(point);
+  });
+  return groups.map(({key: _key, ...g}) => ({...g, points: [...g.points].sort((a, b) => a - b), anchor: Math.min(...g.points), noteIndex: g.noteIndexes[0]}));
+}
 /** Shared display contract. Missing legacy fields stay missing; titles never synthesize claims. */
 export function purposeClauseDisplay(clause: PurposeReview['clauses'][number]) {
   const primaryDescriptions=clause.changeDescriptions.length?clause.changeDescriptions:clause.testDescriptions;
   const primaryTests=clause.changeDescriptions.length&&(clause.implementation==='contradicts'||clause.counterEvidenceRefs?.length)?clause.testDescriptions:[];
   const cited=new Set([...primaryDescriptions.flatMap(d=>d.evidenceRefs),...primaryTests.flatMap(d=>d.evidenceRefs),...(clause.counterEvidenceRefs??[])]);
-  return {intentDetails:purposeIntentDetails(clause), hasReferences:purposeClauseReferences(clause).length>0, title: clause.changeSummary?.text ?? clause.purpose, changeSummary: clause.changeSummary,
+  return {intentDetails:purposeIntentDetails(clause), hasReferences:purposeClauseReferences(clause).length>0, readerRow:clause.readerRow, readerPresentation:clause.readerPresentation, title: clause.readerRow?.change.text ?? clause.readerPresentation?.title?.text ?? clause.changeSummary?.text ?? clause.purpose, changeSummary: clause.changeSummary,
     primaryDescriptions, primaryTests, primaryKind:clause.changeDescriptions.length?'change' as const:'test' as const,
     summaryRefs:(clause.changeSummary?.evidenceRefs??[]).filter(id=>!cited.has(id)),
     detailTests:clause.changeDescriptions.length&&!primaryTests.length?clause.testDescriptions:[],
     scopeNotes: clause.scopeNotes ?? [], changeDescriptions: clause.changeDescriptions,
-    testDescriptions: clause.testDescriptions, hasInterpretation: purposeClauseHasInterpretation(clause)};
+    /** Main body, after the points: what the selected evidence could not establish (stored only by single-final reports). */
+    unconfirmed: [...(clause.unconfirmed??[]),...(clause.sourceAssessment?.additionalRequirements??[]).filter(r=>r.implementation!=='supports'&&!(clause.unconfirmed??[]).some(n=>n.text===r.text)).map(r=>({text:r.text,evidenceRefs:r.evidenceRefs}))],
+    testDescriptions: clause.testDescriptions, hasInterpretation: purposeClauseHasInterpretation(clause),
+    /** Notes for a main-body change point, by its index in changeDescriptions; legacy reports have none. */
+    pointNotes:(index:number)=>purposeNoteGroups(clause).filter(g=>g.anchor===index),
+    /** Notes shown under an earlier point that this point also relies on. */
+    pointNoteLinks:(index:number)=>purposeNoteGroups(clause).filter(g=>g.anchor!==index&&g.points.includes(index))};
 }
 
-/** All selected purposes stay visible in supplied order; only background and auxiliary tests fold away. */
+/** All selected purposes stay visible in supplied order; only background and auxiliary tests fold away.
+ * With a report-level reader summary, the summary is the overview and every purpose's original analysis and verdict move to details. */
 export function purposeReviewSections(review:PurposeReview) {
   const visible=purposeVisibleClauses(review);
+  if(review.readerSummary)return {primary:[] as typeof visible,details:visible};
   const primary=visible;
-  const details=visible.filter(c=>c.intentMembers?.length||c.scopeNotes?.length||c.conditions?.length||c.exceptions?.length||purposeClauseDisplay(c).detailTests.length);
+  const details=visible.filter(c=>c.readerRow||c.readerPresentation||c.intentMembers?.length||c.scopeNotes?.length||c.conditions?.length||c.exceptions?.length||purposeClauseDisplay(c).detailTests.length);
   return {primary,details};
+}
+
+/** The verdict of one assessed purpose as stored; no overall fit is derived. */
+export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>):['fit'|'partial'|'conflict'|'none',string] {
+  if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
+  const implementation=sourceFitImplementation(clause);
+  return implementation==='supports'?['fit',t.fit.supports]:implementation==='contradicts'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
+}
+/** Splits stored text at its first sentence end, unchanged. Anything ambiguous (code, quotes, abbreviations, a lowercase continuation) stays in the lead. */
+export function purposeChangeParts(text:string):{lead:string;rest:string} {
+  let code=false,quote=false;
+  for(let i=0;i<text.length-1;i++){
+    const ch=text[i];
+    if(ch==='`')code=!code;else if(ch==='"')quote=!quote;
+    if(code||quote||!/[.!?]/.test(ch)||!/\s/.test(text[i+1]))continue;
+    if(/(?:^|[\s(.])(?:[A-Za-z]|e\.g|i\.e|etc|vs|cf|approx|no)$/i.test(text.slice(0,i)))continue;
+    const rest=text.slice(i+1).trimStart();
+    if(/^[\p{Lu}\p{Script=Hangul}`"'(\d]/u.test(rest))return {lead:text.slice(0,i+1),rest};
+  }
+  return {lead:text,rest:''};
+}
+/** One row per stored assessed unit, in stored order: its purpose, its exact reader change (legacy title fallback), and its own verdict. */
+export function purposeTableRows(review:PurposeReview) {
+  const t=reportCopy(review.locale);
+  return purposeVisibleClauses(review).map((clause,i)=>{const d=purposeClauseDisplay(clause);
+    // The first saved sentence owns the primary cell; later sentences stay verbatim in that row's details.
+    // Reports without readerRow retain their existing title/details fallback.
+    const parts=clause.readerRow?purposeChangeParts(clause.readerRow.change.text):null;
+    const change=parts?.lead??clause.changeSummary?.text??clause.readerPresentation?.title?.text??(d.hasInterpretation?t.changesInDetails.replace('{n}',String(clause.changeDescriptions.length+clause.testDescriptions.length)):t.noInterpretedChange);
+    return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict:purposeVerdict(clause,t),detailId:'purpose-row-'+clause.clauseId};});
 }
 
 /** Compact display label only; full path, side, revision and ID still own the source link. */
@@ -35,8 +87,8 @@ export function purposeReferenceLabel(reference: PurposeReview['references'][num
 }
 
 export function purposeUnboundReferences(clause: PurposeReview['clauses'][number]) {
-  const bound = new Set([...(clause.changeSummary?.evidenceRefs ?? []), ...(clause.scopeNotes ?? []).flatMap(d => d.evidenceRefs),
-    ...[...clause.changeDescriptions, ...clause.testDescriptions].flatMap(d => d.evidenceRefs), ...(clause.counterEvidenceRefs ?? [])]);
+  const bound = new Set([...(clause.readerRow?[clause.readerRow.change,...clause.readerRow.notes].flatMap(d=>d.evidenceRefs):[]), ...(clause.changeSummary?.evidenceRefs ?? []), ...(clause.scopeNotes ?? []).flatMap(d => d.evidenceRefs),
+    ...[...clause.changeDescriptions, ...clause.testDescriptions, ...(clause.evidenceNotes ?? []), ...(clause.unconfirmed ?? []), ...(clause.sourceNotes??[])].flatMap(d => d.evidenceRefs), ...(clause.counterEvidenceRefs ?? [])]);
   return purposeClauseReferences(clause).filter(id => !bound.has(id));
 }
 
@@ -51,7 +103,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
   const escape = (text: string) => markdown ? text.replace(/[\\`*_{}[\]<>#!|]/g, '\\$&') : text;
   const heading = (text: string, level = 3) => markdown ? '#'.repeat(level) + ' ' + escape(text) : text;
   const lines:string[] = [];
-  const {primary,details}=purposeReviewSections(review);
+  const rows=purposeTableRows(review);
   const cite = (ids: string[]) => ids.flatMap(id => {
     const ref = review.references.find(r => r.id === id)!;
     const url = options.referenceUrl?.(ref);
@@ -64,29 +116,57 @@ export function formatPurposeReview(review: PurposeReview, options: {
   const description = (d: {text: string; evidenceRefs: string[]}) => {
     lines.push((markdown ? '- ' : '') + escape(d.text), ...cite(d.evidenceRefs), '');
   };
-  const title=(clause:PurposeReview['clauses'][number])=>{const d=purposeClauseDisplay(clause);lines.push(heading(d.title),'');};
-  const main=(clause:PurposeReview['clauses'][number])=>{
-    const d=purposeClauseDisplay(clause);title(clause);
-    if(d.primaryDescriptions.length){lines.push(heading(d.primaryKind==='change'?t.changes:t.relatedTests,4),'');d.primaryDescriptions.forEach(description);}
-    if(d.primaryTests.length){lines.push(heading(t.relatedTests,4),'');d.primaryTests.forEach(description);}
-    if(d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');
+  // Row details: everything stored for one assessed purpose, in the same order as the expanded UI row.
+  const rowBody=(clause:PurposeReview['clauses'][number])=>{
+    const d=purposeClauseDisplay(clause);
+    if(!d.readerRow&&d.readerPresentation&&d.changeSummary){lines.push(heading(t.summaryEvidence,4),'',...cite(d.changeSummary.evidenceRefs),'');}
+    if(d.readerRow){const rest=purposeChangeParts(d.readerRow.change.text).rest;if(rest)lines.push((markdown?'- ':'')+escape(rest),'');lines.push(heading(t.summaryEvidence,4),'',...cite(d.readerRow.change.evidenceRefs),'');if(d.readerRow.notes.length){lines.push(heading(t.rowNotes,4),'');d.readerRow.notes.forEach(description);}}
+    else if(d.readerPresentation){const r=d.readerPresentation;if(r.title){if(d.changeSummary)description(r.title);else lines.push(...cite(r.title.evidenceRefs),'');}r.changes.forEach(description);r.essentials.forEach(description);}
+    else if(d.primaryDescriptions.length){lines.push(heading(d.primaryKind==='change'?t.changes:t.relatedTests,4),'');d.primaryDescriptions.forEach((item,index)=>{description(item);
+      const notes=d.primaryKind==='change'?d.pointNotes(index):[],links=d.primaryKind==='change'?d.pointNoteLinks(index):[];
+      if(notes.length){lines.push((markdown?'  ':'')+escape(t.pointEvidence));for(const {note} of notes){lines.push((markdown?'  - ':'')+escape(t.noteKind[note.kind]+': '+note.text),...cite(note.evidenceRefs).map(line=>markdown?'  '+line:line));}lines.push('');}
+      for(const anchor of [...new Set(links.map(g=>g.anchor))])lines.push((markdown?'  ':'')+escape(t.sameEvidenceAs.replace('{n}',String(anchor+1))),'');
+    });}
+    if(!d.readerRow&&!d.readerPresentation&&d.primaryTests.length){lines.push(heading(t.relatedTests,4),'');d.primaryTests.forEach(description);}
+    if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const note of clause.sourceNotes){description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
+    if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach(description);}
+    if(!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');
     const unbound=purposeUnboundReferences(clause);if(unbound.length)lines.push(heading(t.selectedLocations,4),'',...cite(unbound),'');
     if(clause.counterEvidenceRefs?.length)lines.push(heading(t.counterEvidence,4),'',...cite(clause.counterEvidenceRefs),'');
-    lines.push(d.hasInterpretation||!d.hasReferences?t.fit[clause.implementation]:t.locatedOnly,'');
-  };
-  if(options.part!=='details'){lines.push(heading(t.changeSummary+' · '+t.fitLabel,2),'');primary.forEach(main);}
-  if(options.part!=='main'&&details.length){
-    lines.push(heading(t.details,2),'');
-    for(const clause of details){
-      const d=purposeClauseDisplay(clause);
-      if(!primary.includes(clause))main(clause);else if(review.clauses.length>1)lines.push(heading(d.title),'');
-      if(d.scopeNotes.length){lines.push(heading(t.scopeLabel,4),'');d.scopeNotes.forEach(description);}
-      for(const member of d.intentDetails){
-        if(member.purpose)lines.push(heading(member.purpose,4),'');
-        for(const [label,values]of [[t.conditions,member.conditions],[t.exceptions,member.exceptions]] as const)if(values.length)lines.push(heading(label,member.purpose?5:4),'',...values.map(v=>(markdown?'- ':'')+escape(v)),'');
-      }
-      if(d.detailTests.length){lines.push(heading(t.relatedTests,4),'');d.detailTests.forEach(description);}
+    if(clause.sourceAssessment){
+      if(clause.sourceAssessment.excludedClaims.length){lines.push(heading(t.outsideScope,4),'',...clause.sourceAssessment.excludedClaims.map(claim=>(markdown?'- ':'')+escape(claim.text)),'');}
     }
+    lines.push(purposeVerdict(clause,t)[1],'');
+    if(d.readerPresentation){lines.push(heading(t.analysisDetails,4),'');d.changeDescriptions.forEach(description);d.testDescriptions.forEach(description);for(const {note} of purposeNoteGroups(clause))description(note);}
+    if(d.scopeNotes.length){lines.push(heading(t.scopeLabel,4),'');d.scopeNotes.forEach(description);}
+    for(const member of d.intentDetails){
+      if(member.purpose&&(!d.readerRow||member.purpose!==clause.purpose))lines.push(heading(member.purpose,4),'');
+      for(const [label,values]of [[t.conditions,member.conditions],[t.exceptions,member.exceptions]] as const)if(values.length)lines.push(heading(label,member.purpose?5:4),'',...values.map(v=>(markdown?'- ':'')+escape(v)),'');
+    }
+    if(!d.readerRow&&!d.readerPresentation&&d.detailTests.length){lines.push(heading(t.relatedTests,4),'');d.detailTests.forEach(description);}
+  };
+  const cell=(text:string)=>escape(text.replace(/\s*\n\s*/g,' '));
+  const purposeCell=(row:typeof rows[number])=>row.purpose+(row.members>1?' ('+t.combinedPurposes.replace('{n}',String(row.members))+')':'');
+  if(options.part!=='details'){
+    // Table first: every assessed purpose with its own change title and verdict.
+    lines.push(heading(t.changeSummary+' · '+t.fitLabel,2),'',t.sourceScope,'');
+    if(markdown){
+      lines.push('| # | '+[t.purposeColumn,t.changeColumn,t.verdictColumn].map(cell).join(' | ')+' |','|---|---|---|---|',...rows.map(r=>{
+        const change=cell(r.change);
+        return '| '+r.number+' | '+cell(purposeCell(r))+' | '+change+' | '+cell(r.verdict[1])+' |';
+      }));
+    }else{
+      lines.push([t.purposeColumn,t.changeColumn,t.verdictColumn].join(' | '));
+      for(const r of rows)lines.push(r.number+'. '+[purposeCell(r),r.change,r.verdict[1]].join(' | '));
+    }
+    lines.push('');
+    // Report-level supporting summary: may span several purposes, so it is never assigned to one row.
+    if(review.readerSummary){lines.push(heading(t.reportSummary,3),'');review.readerSummary.blocks.forEach(description);}
+    if(review.readerWriting)lines.push(t.writingTime.replace('{writer}',(review.readerWriting.wallMs/1000).toFixed(1)).replace('{total}',(review.readerWriting.totalMs/1000).toFixed(1)),'');
+  }
+  if(options.part!=='main'&&rows.length){
+    lines.push(heading(t.details,2),'');
+    for(const row of rows){lines.push(heading(row.clause.readerRow?t.purposeRow.replace('{n}',String(row.number)):row.number+'. '+purposeCell(row),3),'');rowBody(row.clause);}
   }
   return lines.join('\n').trimEnd();
 }

@@ -4,12 +4,16 @@ import * as github from '@/lib/github';
 import * as observation from '@/lib/general-pr-observation-service';
 import { demoScenarios } from '@/lib/sample-data';
 vi.mock('@/lib/tenant-auth',async original=>({...await original<typeof import('@/lib/tenant-auth')>(),resolveTenantAuthAccess:async()=>({authorized:true})}));
+// The core purpose analysis is isolated here; retained-analysis.test.ts exercises it through the same route.
+vi.mock('@/lib/purpose-runtime', async original => ({ ...await original<typeof import('@/lib/purpose-runtime')>(), createRuntimePurposeOptions: () => undefined }));
+// A PR-URL-only advisory request reads its snapshot through buildGitHubPullRequestInput; other requests keep buildPullRequestInput.
+const stubInput = (value: Awaited<ReturnType<typeof github.buildPullRequestInput>>) => { vi.spyOn(github, 'buildPullRequestInput').mockResolvedValue(value); vi.spyOn(github, 'buildGitHubPullRequestInput').mockResolvedValue(value); };
 vi.mock('@/lib/github-analysis-access', () => ({ resolveGitHubAnalysisCredential: vi.fn(async () => ({ ok: true, token: 'server-selected-test-token', kind: 'user' })) }));
 
 beforeEach(()=>{
  vi.stubEnv('GEMINI_API_KEY','fake');vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');
  vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.invalid');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','fake');
- vi.spyOn(github,'buildPullRequestInput').mockResolvedValue(demoScenarios.clean);
+ stubInput(demoScenarios.clean);
  vi.spyOn(observation,'isGeneralPrSemanticObserverEligibleV2').mockReturnValue(true);
  // Exercise the real attached Gemini adapter and budget scope, without sending model traffic.
  vi.spyOn(observation,'runGeneralPrObservationNowV2').mockImplementation(async options=>{

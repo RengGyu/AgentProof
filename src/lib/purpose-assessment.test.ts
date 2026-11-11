@@ -5,11 +5,25 @@ import { assessPurpose as runPurpose, hasPurposeContext } from './purpose-assess
 import { generateVerificationReportV2FromInput } from './verifier';
 import { validateRuntimeReportBoundary } from './report-runtime-validation';
 import type { PullRequestInput } from './types';
+import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError} from './github';
+import {purposeFailureDiagnostic} from './purpose-failure';
 const assessPurpose: typeof runPurpose = (i, r, o = {}) => runPurpose(i, r, { readCurrentInput: async () => i, ...o });
 const head = 'a'.repeat(40), base = 'b'.repeat(40);
 const input: PullRequestInput = { title: 'Retry pending work', description: 'Keep pending work until completion.', taskText: 'Preserve pending work unless cancelled.', taskSource: 'task', url: 'https://github.com/acme/queue/pull/1', repositoryPrivate: false, changedFiles: [{ path: 'src/queue.ts', patch: '@@ -1 +1 @@\n-old\n+pending();', status: 'modified' }], checks: [], logs: [], sourceProvenance: { version: 1, origin: 'github_snapshot', headSha: head, baseSha: base, evidenceCapturedAt: '2026-10-07T00:00:00Z', inputFingerprint: { version: 1, algorithm: 'sha256', value: 'c'.repeat(64), coverage: 'github_metadata' } } };
 function proposal(i = input) { const sources = buildPurposeSources(i); return { goals: [{ sourceRefs: [sources.spans[0]!.id], clauses: [{ sourceRefs: [sources.spans[0]!.id], expectedObservable: 'Pending work is preserved unless cancelled.', conditions: [], exceptions: ['unless cancelled'], obligation: 'required', evidenceNeed: 'behavioral' }] }], contextRefs: sources.spans.slice(1).map(x => x.id), unprocessedSourceRefs: [], ambiguities: [] }; }
 const provider = () => async (q: any) => q.stage === 'purpose' ? proposal() : q.stage === 'check' ? { disputes: [] } : { clauses: q.spec.goals.flatMap((g: any) => g.clauses.map((c: any) => ({ clauseId: c.id, implementation: 'supports', testRelation: 'relevant', evidenceRefs: q.evidence.map((e: any) => e.id), counterEvidenceRefs: [], openQuestions: [] }))), readRequests: [], searchRequests: [] };
+it('keeps freshness null and typed/cause source rejection unchanged while preserving only closed reasons',async()=>{
+ const report=generateVerificationReportV2FromInput(input),original=JSON.stringify(report);
+ await expect(assessPurpose(input,report,{mode:'advisory',variant:'fixed',provider:provider(),readCurrentInput:async()=>null})).rejects.toThrow('purpose_stale');
+ const errors=[new GitHubFetchError(503,'github_fetch_failed','https://private.invalid/TOKEN_CANARY'),new GitHubPullRequestHeadChangedError('SHA_CANARY','OTHER_CANARY','final'),new GitHubPullRequestHeadChangedError('SHA_CANARY','OTHER_CANARY','initial','base'),new GitHubPullRequestSourceChangedError(),new Error('TOKEN_CANARY'),new Error('WRAPPER_CANARY',{cause:new GitHubFetchError(404,'github_not_found','BODY_CANARY')})];
+ const expected=['github_fetch_failed','github_head_changed','github_base_changed','github_source_changed',undefined,'github_not_found'];
+ for(const [index,error]of errors.entries()){
+  let caught;try{await assessPurpose(input,report,{mode:'advisory',variant:'fixed',provider:provider(),readCurrentInput:async()=>{throw error;}});}catch(e){caught=e;}
+  expect(caught).toBe(error);const safe=purposeFailureDiagnostic(caught);expect(safe).toMatchObject({phase:'freshness'});
+  if(expected[index])expect(safe).toMatchObject({sourceReason:expected[index]});else expect(safe.code).toBe('unknown');
+  expect(JSON.stringify(safe)).not.toMatch(/CANARY|private\.invalid/);expect(JSON.stringify(report)).toBe(original);
+ }
+});
 describe('purpose assessment source and authority', () => {
     it('binds stable clauses to source authority and preserves closure', () => { const a = compilePurposeSpec(input, proposal()); expect(a).toEqual(compilePurposeSpec(input, proposal())); expect(a.goals[0]!.authority).toBe('authoritative'); expect(a.goals[0]!.clauses[0]!.exceptions).toEqual(['unless cancelled']); });
     it('rejects invented references and unaccounted source spans', () => { const p = proposal(); p.contextRefs = []; expect(() => compilePurposeSpec(input, p)).toThrow(); p.goals[0]!.sourceRefs = ['invented']; expect(() => compilePurposeSpec(input, p)).toThrow(); });

@@ -127,7 +127,11 @@ export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'t
         options.admission?.input!==1048576||!token(options.admission.output)||options.admission.output<1||options.admission.output>DEEPSEEK_MAX_OUTPUT_TOKENS))throw new PaidBudgetError('budget_price_invalid');
       const reserve=safeNumber(decimal(price.callReserveKrw,3));
       if(reserve<=0)throw new PaidBudgetError('budget_reserve_invalid');
-      if(options.admission && (!token(options.admission.input)||!token(options.admission.output)||reserve<calculateUsageMilliKrw(options.admission,price,scope.config.krwPerUsd)))throw new PaidBudgetError('budget_reserve_invalid');
+      // Luna/Terra use the service's configured reservation estimate, not the output ceiling's cost.
+      // Actual usage is settled below, even when it exceeds that estimate; ledger stops still apply.
+      const serviceReservation=options.provider==='openai'&&(options.model==='gpt-6-luna'||options.model==='gpt-6.1-terra');
+      if(options.admission && (!token(options.admission.input)||!token(options.admission.output)||
+        (!serviceReservation&&reserve<calculateUsageMilliKrw(options.admission,price,scope.config.krwPerUsd))))throw new PaidBudgetError('budget_reserve_invalid');
       // Reserve the entire published 64k request ceiling; FX comes from the active config.
       if(options.provider==='typesafe'&&reserve<calculateUsageMilliKrw({input:64_000,output:0},price,scope.config.krwPerUsd))throw new PaidBudgetError('budget_reserve_invalid');
       await rpc({p_action:'reserve',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_reserve:reserve,p_config:scope.config});

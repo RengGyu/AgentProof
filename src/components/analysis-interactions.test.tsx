@@ -1,3 +1,4 @@
+import {reportCopy} from './report-copy';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 const hooks = vi.hoisted(() => ({updates:[] as unknown[],effects:[] as Array<()=>void>,stateIndex:0,states:[] as unknown[]}));
@@ -74,11 +75,11 @@ describe('analysis and share failure states',()=>{
   expect(JSON.stringify(hooks.updates)).not.toContain('PRIVATE_NETWORK_DETAIL');
  });
  it('hides portable sharing while retaining explicit report exports',()=>{
-  const full=ReportView({report});
+  const full=ReportView({report}),labels=reportCopy("en");
   expect(()=>button(full,'Copy Share Link')).toThrow('Button unavailable: Copy Share Link');
-  expect(()=>button(full,'Copy Report')).not.toThrow();
-  expect(()=>button(full,'Copy PR Comment')).not.toThrow();
-  expect(()=>button(full,'Download')).not.toThrow();
+  expect(()=>button(full,labels.copyReport)).not.toThrow();
+  expect(()=>button(full,labels.copyPrComment)).not.toThrow();
+  expect(()=>button(full,labels.download)).not.toThrow();
   expect(()=>button(ReportView({report,mode:'summary'}),'Copy Share Link')).toThrow('Button unavailable: Copy Share Link');
  });
 });

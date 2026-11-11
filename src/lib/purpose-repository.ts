@@ -4,10 +4,10 @@ import ts from 'typescript';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { safePurposePath } from './purpose-evidence';
-import { getPurposeDiffIndex } from './purpose-github';
+import { getPurposeDiffIndex, type PurposeDiffHunk } from './purpose-github';
 import { hasMatchingPrivateReadGuards } from './purpose-repository-github';
-import { redactSecretsPreservingLines } from './redact';
-import { purposeHash, purposeContentHash, type PurposeEvidence, type PurposeReadRequest } from './purpose-contract';
+import { redactSecretsPreservingLines, redactSourceSecretsPreservingLines } from './redact';
+import { purposeHash, purposeContentHash, type PurposeEvidence, type PurposeCoverage, type PurposeReadRequest } from './purpose-contract';
 import type { PullRequestInput } from './types';
 export interface RepositoryEntry {
     path: string;
@@ -47,6 +47,11 @@ export interface LocateAction {
     knownRefs?: string[];
     reportImpact?: string;
 }
+/** Opt-in final reporter tools. No paths, revisions or directory targets are accepted. */
+export type DirectSourceAction =
+    | {kind:'inspect';targetId:string;startLine:number;endLine:number}
+    | {kind:'searchText';targetId:string;literal:string}
+    | {kind:'definition';targetId:string};
 type File = RepositoryEntry & {
     id: string;
     side: 'head' | 'base';
@@ -74,6 +79,9 @@ type Occurrence = {
     declaration: boolean;
 };
 const js = (p: string) => /\.[cm]?[jt]sx?$/.test(p);
+// Navigation category only; neither a relevance judgment nor a test-execution claim.
+const implementationPath = (p: string) => !/(^|\/)(docs?|documentation|tests?|__tests__|fixtures?|__fixtures__|testdata|snapshots?|benchmarks?|benches|generated|__generated__|dist|build|vendor)(\/|$)|[._-](test(?:-d)?|spec|generated|gen)\.|(^|\/)(test[._]|conftest\.)|_test\./i.test(p) && /\.(py|[cm]?[jt]sx?|go|rs|c|cc|cpp|h|hpp|java|kt|cs|rb|php|vue|svelte|sh)$/i.test(p);
+const hunkChangedLines = (h: PurposeDiffHunk) => h.patch.split('\n').slice(1).filter(line => line.startsWith('+') || line.startsWith('-')).length;
 const gitHash = (s: string) => createHash('sha1').update('blob ' + Buffer.byteLength(s) + '\0').update(s).digest('hex');
 const ordered = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 /** Authorized request-local source store. No disk reads, plugins, installs, emit or repository execution. */
@@ -142,7 +150,15 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 exposed.add(d.id);
         }
     }
-    const changed = [...files.values()].filter(f => input.changedFiles.some(x => (f.side === 'head' ? x.path : (x.previousPath ?? x.path)) === f.path)).sort((a, b) => ordered(a.path, b.path) || Number(b.side === 'head') - Number(a.side === 'head')).slice(0, 40);
+    const baseChanges = new Map<string, number>();
+    for (const h of getPurposeDiffIndex(input).hunks) baseChanges.set(h.previousPath, (baseChanges.get(h.previousPath) ?? 0) + hunkChangedLines(h));
+    const changedCandidates = [...files.values()].filter(f => input.changedFiles.some(x => (f.side === 'head' ? x.path : (x.previousPath ?? x.path)) === f.path))
+        .sort((a, b) => Number(b.side === 'head') - Number(a.side === 'head') || (a.side === 'base' ? (baseChanges.get(b.path) ?? 0) - (baseChanges.get(a.path) ?? 0) : 0) || ordered(a.path, b.path));
+    const changed = changedCandidates.slice(0, 40);
+    if (changedCandidates.length > changed.length) {
+        limit('localization_metadata_budget');
+        for (const f of changedCandidates.slice(40)) readStops.set(f.id, 'localization_metadata_budget');
+    }
     changed.forEach(f => exposed.add(f.id));
     const changedDirectories = [...directories.values()].filter(d => changed.some(f => f.side === d.side && (path.posix.dirname(f.path) === '.' ? '' : path.posix.dirname(f.path)) === d.path));
     changedDirectories.forEach(d => exposed.add(d.id));
@@ -202,7 +218,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 readStops.set(f.id, 'source_redaction_incomplete');
                 return null;
             }
-            const b: Loaded = { file: f, raw, content: redactSecretsPreservingLines(raw), complete: blob.complete };
+            const b: Loaded = { file: f, raw, content: redactSourceSecretsPreservingLines(raw, f.path), complete: blob.complete };
             readStops.delete(f.id);
             loaded.set(f.id, b);
             sourceVersion++;
@@ -245,7 +261,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         guard();
         return out;
     }
-    function materialize(b: Loaded, start: number, end: number, clauseId: string, expand = false) {
+    function materialize(b: Loaded, start: number, end: number, clauseId: string, expand = false, maxEvidenceBytes?: number) {
         guard();
         const lines = b.content.split('\n');
         if (start < 1 || end < start || start > lines.length || end > lines.length && !b.complete)
@@ -279,6 +295,17 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         }
         if (!diffFirst && end - start >= 80)
             end = start + 79;
+        if (maxEvidenceBytes !== undefined) {
+            // Seed only whole lines that fit its share, including provenance/JSON overhead.
+            const fits = (last: number) => Buffer.byteLength(JSON.stringify({id: 'pe_' + '0'.repeat(24), repositoryHash: purposeHash(input.url), path: b.file.path, side: b.file.side, revision: b.file.revision, startLine: start, endLine: last, rawHash: '0'.repeat(64), contentHash: '0'.repeat(64), content: lines.slice(start - 1, last).join('\n'), completeness: 'complete_interval', collection: 'exact_blob', clauseIds: [clauseId]})) <= maxEvidenceBytes;
+            if (!fits(end)) {
+                let low = start - 1, high = end;
+                while (low < high) { const middle = Math.ceil((low + high) / 2); if (fits(middle)) low = middle; else high = middle - 1; }
+                limit('localization_packet_budget'); readStops.set(b.file.id, 'localization_packet_budget');
+                if (low < start) return null;
+                end = low; completeness = 'split_unit';
+            }
+        }
         const content = lines.slice(start - 1, end).join('\n');
         if (!diffFirst && Buffer.byteLength(content) > 8000) {
             limit('localization_packet_budget');
@@ -453,11 +480,116 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         }));
         return {changedPaths, accessFailures: [...accessFailures], readStops: [...readStops].map(([id, reason]) => {const f = files.get(id)!; return {path: f.path, side: f.side, revision: f.revision, reason};})};
     }
-    const collector = { evidence: packet, limitations, paths: () => [...files.values()].filter(f => f.side === 'head').map(f => f.path).slice(0, 200), metrics: () => ({ attempts, bytes }), read: async (req: PurposeReadRequest) => { const f = [...files.values()].find(x => x.path === req.path && x.side === req.side); if (!f || !safePurposePath(req.path) || req.startLine < 1 || req.endLine < req.startLine || !diffFirst && req.endLine - req.startLine >= 80) {
+    // Only the original changed files may issue one-hop links. Reading an imported
+    // file never grants permission to follow its imports or scan its directory.
+    function directTools() {
+        guard();
+        const offered = new Map(changed.map(f => [f.id, {...f, origin:'changed' as 'changed'|'relative_import'}]));
+        const linked:{fromFileId:string;targetId:string}[] = [];
+        const offeredOccurrences:Occurrence[] = [];
+        for (const f of changed) {
+            const b=loaded.get(f.id),s=b&&syntax(b);
+            if (!s) continue;
+            offeredOccurrences.push(...symbols(b!));
+            if (!manifests.get(f.side)!.complete || service(f.side).getSyntacticDiagnostics('/repo/'+f.path).length) continue;
+            for (const statement of s.statements) {
+                if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+                const specifier=statement.moduleSpecifier.text;
+                if (!specifier.startsWith('./')&&!specifier.startsWith('../')) continue;
+                const relative=path.posix.normalize(path.posix.join(path.posix.dirname(f.path),specifier));
+                if (!safePurposePath(relative)) continue;
+                const stem=relative.replace(/\.[cm]?jsx?$/, '');
+                const names=new Set([relative,...['.ts','.tsx','.js','.jsx','.mts','.cts','.mjs','.cjs'].flatMap(ext=>[stem+ext,relative+'/index'+ext])]);
+                const targets=[...files.values()].filter(x=>x.side===f.side&&names.has(x.path)&&js(x.path));
+                // Ambiguous and dynamic/alias imports stay unresolved. No guessed binding.
+                if (targets.length!==1) continue;
+                const target=targets[0];
+                if (!offered.has(target.id)) offered.set(target.id,{...target,origin:'relative_import'});
+                linked.push({fromFileId:f.id,targetId:target.id});
+            }
+        }
+        return {files:[...offered.values()],occurrences:offeredOccurrences,links:linked};
+    }
+    async function executeDirect(action:DirectSourceAction,clauseId:string,operationSignal:AbortSignal) {
+        const active=AbortSignal.any([signal,operationSignal]);active.throwIfAborted();guard();
+        const tools=directTools(),file=tools.files.find(f=>f.id===action.targetId),occurrence=tools.occurrences.find(o=>o.id===action.targetId);
+        if (action.kind==='definition'?!occurrence:!file) throw new Error('localization_tool_reference');
+        await authorize(active);
+        if (action.kind==='searchText') {
+            if (!action.literal||action.literal.length>120) throw new Error('localization_tool_reference');
+            const b=await load(file!,1000000,active);
+            active.throwIfAborted();
+            if (!b) return {evidence:[],resolution:'source_unavailable',reason:readStops.get(file!.id)??'source_unavailable'};
+            const hits=b.content.split('\n').flatMap((line,i)=>line.includes(action.literal)?[{fileId:file!.id,startLine:i+1,endLine:i+1}]:[]).slice(0,16);
+            await authorize(active);
+            return {evidence:[],resolution:'literal_only',hits,complete:b.complete};
+        }
+        if (action.kind==='definition') {
+            const allowed=new Set([occurrence!.fileId,...tools.links.filter(l=>l.fromFileId===occurrence!.fileId).map(l=>l.targetId)]);
+            const targets=staticDefinitions(occurrence!).filter(d=>allowed.has(d.fileId));
+            await authorize(active);
+            return {evidence:[],targets,resolution:targets.length?'resolved_static':'unresolved'};
+        }
+        if (!Number.isSafeInteger(action.startLine)||!Number.isSafeInteger(action.endLine)||action.startLine<1||action.endLine<action.startLine||action.endLine>1000000) throw new Error('localization_tool_reference');
+        // Reuse the same cache, attempts, actual bytes and exact-blob materializer.
+        exposed.add(file!.id);
+        const result=await execute({kind:'inspect',view:'source',targetId:file!.id,startLine:action.startLine,endLine:action.endLine,cursor:0,literal:'',clauseId},active);
+        await authorize(active);active.throwIfAborted();return result;
+    }
+    const collector = { evidence: packet, limitations, paths: () => [...files.values()].filter(f => f.side === 'head').map(f => f.path).slice(0, 200), metrics: () => ({ attempts, bytes }), read: async (req: PurposeReadRequest, maxEvidenceBytes?: number, active=signal) => { const f = [...files.values()].find(x => x.path === req.path && x.side === req.side); if (!f || !safePurposePath(req.path) || req.startLine < 1 || req.endLine < req.startLine || !diffFirst && req.endLine - req.startLine >= 80) {
             limit('read_rejected');
             return null;
-        } exposed.add(f.id); const b = await load(f, req.endLine); const e = b ? materialize(b, req.startLine, req.endLine, req.clauseId) : null; return e ? append(e.evidence) : null; }, search: (query: string, paths: string[]) => packet.filter(e => paths.includes(e.path) && query && query.length <= 120 && e.content.includes(query)).map(e => ({ path: e.path, side: e.side, startLine: e.startLine, endLine: e.endLine })) };
-    return { execute, collectionFacts, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
+        } exposed.add(f.id); const b = await load(f, req.endLine, active); const e = b ? materialize(b, req.startLine, req.endLine, req.clauseId, false, maxEvidenceBytes) : null; return e ? append(e.evidence) : null; }, search: (query: string, paths: string[]) => packet.filter(e => paths.includes(e.path) && query && query.length <= 120 && e.content.includes(query)).map(e => ({ path: e.path, side: e.side, startLine: e.startLine, endLine: e.endLine })) };
+    async function seedUnreadChangedHunks(clauseIds: readonly string[], active: AbortSignal) {
+        const clauseId = clauseIds[0], index = getPurposeDiffIndex(input);
+        const hunks = index.hunks.map(hunk => ({hunk, changedLines: hunkChangedLines(hunk)}));
+        const changes = index.files.filter(change => implementationPath(change.path)).map(change => {
+            const fileHunks = hunks.filter(h => h.hunk.path === change.path && (h.hunk.after || index.comparison && h.hunk.before));
+            return {...change, hunks: fileHunks, changedLines: fileHunks.reduce((sum, h) => sum + h.changedLines, 0)};
+        });
+        const readFile = (change: typeof changes[number]) => candidates.some(e => e.path === (e.side === 'head' ? change.path : change.previousPath));
+        const covered = (h: PurposeDiffHunk) => {
+            const side = h.after ? 'head' : 'base', name = h.after ? h.path : h.previousPath, range = (h.after ?? h.before)!;
+            const revision = side === 'head' ? input.sourceProvenance!.headSha : index.comparison?.diffBaseSha ?? input.sourceProvenance!.baseSha;
+            let next = range.startLine;
+            for (const e of candidates.filter(e => e.path === name && e.side === side && e.revision === revision).sort((a, b) => a.startLine - b.startLine)) {
+                if (e.startLine > next) break;
+                next = Math.max(next, e.endLine + 1);
+            }
+            return next > range.endLine;
+        };
+        const outcomes: PurposeCoverage['readOutcomes'] = [], attempted = new Set<string>();
+        const readTargets = async (targets: typeof hunks) => {
+            for (let i = 0; i < targets.length; i++) {
+                const {hunk} = targets[i];
+                active.throwIfAborted(); guard();
+                const side = hunk.after ? 'head' as const : 'base' as const;
+                const f = [...files.values()].find(f => f.side === side && f.path === (side === 'head' ? hunk.path : hunk.previousPath));
+                if (!f || covered(hunk)) continue;
+                attempted.add(hunk.id);
+                const slots = 16 - candidates.length;
+                // Reserve possible clause-association growth without evicting any acquired read.
+                const remaining = 48000 - Buffer.byteLength(JSON.stringify(candidates.map(e => ({...e, clauseIds}))));
+                if (slots <= 0 || remaining <= 0) { limit('localization_packet_budget'); readStops.set(f.id, 'localization_packet_budget'); continue; }
+                const associationGrowth = Buffer.byteLength(JSON.stringify(clauseIds)) - Buffer.byteLength(JSON.stringify([clauseId]));
+                const share = Math.floor(remaining / Math.min(slots, targets.length - i)) - associationGrowth - 1;
+                const range = (hunk.after ?? hunk.before)!;
+                const evidence = await collector.read({path: f.path, side, ...range, clauseId, reason: 'Source hunk structural seed'}, share, active);
+                const partial = evidence && (evidence.startLine > range.startLine || evidence.endLine < range.endLine);
+                if (partial) { limit('localization_packet_budget'); readStops.set(f.id, 'localization_packet_budget'); }
+                outcomes.push({round: 0, kind: 'inspect', targetId: f.id, startLine: evidence?.startLine ?? range.startLine, endLine: evidence?.endLine ?? range.endLine, requested: range, returned: evidence ? [{startLine: evidence.startLine, endLine: evidence.endLine}] : [], evidenceRefs: evidence ? [evidence.id] : [], outcome: evidence ? 'available' : 'unavailable', ...(!evidence || partial ? {reason: readStops.get(f.id) ?? 'source_unavailable'} : {})});
+            }
+        };
+        // File breadth first. Stable hunk sorting preserves earlier ties.
+        const unread = changes.filter(change => !readFile(change)).sort((a, b) => b.changedLines - a.changedLines || ordered(a.path, b.path));
+        await readTargets(unread.flatMap(change => [...change.hunks].sort((a, b) => b.changedLines - a.changedLines).slice(0, 1)));
+        // Then deepen already-read files. A clipped seed is not retried in the same pass.
+        const uncovered = changes.filter(readFile).flatMap(change => change.hunks).filter(h => !attempted.has(h.hunk.id) && !covered(h.hunk))
+            .sort((a, b) => b.changedLines - a.changedLines || ordered(a.hunk.path, b.hunk.path));
+        await readTargets(uncovered);
+        return outcomes;
+    }
+    return { execute, directTools, executeDirect, collectionFacts, seedUnreadChangedHunks, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
             s.service.dispose(); services.clear(); loaded.clear(); cache.clear(); occurrences.clear(); files.clear(); directories.clear(); exposed.clear(); candidates.length = 0; }, controlSource: async (id: string) => { const f = files.get(id); if (!f)
             throw new Error('localization_tool_reference'); exposed.add(id); return load(f, 80); }, fileLocators: () => [...files.values()].sort((a, b) => ordered(a.path, b.path) || ordered(a.side, b.side)) };
 }

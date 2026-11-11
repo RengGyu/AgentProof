@@ -38,6 +38,11 @@ it.each(['locate','assess'] as const)('keeps %s extra-key validation strict and 
  const value:any=stage==='assess'?{units:[],contextClauseIds:[id]}:{actions:[],clauses:[{clauseId:id,evidenceRefs:[],counterEvidenceRefs:[]}],stopReason:'unresolved'};
  const valid=new Ajv().compile(JSON.parse(prepared.schemaJson));expect(valid(value)).toBe(true);value.authority='EXTRA_CANARY';expect(()=>decodeDeepSeekPurposeResponse(prepared,body(value),new AbortController().signal)).toThrow('purpose_provider_schema');
 });
-it('states the exact purpose key contract without changing later-stage instructions',()=>{
- const p=purposeProviderInput(request)[0].content;expect(p).toContain('Top-level keys: goals, ambiguities');expect(p).toContain('Goal keys: clauses');expect(p).toContain('Clause keys: sourceRefs, expectedObservable, conditions, exceptions, obligation, evidenceNeed');expect(purposeProviderInput({...request,stage:'locate'})[0].content).not.toContain('Top-level keys: goals');
+it('keeps the exact purpose keys in the request schema rather than duplicating them in prose',()=>{
+ const prepared=prepareDeepSeekPurposeRequest(request,{model:'deepseek-flash',effort:'high'},new AbortController().signal);
+ const schema=JSON.parse(prepared.schemaJson),goal=schema.properties.goals.items,clause=goal.properties.clauses.items;
+ expect(Object.keys(schema.properties)).toEqual(['goals','ambiguities']);expect(Object.keys(goal.properties)).toEqual(['clauses']);
+ expect(Object.keys(clause.properties)).toEqual(['sourceRefs','expectedObservable','conditions','exceptions','obligation','evidenceNeed']);
+ for(const level of [schema,goal,clause])expect(level.additionalProperties).toBe(false);
+ expect(purposeProviderInput(request)[0].content).toContain('matching the supplied schema');
 });

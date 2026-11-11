@@ -5,7 +5,7 @@ import { listTenantGitHubInstallationStatuses } from "@/lib/github-installations
 import { createGitHubInstallationAccessToken } from "@/lib/github-app";
 import { buildPrEvidenceReview } from "@/lib/pr-evidence-review";
 import { reportCodeReference, reviewCodeItems, type ReportCodeExcerpt } from "@/lib/report-code-reference";
-import { redactSecretsPreservingLines } from "@/lib/redact";
+import { redactSourceSecretsPreservingLines } from "@/lib/redact";
 import { noStoreJson } from "@/lib/http";
 
 const MAX_FILE_BYTES = 128 * 1024;
@@ -65,7 +65,8 @@ export async function GET(request: Request, source: WorkspaceSource = "web") {
     let text: string;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return failure(422); }
     if (text.includes("\0")) return failure(422);
-    const sourceLines = text ? redactSecretsPreservingLines(text.replace(/\r\n/g, "\n")).split("\n") : [];
+    // Same source masking as the stored evidence, so a cited line reads the same in the viewer.
+    const sourceLines = text ? redactSourceSecretsPreservingLines(text.replace(/\r\n/g, "\n"), path).split("\n") : [];
     const start = focusLine ? Math.max(0, focusLine - 21) : 0;
     if (sourceLines.length && start >= sourceLines.length) return failure(422);
     const selected = sourceLines.slice(start, start + 60);

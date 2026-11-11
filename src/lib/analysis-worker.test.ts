@@ -2011,8 +2011,8 @@ describe("analysis worker preflight", () => {
     }
   });
 
-  it("runs mandatory DeepSeek purpose in the worker without a second legacy analysis or private diagnostics",async()=>{
-    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
+  it("runs mandatory Luna purpose and the source-grounded Terra row writer in the worker without a second legacy analysis or private diagnostics",async()=>{
+    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
     // Worker fixtures isolate the durable ledger; the authenticated-entry and provider tests use its real boundary.
     const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),observation=vi.spyOn(generalPrObservationService,'runGeneralPrObservationNowV2');const requests:any[]=[];
     vi.stubGlobal('fetch',purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{onRequest:(body,count)=>requests.push({body,count})}));
@@ -2020,12 +2020,12 @@ describe("analysis worker preflight", () => {
     try {
       const result=await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')});const failure=await Promise.resolve(observation.mock.results.at(-1)?.value).catch(e=>e.cause?.message);expect(result.status,JSON.stringify({result,failure,stages:requests.map(r=>JSON.parse(r.body.input[1].content).stage)})).toBe('completed');
       expect(observation).toHaveBeenCalledWith(expect.objectContaining({purpose:expect.objectContaining({mode:'advisory',flow:'explore_final_v1'})}));
-      expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
+      expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage??'write')).toEqual(['purpose','locate','locate','assess','write']);
       const value=await observation.mock.results.at(-1)?.value;expect(value?.report.purposeReview?.clauses[0].purpose).toBe('Retain pending work');expect(JSON.stringify(result)).not.toMatch(/pending = retain|test-openai-key|readOutcomes|traceDigest/);
     }finally{scope.mockRestore();observation.mockRestore();}
   });
   it("fails terminal without storing a success when purpose freshness collection fails",async()=>{
-    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
+    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
     const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{});let reads=0;const github=mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'});
     const original:typeof fetch=async(url,init)=>{if(String(url)==='https://api.github.com/repos/RengGyu/AgentProof/pulls/7'&&++reads>=3)return new Response('missing',{status:404});return github(url,init);};
     vi.stubGlobal('fetch',purposeRuntimeFetch(original,'RengGyu/AgentProof','src/app/api/github/webhook/route.ts'));
@@ -3308,18 +3308,18 @@ function validSemanticCandidateForInput(input: {
 }
 
 it('does not substitute Google navigation or retry when mandatory Luna credentials are unavailable',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('GEMINI_API_KEY','test-google-key');vi.stubEnv('OPENAI_API_KEY','');
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('GEMINI_API_KEY','test-google-key');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','');
  const github=mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),fetchMock=vi.fn(github);vi.stubGlobal('fetch',fetchMock);await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
  const result=await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')});expect(result).toMatchObject({status:'failed_terminal',reason:'purpose_unavailable'});expect(fetchMock.mock.calls.some(([u])=>/openai|generativelanguage/.test(String(u)))).toBe(false);
 });
 it('halts queued purpose on unknown paid usage instead of scheduling another generation',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),requests:any[]=[];
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{failure:'usage',onRequest:(body,count)=>requests.push({body,count})}));await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
  try{expect(await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')})).toMatchObject({status:'failed_terminal',reason:'purpose_usage_unconfirmed'});expect(requests.filter(r=>!r.count)).toHaveLength(1);expect(getAnalysisJobsForTests()[0].status).toBe('failed_terminal');}finally{scope.mockRestore();}
 });
 
 it('queued private purpose reuses the same persisted grant and installation instead of a retention flag',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
  vi.stubEnv('AGENTPROOF_TENANT_GRANTS_ALLOW_MEMORY','true');vi.stubEnv('AGENTPROOF_GITHUB_INSTALLATIONS_ALLOW_MEMORY','true');
  await createTenantRepositoryGrant(grantRecord({saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}));
  const {upsertTenantGitHubInstallation,clearTenantGitHubInstallationsForTests}=await import('./github-installations');await upsertTenantGitHubInstallation({tenantId:'tenant_a',installationId:321,status:'active'});
@@ -3327,6 +3327,6 @@ it('queued private purpose reuses the same persisted grant and installation inst
  const fixture=purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:true,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{privateRepository:true,onRequest:(body,count)=>requests.push({body,count})});
  vi.stubGlobal('fetch',async(u:RequestInfo|URL,i?:RequestInit)=>String(u)==='https://api.github.com/repos/RengGyu/AgentProof'?Response.json({id:100,private:true,full_name:'RengGyu/AgentProof'}):fixture(u,i));
  await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
- try{const result=await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')});expect(result.status,JSON.stringify(result)).toBe('completed');const value=await observe.mock.results.at(-1)?.value;expect(value.report.purposeReview.locale).toBe('ko');expect(value.report.purposeReview.clauses[0].purpose).toBe('대기 중인 작업 유지');expect(requests.filter(r=>!r.count).every(r=>JSON.parse(r.body.input[1].content).reportLanguage==='ko')).toBe(true);expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);}
+ try{const result=await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')});expect(result.status,JSON.stringify(result)).toBe('completed');const value=await observe.mock.results.at(-1)?.value;expect(value.report.purposeReview.locale).toBe('ko');expect(value.report.purposeReview.clauses[0].purpose).toBe('대기 중인 작업 유지');expect(requests.filter(r=>!r.count).every(r=>{const q=JSON.parse(r.body.input[1].content);return (q.reportLanguage??q.draftAnalysis?.locale??q.locale)==='ko';})).toBe(true);expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage??'write')).toEqual(['purpose','locate','locate','assess','write']);expect(value.report.purposeReview.clauses[0].readerRow).toBeDefined();}
  finally{scope.mockRestore();observe.mockRestore();clearTenantGitHubInstallationsForTests();}
 });

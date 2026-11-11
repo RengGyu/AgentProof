@@ -3,14 +3,32 @@ import { createHash } from "node:crypto";
 import { buildGeneralPrObservationSeedV2 } from './general-pr-observation-source';
 import { redactSecrets } from './redact';
 import type { PullRequestInput } from './types';
-import { isPurposeProposal, isPurposeExploreProposal, purposeHash, type PurposeSpec } from './purpose-contract';
+import { isPurposeProposal, isPurposeExploreProposal, purposeHash, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
+/** Comparison priority is independent of canonical/receipt authority. */
+export function comparisonBasisForInput(input:PullRequestInput):PurposeComparisonBasis {
+ const primaryKind=input.taskText.trim()&&input.taskSource!=='issue'?'provided_requirement':input.description.trim()?'pr_body':input.taskText.trim()&&input.taskSource==='issue'?'linked_issue':input.title.trim()?'pr_title':null;
+ return {version:1,policy:'pr_body_first_v1',primaryKind};
+}
+/** Only cited redacted author spans and already collected identities reach tenant storage. */
+export function purposeAuthorReferences(input:PullRequestInput,sources:ReturnType<typeof buildPurposeSources>,ids:readonly string[]):PurposeAuthorReference[] {
+ return [...new Set(ids)].map(id=>{
+  const span=sources.spans.find(s=>s.id===id);if(!span)throw new Error('purpose_source_closure');
+  let url:string|undefined;
+  if(span.kind==='pr_body'||span.kind==='pr_title')url=/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*$/.test(input.url??'')?input.url:undefined;
+  if(span.kind==='linked_issue'){
+   const binding=input.verificationContractBindingV2,match=binding?.sourceKind==='linked_issue'?/^github:issue:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#([1-9]\d*)$/.exec(binding.sourceIdentity):null;
+   if(match)url=`https://github.com/${match[1]}/${match[2]}/issues/${match[3]}`;
+  }
+  return {id:span.id,sourceUnitId:span.sourceUnitId,kind:span.kind,start:span.start,end:span.end,textHash:span.textHash,excerpt:span.text.slice(0,160),...(url?{url}:{})};
+ });
+}
 export function buildPurposeSources(input: PullRequestInput) {
     const seed = buildGeneralPrObservationSeedV2(input);
     const canonical = selectCanonicalSelectedSourceBundle(input), selectedKind = input.taskText.trim() ? (input.taskSource === "issue" ? "linked_issue" : "provided_requirement") : "pr_body";
     const views = new Map(seed.sources.map(s => [s.id, redactSecrets((s.kind === 'provided_requirement' || s.kind === 'linked_issue' ? input.taskText : s.kind === 'pr_title' ? input.title : input.description).replace(/\r\n?/g, '\n'))]));
     const spans = seed.spans.slice(0, 256).flatMap(s => { const view = views.get(s.sourceUnitId) ?? ''; const text = view.length <= 24000 ? view.slice(s.start, s.end) : ''; if (text && createHash('sha256').update(text).digest('hex') !== s.textHash)
         throw new Error('purpose_source_hash'); return purposeHash(text) === purposeHash('') || !text ? [] : [{ id: s.id, kind: seed.sources.find(source=>source.id===s.sourceUnitId)!.kind, sourceUnitId:s.sourceUnitId, authority: s.authorityCeiling, text, start: s.start, end: s.end, textHash: s.textHash, canonicalAliases: seed.sources.find(source=>source.id===s.sourceUnitId)?.kind===selectedKind ? [...canonical.structureByRequirementId].filter(([,span])=>span.start===s.start&&span.end===s.end).flatMap(([id])=>{const r=canonical.canonical.requirements.find(r=>r.reportRequirementId===id);return r?[{id,text:r.text}]:[];}) : [] }]; });
-    return { sourceBundleHash: seed.seedHash, headSha: seed.headSha, baseSha: seed.baseSha, complete: seed.parseState === 'complete' && seed.spans.length <= 256 && seed.sources.every(s => (views.get(s.id)?.length ?? 0) <= 24000), spans };
+    return { ...({comparisonBasis:comparisonBasisForInput(input)} as {comparisonBasis?:PurposeComparisonBasis}), sourceBundleHash: seed.seedHash, headSha: seed.headSha, baseSha: seed.baseSha, complete: seed.parseState === 'complete' && seed.spans.length <= 256 && seed.sources.every(s => (views.get(s.id)?.length ?? 0) <= 24000), spans };
 }
 export function compilePurposeSpec(input: PullRequestInput, value: unknown, flow?: 'explore_final_v1'): PurposeSpec {
     const source = buildPurposeSources(input);
@@ -52,7 +70,7 @@ export function compilePurposeUnitSpec(original: PurposeSpec, proposal: import('
         const clauseId='pc_'+purposeHash(identity).slice(0,24), goalId='pg_'+purposeHash(identity).slice(0,24);
         const exact=members.length===1&&members[0].expectedObservable===unit.purpose;
         const clause: import('./purpose-contract').PurposeClause={id:clauseId,sourceRefs,canonicalRequirementIds:exact?[...members[0].canonicalRequirementIds]:[],expectedObservable:unit.purpose,conditions:[],exceptions:[],obligation:members.some(c=>c.obligation==='ambiguous')?'ambiguous':members.some(c=>c.obligation==='required')?'required':'optional',evidenceNeed:exact?members[0].evidenceNeed:members.every(c=>c.evidenceNeed==='static')?'static':'behavioral'};
-        const {candidateClauseIds:_ids,purpose,...row}=unit;
+        const {candidateClauseIds:_ids,readerPointMemberRefs:_memberRefs,purpose,...row}=unit;
         rows.push({...row,clauseId,purpose,intentMembers:members.map(m=>({clauseId:m.id,purpose:m.expectedObservable,conditions:[...m.conditions],exceptions:[...m.exceptions]}))});
         return {id:goalId,sourceRefs,authority:sourceRefs.every(r=>spans.get(r)!.authority==='authoritative')?'authoritative' as const:'author_claim' as const,clauses:[clause]};
     });

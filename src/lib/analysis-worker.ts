@@ -514,7 +514,7 @@ async function runPreflightedAnalysisJob(
       const generalPrObservation = await generalPrObservationService.runGeneralPrObservationNowV2({
         policy: generalPrPolicy,
         input,
-        ...(generalPrPolicy.assessmentProjection === 'advisory' ? {purpose:createRuntimePurposeOptions(input,{env,token,requestCorrelation:job.id,reportLanguage:resolveReportLanguage(job.event==='workspace_manual'?job.action:preflight.reportLanguage),...(input.repositoryPrivate===true&&preflight.privateTenantId&&job.repository_id?{privateGrant:{tenantId:preflight.privateTenantId,repositoryFullName:job.repository_full_name,installationId:job.installation_id,repositoryId:job.repository_id}}:{}),readCurrentInput:()=>buildGitHubPullRequestInput(job.pull_request_url,token,"",undefined,{expectedHeadSha:input.sourceProvenance?.headSha,expectedBaseSha:input.sourceProvenance?.baseSha,purposeEvidence:true})})} : {}),
+        ...(generalPrPolicy.assessmentProjection === 'advisory' ? {purpose:createRuntimePurposeOptions(input,{env,token,requestCorrelation:job.id,reportLanguage:resolveReportLanguage(job.event==='workspace_manual'?job.action:preflight.reportLanguage),...(input.repositoryPrivate===true&&preflight.privateTenantId&&job.repository_id?{privateGrant:{tenantId:preflight.privateTenantId,repositoryFullName:job.repository_full_name,installationId:job.installation_id,repositoryId:job.repository_id}}:{}),readCurrentInput:(signal)=>buildGitHubPullRequestInput(job.pull_request_url,token,"",undefined,{expectedHeadSha:input.sourceProvenance?.headSha,expectedBaseSha:input.sourceProvenance?.baseSha,purposeEvidence:true,signal})})} : {}),
         navigation: {
           model: navigationProvider.model,
           ...(navigationEligible && navigationProvider.provider ? {

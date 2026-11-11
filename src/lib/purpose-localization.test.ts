@@ -388,7 +388,7 @@ it.each(['implicit','partial'] as const)('keeps retained source on harmless %s f
  const sourceInput={...input};capturePurposeDiffIndex(sourceInput,[{filename:'src/start.ts',patch:'@@ -1,2 +1,2 @@\n-old\n+new'}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  const s=spec();s.goals[0].clauses.push({...s.goals[0].clauses[0],id:'pc_second',expectedObservable:'Preserve related context'});
  const {createPurposeRepository}=await import('./purpose-repository');const backend=fixture(),r=await createPurposeRepository(sourceInput,backend,{signal:new AbortController().signal});
- const onInvalid=createRuntimePurposeOptions(sourceInput,{env:{DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>sourceInput}).localization!.onInvalid;
+ const onInvalid=createRuntimePurposeOptions(sourceInput,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>sourceInput}).localization!.onInvalid;
  let calls=0,chosen:any;
  const out=await localizePurpose(sourceInput,s,r,{mode:'ai',flow:'explore_final_v1',onInvalid,invoke:async(q:any)=>{
   if(calls++===0)return {actions:s.goals[0].clauses.map((c,i)=>({targetId:q.localization.initial.changed.find((f:any)=>f.side==='head').id,startLine:i+1,endLine:i+1,clauseId:c.id})),clauses:[],stopReason:'continue'};
@@ -406,7 +406,7 @@ it.each(['none','wrong_source','unknown_clause'] as const)('keeps fatal %s rejec
  const sourceInput={...input};capturePurposeDiffIndex(sourceInput,[{filename:'src/start.ts',patch:'@@ -1 +1 @@\n-old\n+new'}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  const {createPurposeRepository}=await import('./purpose-repository');const r=await createPurposeRepository(sourceInput,fixture(),{signal:new AbortController().signal});const s=spec(),cid=s.goals[0].clauses[0].id;
  if(failure!=='none')await r.execute(action('inspect',r.initial().changed.find(f=>f.side==='head')!.id,cid,{view:'source',startLine:1,endLine:1}));
- const onInvalid=createRuntimePurposeOptions(sourceInput,{env:{DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>sourceInput}).localization!.onInvalid;
+ const onInvalid=createRuntimePurposeOptions(sourceInput,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>sourceInput}).localization!.onInvalid;
  await expect(localizePurpose(sourceInput,s,r,{mode:'ai',flow:'explore_final_v1',onInvalid,invoke:async()=>({actions:[],clauses:failure==='none'?[]:[{clauseId:failure==='unknown_clause'?'pc_not_issued':cid,evidenceRefs:['not_returned'],counterEvidenceRefs:[]}],stopReason:failure==='none'?'continue':'selected'})})).rejects.toThrow('Core purpose analysis could not be completed');r.dispose();
 });
 it('does not discard a selected counterreference while filling a missing clause',async()=>{

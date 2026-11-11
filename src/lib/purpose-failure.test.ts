@@ -1,7 +1,33 @@
 import {it,expect,vi,afterEach} from 'vitest';
 import {annotatePurposeFailure,purposeFailureDiagnostic,logPurposeFailure} from './purpose-failure';
 import {PurposeAnalysisError,createRuntimePurposeOptions} from './purpose-runtime';
+import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError} from './github';
 afterEach(()=>vi.restoreAllMocks());
+it.each(['github_rate_limited','github_secondary_rate_limited','github_token_rejected','github_auth_required','github_permission_denied','github_not_found','github_fetch_failed'] as const)('preserves typed source reason %s separately from provider HTTP without error text',sourceReason=>{
+ const original=new GitHubFetchError(429,sourceReason,'https://private.invalid/TOKEN_CANARY BODY_CANARY');
+ annotatePurposeFailure(original,{stage:'write',phase:'freshness',providerHTTPStatus:200});
+ const wrapped=new PurposeAnalysisError(new Error('WRAPPER_CANARY',{cause:original})),warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const safe=purposeFailureDiagnostic(wrapped);expect(safe).toMatchObject({stage:'write',phase:'freshness',code:'unknown',sourceReason,sourceHTTPStatus:429,providerHTTPStatus:200});
+ expect(wrapped.cause).toBeInstanceOf(Error);expect((wrapped.cause as Error).cause).toBe(original);logPurposeFailure(wrapped);
+ expect(JSON.stringify(warn.mock.calls)).not.toMatch(/CANARY|private\.invalid|stack|tokenProvided|reason"/);
+});
+it.each(['head','base','source'] as const)('keeps only the typed %s anchor/source change discriminator',kind=>{
+ const error=kind==='source'?new GitHubPullRequestSourceChangedError():new GitHubPullRequestHeadChangedError('EXPECTED_SHA_CANARY','OBSERVED_SHA_CANARY','final',kind);
+ expect(purposeFailureDiagnostic(new Error('WRAPPER_CANARY',{cause:error}))).toMatchObject({sourceReason:'github_'+kind+'_changed'});
+ expect(JSON.stringify(purposeFailureDiagnostic(error))).not.toMatch(/CANARY|expected|observed|phase.*final/);
+});
+it.each([0,99,600,Infinity,NaN,'429'])('bounds source HTTP status %s and rejects forged names/codes',status=>{
+ const error=new GitHubFetchError(status as number,'github_fetch_failed','TOKEN_CANARY');
+ expect(purposeFailureDiagnostic(error)).toMatchObject({sourceReason:'github_fetch_failed',sourceHTTPStatus:null});
+ const forged=Object.assign(new Error('TOKEN_CANARY'),{name:'GitHubFetchError',code:'github_rate_limited',status:429});
+ expect(purposeFailureDiagnostic(forged)).toMatchObject({code:'unknown'});expect(purposeFailureDiagnostic(forged)).not.toHaveProperty('sourceReason');
+});
+it('limits JSON diagnostics to closed kinds and bounded integers without retaining parser messages or raw fields',()=>{
+ const e=new Error('purpose_provider_schema');annotatePurposeFailure(e,{stage:'purpose',phase:'parse',schemaFailure:{reason:'json',jsonKind:'KEY_CANARY',jsonPosition:-1,textBytes:Infinity,outputMessages:5000,outputTextParts:'SOURCE_CANARY',message:'RAW_CANARY',fieldName:'AUTHOR_CANARY'}} as any);
+ expect(purposeFailureDiagnostic(e).schemaFailure).toEqual({reason:'json',jsonKind:'unknown'});
+ const safe=new Error('purpose_provider_schema');annotatePurposeFailure(safe,{stage:'purpose',phase:'parse',schemaFailure:{reason:'json',jsonKind:'trailing_content',jsonPosition:24,textBytes:42,outputMessages:2,outputTextParts:3}} as any);
+ expect(purposeFailureDiagnostic(safe).schemaFailure).toEqual({reason:'json',jsonKind:'trailing_content',jsonPosition:24,textBytes:42,outputMessages:2,outputTextParts:3});
+});
 it('preserves a closed nested failure and never logs arbitrary messages, proposals, headers or stack',()=>{
  const error=new Error('purpose_final_quote',{cause:new Error('secret source prompt')});
  annotatePurposeFailure(error,{stage:'assess',phase:'validation',providerHTTPStatus:200});
@@ -17,7 +43,7 @@ it('keeps inner transport stage over outer wrapping and restricts correlation to
 });
 it('retains localization invalid reason without retaining raw proposal and identifies missing key separately',()=>{
  const input={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'} as any;
- const o=createRuntimePurposeOptions(input,{env:{DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>null});
+ const o=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>null});
  let e:unknown;try{o.localization!.onInvalid!({reason:'localization_clause_reference',proposal:'secret code',hash:'raw'});}catch(x){e=x;}
  expect(purposeFailureDiagnostic(e)).toMatchObject({stage:'locate',phase:'validation',code:'localization_clause_reference'});
  try{createRuntimePurposeOptions(input,{env:{},readCurrentInput:async()=>null});}catch(x){expect(purposeFailureDiagnostic(x)).toMatchObject({code:'purpose_key_missing'});}
@@ -51,4 +77,23 @@ it('reports the final unit counter-reference rejection as its closed code instea
  const {purposeFailureDiagnostic,annotatePurposeFailure}=await import('./purpose-failure');const error=new Error('purpose_final_counter_reference');annotatePurposeFailure(error,{stage:'assess',phase:'validation'});
  expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'assess',phase:'validation',code:'purpose_final_counter_reference'});
  expect(purposeFailureDiagnostic(new Error('purpose_final_counter_reference PRIVATE_CANARY')).code).toBe('unknown');
+});
+
+
+it('distinguishes summary contract failures without changing the public code or leaking canary values',async()=>{
+ const {purposeSummaryFailure,isPurposeSummary}=await import('./purpose-summary');
+ const {projectPurposeSummary}=await import('./purpose-contract');
+ const valid:any={version:1,flow:'explore_final_v1',scope:'stated_purpose_at_snapshot',state:'limited',overall:'partial',goals:[{goalId:'pg_'+'a'.repeat(24),authority:'author_claim',achievement:'partial',assurance:'evidence_assessed',implementation:'supports',testRelation:'unknown',execution:'not_observed'}],limitations:['localization_invalid']};
+ expect(purposeSummaryFailure(valid)).toBeNull();expect(isPurposeSummary(valid)).toBe(true);
+ const duplicate=structuredClone(valid);duplicate.goals.push({...duplicate.goals[0]});
+ const ceiling=structuredClone(valid);ceiling.overall='fulfilled';ceiling.goals[0].achievement='fulfilled';
+ for(const [value,reason] of [[{...valid,limitations:['RAW_FIELD_CANARY']},'limitation_enum'],[{...valid,extra:'RAW_VALUE_CANARY'},'shape'],[duplicate,'duplicate_goal'],[{...valid,overall:'unclear'},'overall_mismatch'],[ceiling,'assurance_ceiling']] as const){expect(purposeSummaryFailure(value)).toBe(reason);expect(isPurposeSummary(value)).toBe(false);}
+ for(const malformed of [null,[],false,'RAW_CANARY',{}, {...valid,limitations:'RAW_CANARY'}])expect(purposeSummaryFailure(malformed)).toBe('shape');
+ for(const summaryFailure of ['limitation_enum','shape','duplicate_goal','overall_mismatch','assurance_ceiling','RAW_REASON_CANARY',{raw:'RAW_CANARY'}]){
+  const e=new Error('purpose_summary_invalid');annotatePurposeFailure(e,{stage:'assess',phase:'projection',summaryFailure} as any);
+  const d=purposeFailureDiagnostic(new PurposeAnalysisError(e));expect(d.code).toBe('purpose_summary_invalid');expect(JSON.stringify(d)).not.toContain('CANARY');if(typeof summaryFailure==='string'&&!summaryFailure.includes('CANARY'))expect(d.summaryFailure).toBe(summaryFailure);else expect(d).not.toHaveProperty('summaryFailure');
+ }
+ const a:any={scope:valid.scope,state:valid.state,overall:valid.overall,goals:[{...valid.goals[0],clauseResults:[{implementation:'supports',testRelation:'unknown',execution:'not_observed'}]}],limitations:['RAW_LIMITATION_CANARY']};
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});let error:unknown;try{projectPurposeSummary(a);}catch(e){error=e;}
+ expect((error as Error).message).toBe('purpose_summary_invalid');expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'assess',phase:'projection',code:'purpose_summary_invalid',summaryFailure:'limitation_enum'});logPurposeFailure(error);expect(warn.mock.calls[0][1]).not.toContain('CANARY');
 });

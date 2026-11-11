@@ -7,6 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as routePOST } from "./route";
 // These downstream evidence/provider fixtures represent an authenticated caller.
 // auth.test.ts exercises the real durable session and CSRF boundary separately.
+// These fixtures cover the downstream requirement/navigation evidence only. The core purpose analysis is
+// isolated here; retained-analysis.test.ts and purpose-runtime-luna.test.ts exercise it through the same route.
+vi.mock("@/lib/purpose-runtime", async original => ({ ...await original<typeof import("@/lib/purpose-runtime")>(), createRuntimePurposeOptions: () => undefined }));
 vi.mock("@/lib/tenant-auth", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/tenant-auth")>(),
   resolveTenantAuthAccess: vi.fn(async () => ({ authorized: true, tenantId: "gh_123", memberId: "github:123", method: "durable-session", sessionState: "active" }))

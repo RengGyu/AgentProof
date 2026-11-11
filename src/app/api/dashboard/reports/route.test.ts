@@ -191,8 +191,8 @@ describe("/api/dashboard/reports", () => {
     const serialized = JSON.stringify(body);
     expect(serialized).not.toContain(firstHead.id);
     expect(serialized).not.toContain(otherTenant.id);
-    expect(serialized).not.toContain("tenant_a");
-    expect(serialized).not.toContain("tenant_b");
+    expect(serialized).not.toMatch(/tenant_a\b/); // public ids are tenant_<uuid>, which may start with a or b
+    expect(serialized).not.toMatch(/tenant_b\b/);
     expect(serialized).not.toContain("access_token");
     expect(serialized).not.toContain("rawDiff");
     expect(serialized).not.toContain("rawLog");

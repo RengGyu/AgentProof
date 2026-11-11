@@ -213,7 +213,7 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
     const observationOptions: RunGeneralPrObservationNowOptionsV2 = {
       policy,
       input,
-      ...(publicPrUrl && policy.assessmentProjection === 'advisory' ? {purpose:createRuntimePurposeOptions(input,{env:process.env,requestCorrelation:request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),token:githubCredential,signal:request.signal,privateGrant,reportLanguage,readCurrentInput:()=>buildGitHubPullRequestInput(publicPrUrl,githubCredential,"",undefined,{expectedHeadSha:input.sourceProvenance?.headSha,expectedBaseSha:input.sourceProvenance?.baseSha,purposeEvidence:true})})} : {}),
+      ...(publicPrUrl && policy.assessmentProjection === 'advisory' ? {purpose:createRuntimePurposeOptions(input,{env:process.env,requestCorrelation:request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),token:githubCredential,signal:request.signal,privateGrant,reportLanguage,readCurrentInput:(signal)=>buildGitHubPullRequestInput(publicPrUrl,githubCredential,"",undefined,{expectedHeadSha:input.sourceProvenance?.headSha,expectedBaseSha:input.sourceProvenance?.baseSha,purposeEvidence:true,signal})})} : {}),
       navigation: {
         model: navigationProvider.model,
         measurements: reportMeasurements,

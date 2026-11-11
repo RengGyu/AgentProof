@@ -1,0 +1,449 @@
+{
+  "notice": "Two authored synthetic source-to-report demonstrations; not actual PRs or model/execution results.",
+  "examples": [
+    {
+      "id": "synthetic-file-list-order",
+      "authoredSynthetic": true,
+      "packet": {
+        "reportLanguage": "en",
+        "sources": {
+          "sourceBundleHash": "cbd41ccfa109107f17ba30af968310b243400b16c2a04736941fc0465f1773d3",
+          "headSha": "f1e43c3f2bc3e9b9de3a7d322ab020dccc0a8cfd",
+          "baseSha": "a0fc9eb12d53a09deea20dfb826b97fda22db616",
+          "complete": true,
+          "spans": [
+            {
+              "id": "gpsp_1_1",
+              "kind": "pr_title",
+              "sourceUnitId": "gpsrc_6ff81cff6754d8481ae6a679",
+              "authority": "author_claim",
+              "text": "Sort file listings by name by default",
+              "start": 0,
+              "end": 37,
+              "textHash": "b55c2fa7054c77648b2d68e48a51809eddb6506ad7a6a53b3322cb837ae7f308",
+              "canonicalAliases": []
+            },
+            {
+              "id": "gpsp_2_1",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_113b0bf98e56537f1f35a9c0",
+              "authority": "author_claim",
+              "text": "Change listFiles to sort names by default, while preserveOrder keeps the input order.",
+              "start": 0,
+              "end": 85,
+              "textHash": "c53d43738c819d2c47f7fdfb755c2287a6d503915d2736671ddaddef028cfb2a",
+              "canonicalAliases": [
+                {
+                  "id": "req_1",
+                  "text": "Change listFiles to sort names by default, while preserveOrder keeps the input order"
+                }
+              ]
+            },
+            {
+              "id": "gpsp_2_2",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_113b0bf98e56537f1f35a9c0",
+              "authority": "author_claim",
+              "text": "The tests cover default sorting and the preserveOrder option.",
+              "start": 87,
+              "end": 148,
+              "textHash": "54ece14c5a04266e7b89c7516f3915eec08d461c42e6dab6df153ee8cf75f786",
+              "canonicalAliases": [
+                {
+                  "id": "req_2",
+                  "text": "The tests cover default sorting and the preserveOrder option"
+                }
+              ]
+            },
+            {
+              "id": "gpsp_2_3",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_113b0bf98e56537f1f35a9c0",
+              "authority": "author_claim",
+              "text": "General checklist: if this change affects the public API, update the API guide. Applicability has not been determined.",
+              "start": 150,
+              "end": 268,
+              "textHash": "ab5cbcf1776a138d408d9faeb66a89ec87602a6ad3603897ba515aaf452ae7a4",
+              "canonicalAliases": []
+            },
+            {
+              "id": "gpsp_2_4",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_113b0bf98e56537f1f35a9c0",
+              "authority": "author_claim",
+              "text": "Scope: streamFiles remains a separate input-order stream API.",
+              "start": 270,
+              "end": 331,
+              "textHash": "af84a446eae64b155806bc471b77819c40f1119c76fc17ddde9d8e7ed0c8492c",
+              "canonicalAliases": []
+            }
+          ]
+        },
+        "evidence": [
+          {
+            "id": "pe_66f709b01abad11921cd221d",
+            "repositoryHash": "9c5dc010c78d426cb8ffc6d9a53790377a460264c32051ee1fc10591e778fc61",
+            "path": "src/files.ts",
+            "side": "base",
+            "revision": "a0fc9eb12d53a09deea20dfb826b97fda22db616",
+            "startLine": 1,
+            "endLine": 6,
+            "rawHash": "ddeb60b1f99b2ba925688c2f57f31abba878430bc56953780f272882135621ac",
+            "contentHash": "ddeb60b1f99b2ba925688c2f57f31abba878430bc56953780f272882135621ac",
+            "content": "export function listFiles(names, { preserveOrder = false } = {}) {\n  return [...names];\n}\nexport function streamFiles(names) {\n  return names.values();\n}",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          },
+          {
+            "id": "pe_ff0c5b4142cf63f677215c6d",
+            "repositoryHash": "9c5dc010c78d426cb8ffc6d9a53790377a460264c32051ee1fc10591e778fc61",
+            "path": "src/files.ts",
+            "side": "head",
+            "revision": "f1e43c3f2bc3e9b9de3a7d322ab020dccc0a8cfd",
+            "startLine": 1,
+            "endLine": 6,
+            "rawHash": "6679c8a0e51cc24e3e9a4b040923867926f86aaa2cbab3002810ee8b2659545b",
+            "contentHash": "6679c8a0e51cc24e3e9a4b040923867926f86aaa2cbab3002810ee8b2659545b",
+            "content": "export function listFiles(names, { preserveOrder = false } = {}) {\n  return preserveOrder ? [...names] : [...names].sort();\n}\nexport function streamFiles(names) {\n  return names.values();\n}",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          },
+          {
+            "id": "pe_3dc3d6567c161e25380f2c86",
+            "repositoryHash": "9c5dc010c78d426cb8ffc6d9a53790377a460264c32051ee1fc10591e778fc61",
+            "path": "test/files.test.ts",
+            "side": "head",
+            "revision": "f1e43c3f2bc3e9b9de3a7d322ab020dccc0a8cfd",
+            "startLine": 1,
+            "endLine": 6,
+            "rawHash": "eb0f791400a7f17b4390ea7683fca96703f5993d578778067c9852d19f525266",
+            "contentHash": "eb0f791400a7f17b4390ea7683fca96703f5993d578778067c9852d19f525266",
+            "content": "test(\"sort names by default\", () => {\n  assert.deepEqual(listFiles([\"z.txt\", \"a.txt\"]), [\"a.txt\", \"z.txt\"]);\n});\ntest(\"preserve input order when requested\", () => {\n  assert.deepEqual(listFiles([\"z.txt\", \"a.txt\"], { preserveOrder: true }), [\"z.txt\", \"a.txt\"]);\n});",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          }
+        ],
+        "coverage": {
+          "candidateCounterEvidence": [
+            {
+              "counterEvidenceRefs": [
+                "pe_66f709b01abad11921cd221d"
+              ]
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "ko": {
+          "units": [
+            {
+              "sourceRefs": [
+                "gpsp_2_1"
+              ],
+              "purpose": "파일 목록의 기본 순서를 이름순으로 변경",
+              "implementation": "supports",
+              "result": {
+                "text": "파일 목록의 기본 순서를 이름순으로 변경",
+                "evidenceRefs": [
+                  "pe_66f709b01abad11921cd221d",
+                  "pe_ff0c5b4142cf63f677215c6d",
+                  "pe_3dc3d6567c161e25380f2c86"
+                ]
+              },
+              "notes": [
+                {
+                  "text": "preserveOrder를 켜면 입력 순서 유지",
+                  "evidenceRefs": [
+                    "pe_ff0c5b4142cf63f677215c6d",
+                    "pe_3dc3d6567c161e25380f2c86"
+                  ]
+                }
+              ],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            }
+          ]
+        },
+        "en": {
+          "units": [
+            {
+              "sourceRefs": [
+                "gpsp_2_1"
+              ],
+              "purpose": "Sort file listings by name by default",
+              "implementation": "supports",
+              "result": {
+                "text": "Sort file listings by name by default",
+                "evidenceRefs": [
+                  "pe_66f709b01abad11921cd221d",
+                  "pe_ff0c5b4142cf63f677215c6d",
+                  "pe_3dc3d6567c161e25380f2c86"
+                ]
+              },
+              "notes": [
+                {
+                  "text": "Preserve input order when preserveOrder is enabled",
+                  "evidenceRefs": [
+                    "pe_ff0c5b4142cf63f677215c6d",
+                    "pe_3dc3d6567c161e25380f2c86"
+                  ]
+                }
+              ],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "synthetic-test-and-guide",
+      "authoredSynthetic": true,
+      "packet": {
+        "reportLanguage": "en",
+        "sources": {
+          "sourceBundleHash": "dd5e4c83d7725e90882915ba7c07f5182110a8882e6d9bc022c4ad98359002fc",
+          "headSha": "17cba7851f4d3fd1a8977d0620141f427f02d1a8",
+          "baseSha": "611c75529d82db70fb5b7c4f93274ec36390c396",
+          "complete": true,
+          "spans": [
+            {
+              "id": "gpsp_1_1",
+              "kind": "pr_title",
+              "sourceUnitId": "gpsrc_1ca452ad640ecf5af6c6ad54",
+              "authority": "author_claim",
+              "text": "Add disabled-entry regression coverage and change the cache guide to 10 minutes",
+              "start": 0,
+              "end": 79,
+              "textHash": "0dd980e071727a4896f6025e9c027c16fd8776f8bd36f381e379207f54d4e39a",
+              "canonicalAliases": []
+            },
+            {
+              "id": "gpsp_2_1",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_a181bbe75e1c428d87f702ad",
+              "authority": "author_claim",
+              "text": "Add a regression test asserting that disabled entries are excluded from visibleNames.",
+              "start": 0,
+              "end": 85,
+              "textHash": "54be6fc634726a69fa450ad596a4728082d7accf09efeb7b5d6895e8e3072857",
+              "canonicalAliases": [
+                {
+                  "id": "req_1",
+                  "text": "Add a regression test asserting that disabled entries are excluded from visibleNames"
+                }
+              ]
+            },
+            {
+              "id": "gpsp_2_2",
+              "kind": "pr_body",
+              "sourceUnitId": "gpsrc_a181bbe75e1c428d87f702ad",
+              "authority": "author_claim",
+              "text": "Independently change the cache duration stated in the guide from 20 minutes to 10 minutes.",
+              "start": 87,
+              "end": 177,
+              "textHash": "52289bea6387d1d353fc36efbda78876738a315335841691fd3321d3fecdbd8b",
+              "canonicalAliases": []
+            }
+          ]
+        },
+        "evidence": [
+          {
+            "id": "pe_c165b089f4636d210ca40083",
+            "repositoryHash": "9671a9982fc3390cf26c1ccc5f4ce498a0638789df7032010891ea1c41bcccb8",
+            "path": "test/visible.test.ts",
+            "side": "base",
+            "revision": "611c75529d82db70fb5b7c4f93274ec36390c396",
+            "startLine": 1,
+            "endLine": 3,
+            "rawHash": "5eff92f1bde9b9ca64753dd030f892fd5f30667b44ec427458277af5f8c7a1e5",
+            "contentHash": "5eff92f1bde9b9ca64753dd030f892fd5f30667b44ec427458277af5f8c7a1e5",
+            "content": "test(\"include active entries\", () => {\n  assert.deepEqual(visibleNames([{ name: \"shown\", disabled: false }]), [\"shown\"]);\n});",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          },
+          {
+            "id": "pe_15f0060d3e157812bab2406e",
+            "repositoryHash": "9671a9982fc3390cf26c1ccc5f4ce498a0638789df7032010891ea1c41bcccb8",
+            "path": "test/visible.test.ts",
+            "side": "head",
+            "revision": "17cba7851f4d3fd1a8977d0620141f427f02d1a8",
+            "startLine": 1,
+            "endLine": 6,
+            "rawHash": "2cd3400bb2a313f639fc9fa284b7e5ab3cd2dfb4beb5052a10747a69251fa67f",
+            "contentHash": "2cd3400bb2a313f639fc9fa284b7e5ab3cd2dfb4beb5052a10747a69251fa67f",
+            "content": "test(\"include active entries\", () => {\n  assert.deepEqual(visibleNames([{ name: \"shown\", disabled: false }]), [\"shown\"]);\n});\ntest(\"exclude disabled entries\", () => {\n  assert.deepEqual(visibleNames([{ name: \"hidden\", disabled: true }, { name: \"shown\", disabled: false }]), [\"shown\"]);\n});",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          },
+          {
+            "id": "pe_afac15285c3208350ce55657",
+            "repositoryHash": "9671a9982fc3390cf26c1ccc5f4ce498a0638789df7032010891ea1c41bcccb8",
+            "path": "docs/cache.md",
+            "side": "base",
+            "revision": "611c75529d82db70fb5b7c4f93274ec36390c396",
+            "startLine": 1,
+            "endLine": 2,
+            "rawHash": "7a4f139aa07243c9c2df8be2d40631737986090f281a6016091c6d8f5830cea9",
+            "contentHash": "7a4f139aa07243c9c2df8be2d40631737986090f281a6016091c6d8f5830cea9",
+            "content": "# Cache guide\nThe cache duration is 20 minutes.",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          },
+          {
+            "id": "pe_cb787f9b4a64dfa7a5156baf",
+            "repositoryHash": "9671a9982fc3390cf26c1ccc5f4ce498a0638789df7032010891ea1c41bcccb8",
+            "path": "docs/cache.md",
+            "side": "head",
+            "revision": "17cba7851f4d3fd1a8977d0620141f427f02d1a8",
+            "startLine": 1,
+            "endLine": 2,
+            "rawHash": "df17272e73aba2ec228b458227baa5fc6c0018ca99734676646fc8825592cb34",
+            "contentHash": "df17272e73aba2ec228b458227baa5fc6c0018ca99734676646fc8825592cb34",
+            "content": "# Cache guide\nThe cache duration is 5 minutes.",
+            "completeness": "complete_interval",
+            "collection": "exact_blob",
+            "clauseIds": [
+              "pc_authored_synthetic"
+            ]
+          }
+        ],
+        "coverage": {
+          "candidateCounterEvidence": [
+            {
+              "counterEvidenceRefs": [
+                "pe_c165b089f4636d210ca40083"
+              ]
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "ko": {
+          "units": [
+            {
+              "sourceRefs": [
+                "gpsp_2_1"
+              ],
+              "purpose": "비활성 항목 제외 회귀 테스트 추가",
+              "implementation": "supports",
+              "result": {
+                "text": "비활성 항목이 visibleNames에서 제외되는지 확인하는 회귀 assertion 추가",
+                "evidenceRefs": [
+                  "pe_c165b089f4636d210ca40083",
+                  "pe_15f0060d3e157812bab2406e"
+                ]
+              },
+              "notes": [],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            },
+            {
+              "sourceRefs": [
+                "gpsp_2_2"
+              ],
+              "purpose": "가이드의 캐시 시간을 10분으로 변경",
+              "implementation": "contradicts",
+              "result": {
+                "text": "가이드의 캐시 시간을 20분에서 5분으로 변경",
+                "evidenceRefs": [
+                  "pe_afac15285c3208350ce55657",
+                  "pe_cb787f9b4a64dfa7a5156baf"
+                ]
+              },
+              "notes": [
+                {
+                  "text": "요청한 문서값 10분과 다름",
+                  "evidenceRefs": [
+                    "pe_cb787f9b4a64dfa7a5156baf"
+                  ]
+                }
+              ],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [
+                "pe_cb787f9b4a64dfa7a5156baf"
+              ],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            }
+          ]
+        },
+        "en": {
+          "units": [
+            {
+              "sourceRefs": [
+                "gpsp_2_1"
+              ],
+              "purpose": "Add regression coverage for excluding disabled entries",
+              "implementation": "supports",
+              "result": {
+                "text": "Add a regression assertion that visibleNames excludes disabled entries",
+                "evidenceRefs": [
+                  "pe_c165b089f4636d210ca40083",
+                  "pe_15f0060d3e157812bab2406e"
+                ]
+              },
+              "notes": [],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            },
+            {
+              "sourceRefs": [
+                "gpsp_2_2"
+              ],
+              "purpose": "Change the guide cache duration to 10 minutes",
+              "implementation": "contradicts",
+              "result": {
+                "text": "Change the guide cache duration from 20 to 5 minutes",
+                "evidenceRefs": [
+                  "pe_afac15285c3208350ce55657",
+                  "pe_cb787f9b4a64dfa7a5156baf"
+                ]
+              },
+              "notes": [
+                {
+                  "text": "The documented value differs from the requested 10 minutes",
+                  "evidenceRefs": [
+                    "pe_cb787f9b4a64dfa7a5156baf"
+                  ]
+                }
+              ],
+              "unconfirmed": [],
+              "counterEvidenceRefs": [
+                "pe_cb787f9b4a64dfa7a5156baf"
+              ],
+              "additionalRequirements": [],
+              "excludedClaims": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

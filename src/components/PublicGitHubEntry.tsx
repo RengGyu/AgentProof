@@ -71,7 +71,7 @@ export function PublicGitHubEntry({ previewDemoAvailable = false }: { previewDem
       <h2 id="front-steps-title">Get started</h2>
       <ol>
         <li><span className="front-step-number" aria-hidden="true">1</span><p>Sign in with GitHub.</p></li>
-        <li><span className="front-step-number" aria-hidden="true">2</span><div><p>Connect repositories.</p><p className="front-step-note">Install the GitHub App if needed.</p></div></li>
+        <li><span className="front-step-number" aria-hidden="true">2</span><div><p>Connect repositories.</p></div></li>
         <li><span className="front-step-number" aria-hidden="true">3</span><p>Choose a PR and generate its report.</p></li>
       </ol>
     </section>

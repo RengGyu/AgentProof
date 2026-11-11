@@ -1,5 +1,5 @@
 import {PURPOSE_DIFF_LIMITATIONS} from './purpose-summary';
-import { redactSecretsPreservingLines } from './redact';
+import { redactSecretsPreservingLines, redactSourceSecretsPreservingLines } from './redact';
 import type { PullRequestInput } from './types';
 import { purposeHash, purposeContentHash } from './purpose-contract';
 import { safePurposePath, type PurposeSourceReader } from './purpose-evidence';
@@ -159,7 +159,7 @@ export function createGitHubPurposeReader(input: PullRequestInput, options: {
         const begins = [...prefix.matchAll(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g)].length, ends = [...prefix.matchAll(/-----END [A-Z ]*PRIVATE KEY-----/g)].length;
         if (begins !== ends)
             return null;
-        const rawWindow = lines.slice(req.startLine - 1, req.endLine).join('\n'), content = redactSecretsPreservingLines(prefix).split('\n').slice(req.startLine - 1, req.endLine).join('\n');
+        const rawWindow = lines.slice(req.startLine - 1, req.endLine).join('\n'), content = redactSourceSecretsPreservingLines(prefix, req.path).split('\n').slice(req.startLine - 1, req.endLine).join('\n');
         return { path: req.path, revision: req.revision, content, startLine: req.startLine, complete: true, rawWindowHash: purposeContentHash(rawWindow), bytesRead };
     };
 }

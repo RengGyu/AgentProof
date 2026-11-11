@@ -482,7 +482,7 @@ export function RepositoryCommitBrowser({ repositories, runtime = webWorkspaceCl
   const [repositoryId, setRepositoryId] = useState(0);
   const repository = connected.find(repo => repo.repositoryId === repositoryId);
   return <section className="dashboard-section" aria-label="Browse GitHub commits">
-    <div className="dashboard-section-heading"><div><h3>PRs and commits</h3><p className="dashboard-section-copy">Browse the 20 most recently updated pull requests. Open a commit on GitHub or choose to analyze the PR's current head.</p></div></div>
+    <div className="dashboard-section-heading"><div><h3>PRs and commits</h3></div></div>
     <label>Connected repository <select className="select" aria-label="Repository for commit browsing" value={repository?.repositoryId ?? 0} onChange={event => setRepositoryId(Number(event.target.value))}>
       <option value={0}>Select a repository</option>
       {connected.map(repo => <option key={repo.repositoryId} value={repo.repositoryId}>{repo.repositoryFullName}</option>)}

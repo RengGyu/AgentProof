@@ -69,8 +69,9 @@ describe("PublicGitHubDashboard saved reports", () => {
     expect(source).not.toContain("Copy all reports");
     expect(source).not.toContain("copySelectedRepositoryReports");
     expect(source).toContain("prepareCurrentDashboardDetailForCopy");
-    expect(source).toContain("Copy report");
-    expect(source).toContain("Copy JSON");
+    expect(source).toContain("aria-label={t.copySelected}");
+    expect(source).toContain("{t.copyReport}");
+    expect(source).toContain("t.copyJson");
   });
 
   it("renders only the agreed sanitized detail categories", () => {
@@ -109,8 +110,8 @@ describe("PublicGitHubDashboard saved reports", () => {
   it("renders the evidence workspace without inventing issue grouping", () => {
     expect(source).toContain("Repository reports");
     expect(source).toContain("No current saved reports in this list.");
-    expect(source).toContain("Quick Summary");
-    expect(source).toContain("Evidence & code");
+    expect(source).toContain('aria-label="Report reader"');
+    expect(source).toContain("t.evidenceAndCode");
     expect(source).toContain("report_stale");
     expect(source).toContain("Saved analysis reports");
     expect(source).not.toContain("Unlinked PRs");

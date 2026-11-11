@@ -92,7 +92,7 @@ it('keeps runtime visibility and post-visibility grant rechecks, including paren
   reads();const source=vi.spyOn(visibility,'readGitHubRepositoryPrivate').mockImplementation(async()=>{
     vi.mocked(grants.listTenantRepositoryGrants).mockResolvedValue([{...allowed,analysisEnabled:false}] as any);return true;
   });
-  const runtime=createRuntimePurposeOptions({repositoryPrivate:true,url:'https://github.com/owner/repo/pull/45'} as any,{env:{DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>null});
+  const runtime=createRuntimePurposeOptions({repositoryPrivate:true,url:'https://github.com/owner/repo/pull/45'} as any,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>null});
   expect(await runtime.authorizePrivate!()).toBe(false);expect(source).toHaveBeenCalledOnce();expect(grants.listTenantRepositoryGrants).toHaveBeenCalledTimes(2);
   const controller=new AbortController();controller.abort();await expect(runtime.authorizePrivate!(controller.signal)).rejects.toThrow();expect(source).toHaveBeenCalledOnce();expect(fetch).not.toHaveBeenCalled();
 });
@@ -101,7 +101,7 @@ it('measures33 unchanged runtime authorization boundaries with66 fresh grant che
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance']});const io=reads({grantMs:200,statusMs:300});
   const source=vi.spyOn(visibility,'readGitHubRepositoryPrivate').mockImplementation(async()=>{await wait(50);return true;});
   const sink=vi.spyOn(console,'info').mockImplementation(()=>{});
-  const runtime=createRuntimePurposeOptions({repositoryPrivate:true,url:'https://github.com/owner/repo/pull/45'} as any,{env:{DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>null});
+  const runtime=createRuntimePurposeOptions({repositoryPrivate:true,url:'https://github.com/owner/repo/pull/45'} as any,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>null});
   const run=withLocateTimings({pullRequestNumber:45},new AbortController().signal,async()=>{
     for(let i=0;i<33;i++)expect(await runtime.authorizePrivate!()).toBe(true);
   });

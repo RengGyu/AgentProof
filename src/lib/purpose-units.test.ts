@@ -56,10 +56,11 @@ it.each(['missing','duplicate','overlap','foreign','quote','reference','counter'
 it('rejects all-context instead of returning an empty successful report',async()=>{await expect(run(()=>({units:[],contextClauseIds:ids}))).rejects.toThrow('purpose_no_core_goal');});
 it('keeps legacy stored shapes valid and does not require intent members on old reports',async()=>{const r=await run(),old=structuredClone(r.report.purposeReview!);delete (old.clauses[0] as any).intentMembers;old.clauses[0].conditions=['old condition'];expect(isPurposeReview(old)).toBe(true);expect(formatPurposeReview(old)).toContain('old condition');});
 it('new prompt treats clauses as candidates and never asks metadata/limitation enums to stand in for source',()=>{const p=purposeProviderInput({stage:'assess',flow:'explore_final_v1',finalFormat:'purpose_units_v1',spec,evidence:[]} as any);expect(p[0].content).toContain('reading candidates');expect(p[0].content).not.toContain('every supplied clause exactly once');expect(p[0].content).not.toContain('changeInventory');expect(p[0].content).toContain('Missing evidence is not a reason to exclude');});
-it('keeps selected member counterevidence bound when merging, and cannot hide it in context',()=>{
+it('keeps selected counter candidate IDs bound when merging, without forcing their provisional label',()=>{
  const e:any={id:'pe_'+'d'.repeat(24),content:'retain()'},links=[{clauseId:ids[1],counterEvidenceRefs:[e.id]}],v=wire([e]);
  const parse=(v:any)=>(contract.parsePurposeUnitsWire as any)(v,'purpose_units_v1');
- expect(()=>contract.validatePurposeUnits(parse(v),spec,[e],links)).toThrow('purpose_final_counter_reference');
+ expect(contract.validatePurposeUnits(parse(v),spec,[e],links).units[0].counterEvidenceRefs).toEqual([]);
+ const absent=wire([],true);expect(()=>contract.validatePurposeUnits(parse(absent),spec,[e],links)).toThrow('purpose_final_counter_reference');
  v.units[0].counterEvidenceRefs=[e.id];expect(contract.validatePurposeUnits(parse(v),spec,[e],links).units[0].counterEvidenceRefs).toEqual([e.id]);
  const context=wire([e],false);expect(()=>contract.validatePurposeUnits(parse(context),spec,[e],links)).toThrow('purpose_final_counter_reference');
 });
@@ -85,4 +86,15 @@ it.each(['test_only','location_only','conflict'] as const)('preserves %s utility
  const r=await run(v=>{const c=v.units[0];if(kind==='test_only'){c.testObservations=c.changeObservations;c.changeObservations=[];}if(kind==='location_only'){c.changeObservations=[];c.changeSummary=null;}if(kind==='conflict'){c.implementation='contradicts';c.counterEvidenceRefs=[...c.evidenceRefs];}return v;});
  const c=r.report.purposeReview!.clauses[0];expect(c.implementation).toBe(kind==='location_only'?'unknown':kind==='conflict'?'contradicts':'supports');expect(c.evidenceRefs!.length).toBeGreaterThan(0);expect(r.assessment!.goals[0].clauseResults[0].execution).toBe('not_observed');expect(r.assessment!.overall).not.toBe('fulfilled');
  if(kind==='conflict')expect(c.counterEvidenceRefs).toEqual(c.evidenceRefs);
+});
+
+it('v2 source notes use only issued author/code IDs and preserve their exact unit through normalization',()=>{
+ const e:any={id:'pe_'+'d'.repeat(24),content:'retain()'},raw=wire([e]);
+ const value:any={units:[{...raw.units[0],readerPoints:[{text:'Pending work stays queued.',evidenceRefs:[e.id]}],evidenceNotes:[],sourceNotes:[{text:'The body includes an additional condition.',sourceRefs:[ref],evidenceRefs:[]}]}],contextClauseIds:raw.contextClauseIds};
+ delete value.units[0].changeObservations;delete value.units[0].testObservations;
+ const parsed=contract.parsePurposeUnitsWire(value,'purpose_units_v2'),original=JSON.stringify(parsed);
+ expect(contract.normalizePurposeUnitsV2(parsed,spec,[e],[],source).units[0].sourceNotes).toEqual(value.units[0].sourceNotes);expect(JSON.stringify(parsed)).toBe(original);
+ const conflict=structuredClone(parsed);conflict.units[0].implementation='contradicts';expect(()=>contract.normalizePurposeUnitsV2(conflict,spec,[e],[],source)).toThrow('purpose_final_counter_reference');
+ for(const mutate of [(v:any)=>v.units[0].sourceNotes[0].sourceRefs=['unissued'],(v:any)=>v.units[0].sourceNotes[0].evidenceRefs=[ref]]){const v=structuredClone(parsed);mutate(v);expect(()=>contract.normalizePurposeUnitsV2(v,spec,[e],[],source)).toThrow(/purpose_source_closure|purpose_final_reference/);}
+ const injected=structuredClone(value);injected.units[0].sourceNotes[0].url='https://evil.example';expect(()=>contract.parsePurposeUnitsWire(injected,'purpose_units_v2')).toThrow('purpose_final_wire_schema');
 });

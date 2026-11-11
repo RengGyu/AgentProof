@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import {readFileSync} from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RequirementEvidenceList } from "./RequirementEvidenceList";
@@ -68,4 +69,12 @@ describe("reading workspace", () => {
     expect(html.indexOf('class="summary-callout"')).toBeLessThan(html.indexOf('class="summary-status-grid"'));
     expect(html.indexOf('class="summary-actions"')).toBeLessThan(html.indexOf('class="summary-status-grid"'));
   });
+});
+
+
+it('removes repeated intake instructions while keeping privacy warnings and labelled inputs',()=>{
+ const source=readFileSync(new URL('./AnalyzeWorkspace.tsx',import.meta.url),'utf8');
+ expect(source).not.toContain('Guided beta steps');expect(source).not.toContain('Read the 30-second card');
+ expect(source).toContain('htmlFor="prUrl"');expect(source).toContain('htmlFor="taskText"');
+ expect(source).toContain('not private code, secrets, tokens, or full logs');
 });

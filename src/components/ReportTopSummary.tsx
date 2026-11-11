@@ -1,21 +1,20 @@
-import type { ReactNode } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ExternalLink, CircleCheck, CircleX, CircleHelp } from 'lucide-react';
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeClauseReferences, purposeClauseHasInterpretation, purposeVisibleClauses} from '@/lib/purpose-summary';
-import {purposeClauseDisplay, purposeReferenceLabel, purposeUnboundReferences,purposeReviewSections} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
 type PurposeClause = PurposeReview['clauses'][number];
 type PurposeReference = PurposeReview['references'][number];
-export function purposeFitLabel(clause: PurposeClause, t: ReportCopy): ['fit'|'conflict'|'none',string] {
-  if (!purposeClauseHasInterpretation(clause)) return ['none', clause.intentMembers&&!purposeClauseReferences(clause).length?t.fit.unknown:t.locatedOnly];
-  return clause.implementation==='supports'?['fit',t.fit.supports]:clause.implementation==='contradicts'?['conflict',t.fit.contradicts]:['none',t.fit.unknown];
+export function purposeFitLabel(clause: PurposeClause, t: ReportCopy): ['fit'|'partial'|'conflict'|'none',string] {
+  return purposeVerdict(clause,t);
 }
+const StatusIcon=({tone}:{tone:ReturnType<typeof purposeVerdict>[0]})=>{const Icon=tone==='fit'?CircleCheck:tone==='conflict'?CircleX:CircleHelp;return <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>;};
 /** Which description (clause + original array kind/index) a code request came from; UI state only, never stored. */
-export type CodeOrigin = {clauseId:string;kind:'change'|'test'|'scope'|'summary'|'unbound'|'counter';index:number};
+export type CodeOrigin = {clauseId:string;kind:'change'|'test'|'scope'|'unconfirmed'|'reader_summary'|'summary'|'unbound'|'counter'|'note'|'reader_title'|'reader_change'|'reader_essential'|'reader_row_change'|'reader_row_note';index:number};
 export const sameCodeOrigin=(a?:CodeOrigin,b?:CodeOrigin)=>Boolean(a&&b&&a.clauseId===b.clauseId&&a.kind===b.kind&&a.index===b.index);
 /** readCode: the dashboard's cited-code reader; offered only for references whose exact-revision file the existing code API can read. */
 type ReadCode = {readable:Set<string>;onRead:(id:string,origin?:CodeOrigin,trigger?:HTMLElement)=>void;selected?:{id:string;origin?:CodeOrigin}};
@@ -35,45 +34,83 @@ export function PurposeReferences({ids,saved,review,t,readCode,origin}: {ids:str
       <details className="report-ref-full"><summary>{t.fullPath}</summary><code translate="no">{ref.path}</code></details></li>;
   })}</ul>;
 }
+/** Folded notes: an open code view forces them open, and clearing it never collapses them (the trigger must stay focusable). */
+function PointNotes({id,keepOpen,label,children}:{id:string;keepOpen:boolean;label:string;children:ReactNode}) {
+  const ref=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{if(keepOpen&&ref.current)ref.current.open=true;},[keepOpen]);
+  return <details ref={ref} id={id} className="report-point-notes"><summary>{label}</summary>{children}</details>;
+}
 /** One renderer owns overview, every claim with its refs, and optional source details. */
 export function ReportTopSummary({report,review,executionItems=[],actions,readCode}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode}) {
   const saved=report?.purposeReview;
+  // Row disclosure state; a row holding the selected code origin is opened and stays open so its trigger remains focusable.
+  const [openRows,setOpenRows]=useState<ReadonlySet<string>>(()=>new Set());
+  const selectedClause=readCode?.selected?.origin?.clauseId;
+  useEffect(()=>{if(selectedClause)setOpenRows(rows=>rows.has(selectedClause)?rows:new Set([...rows,selectedClause]));},[selectedClause]);
   if(!saved?.clauses.length)return <LegacySummary report={report} review={review}/>;
-  const t=reportCopy(saved.locale),visible=purposeVisibleClauses(saved),{primary,details}=purposeReviewSections(saved);
+  const t=reportCopy(saved.locale),rows=purposeTableRows(saved);
+  const toggleRow=(clauseId:string)=>setOpenRows(current=>{const next=new Set(current);if(next.has(clauseId)&&selectedClause!==clauseId)next.delete(clauseId);else next.add(clauseId);return next;});
   const refs=(ids:string[],origin?:CodeOrigin)=><PurposeReferences ids={ids} saved={saved} review={review} t={t} readCode={readCode} origin={origin}/>;
-  const originIndex=(c:PurposeClause,kind:'change'|'test'|'scope',item:{text:string;evidenceRefs:string[]})=>(kind==='change'?c.changeDescriptions:kind==='test'?c.testDescriptions:c.scopeNotes??[]).indexOf(item);
+  const originIndex=(c:PurposeClause,kind:'change'|'test'|'scope'|'unconfirmed',item:{text:string;evidenceRefs:string[]})=>(kind==='change'?c.changeDescriptions:kind==='test'?c.testDescriptions:kind==='unconfirmed'?c.unconfirmed??[]:c.scopeNotes??[]).indexOf(item);
   const checks=[['CI',report?.testing?.ciStatus],['Lint',report?.testing?.lintStatus],['Typecheck',report?.testing?.typecheckStatus]];
   const recorded=checks.filter(([,s])=>s==='passed'||s==='failed'||s==='pending');
   // origin uses the item's index in the original clause array, never the index in a filtered display list.
-  const description=(c:PurposeClause,item:{text:string;evidenceRefs:string[]},kind:'change'|'test'|'scope',index:number)=>{const origin:CodeOrigin={clauseId:c.clauseId,kind,index:originIndex(c,kind,item)};return <div className={`report-claim${readCode?.selected&&sameCodeOrigin(readCode.selected.origin,origin)?' is-code-origin':''}`} data-claim={kind} key={index}><p>{item.text}</p>{refs(item.evidenceRefs,origin)}</div>;};
-  const main=(c:PurposeClause,lead=false)=>{const d=purposeClauseDisplay(c),[tone,label]=purposeFitLabel(c,t),unbound=purposeUnboundReferences(c);return <>
-    <div className="report-overview-head"><h3>{d.title}</h3></div>
-    {lead?actions??null:null}
-    {d.primaryDescriptions.length?<section className="report-primary-changes"><h4>{d.primaryKind==='change'?t.changes:t.relatedTests}</h4>{d.primaryDescriptions.map((item,i)=>description(c,item,d.primaryKind,i))}</section>:null}
-    {d.primaryTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.primaryTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
-    {d.summaryRefs.length?<div className="report-summary-evidence" aria-label={t.summaryEvidence}>{refs(d.summaryRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
+  const isOrigin=(origin:CodeOrigin)=>Boolean(readCode?.selected&&sameCodeOrigin(readCode.selected.origin,origin));
+  // Code/test notes stay beside the point they explain, folded; an open code view keeps its note expanded.
+  const notesId=(c:PurposeClause,anchor:number)=>`point-notes-${c.clauseId}-${anchor}`;
+  const pointNotes=(c:PurposeClause,pointIndex:number)=>{const d=purposeClauseDisplay(c),groups=d.pointNotes(pointIndex),links=[...new Set(d.pointNoteLinks(pointIndex).map(g=>g.anchor))];if(!groups.length&&!links.length)return null;
+    // origin keeps the stored note index; a shared note shows once under its first point and later points link to it.
+    return <>{groups.length?<PointNotes id={notesId(c,pointIndex)} keepOpen={groups.some(g=>g.noteIndexes.some(index=>isOrigin({clauseId:c.clauseId,kind:'note',index})))} label={t.pointEvidence}>{groups.map(({note,noteIndex,noteIndexes})=>{const origin:CodeOrigin={clauseId:c.clauseId,kind:'note',index:noteIndex};const selected=noteIndexes.some(index=>isOrigin({clauseId:c.clauseId,kind:'note',index}));
+      return <div className={`report-claim report-point-note${selected?' is-code-origin':''}`} data-claim="note" data-note-kind={note.kind} key={noteIndex}><p><span className="report-note-kind">{t.noteKind[note.kind]}</span> {note.text}</p>{refs(note.evidenceRefs,origin)}</div>;})}</PointNotes>:null}
+      {links.map(anchor=><button type="button" className="report-point-note-link" key={anchor} aria-controls={notesId(c,anchor)} onClick={()=>{const target=document.getElementById(notesId(c,anchor)) as HTMLDetailsElement|null;if(!target)return;target.open=true;target.scrollIntoView({block:'nearest'});target.querySelector('summary')?.focus();}}>{t.sameEvidenceAs.replace('{n}',String(anchor+1))}</button>)}</>;};
+  const description=(c:PurposeClause,item:{text:string;evidenceRefs:string[]},kind:'change'|'test'|'scope'|'unconfirmed',index:number)=>{const origin:CodeOrigin={clauseId:c.clauseId,kind,index:originIndex(c,kind,item)};return <div className={`report-claim${isOrigin(origin)?' is-code-origin':''}`} data-claim={kind} key={index}><p>{item.text}</p>{item.evidenceRefs.length?refs(item.evidenceRefs,origin):null}{kind==='change'?pointNotes(c,origin.index):null}</div>;};
+  const readerBlock=(c:PurposeClause,b:import('@/lib/purpose-contract').PurposeReaderBlock,kind:'reader_change'|'reader_essential'|'reader_row_change'|'reader_row_note',index:number)=>{const origin:CodeOrigin={clauseId:c.clauseId,kind,index};return <div className={`report-claim${isOrigin(origin)?' is-code-origin':''}`} data-claim={kind} key={kind+index}><p>{b.text}</p>{refs(b.evidenceRefs,origin)}</div>;};
+  // Everything stored for one assessed purpose: its claims with refs, conditions/exceptions, counterevidence and verdict.
+  // One purpose's evidence: what the PR asks for first, then what changed with exact refs, then caveats. The verdict stays in the row.
+  const rowBody=(c:PurposeClause)=>{const d=purposeClauseDisplay(c),unbound=purposeUnboundReferences(c);
+    const intent=d.intentDetails.filter(m=>m.purpose&&m.purpose!==c.purpose||m.conditions.length||m.exceptions.length);
+    return <div className="report-row-panel">
+    {!d.readerRow&&d.readerPresentation&&d.changeSummary?<div className={`report-summary-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'summary',index:0})?' is-code-origin':''}`} data-claim="summary"><h4>{t.summaryEvidence}</h4>{refs(d.changeSummary.evidenceRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
+    {d.readerRow?<section className={`report-row-reader-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'reader_row_change',index:0})?' is-code-origin':''}`} data-claim="reader_row_change">{purposeChangeParts(d.readerRow.change.text).rest?<p className="report-row-change-rest">{purposeChangeParts(d.readerRow.change.text).rest}</p>:null}<h4>{t.summaryEvidence}</h4>{refs(d.readerRow.change.evidenceRefs,{clauseId:c.clauseId,kind:'reader_row_change',index:0})}{d.readerRow.notes.length?<section className="report-primary-changes"><h4>{t.rowNotes}</h4>{d.readerRow.notes.map((b,i)=>readerBlock(c,b,'reader_row_note',i))}</section>:null}</section>:null}
+    {intent.length?<section className="report-primary-changes report-row-intent"><h4>{t.statedPurpose}</h4>{intent.map((member,index)=><div key={index}>{member.purpose&&member.purpose!==c.purpose?<p className="report-row-intent-purpose">{member.purpose}</p>:null}{member.conditions.length||member.exceptions.length?<dl className="report-intent-scope">{member.conditions.length?<div><dt>{t.conditions}</dt><dd><ul>{member.conditions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}{member.exceptions.length?<div><dt>{t.exceptions}</dt><dd><ul>{member.exceptions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}</dl>:null}</div>)}</section>:null}
+    {d.readerRow?<PointNotes id={`row-analysis-${c.clauseId}`} keepOpen={Boolean(readCode?.selected?.origin?.clauseId===c.clauseId&&['change','test','note','summary'].includes(readCode.selected.origin.kind))} label={t.analysisDetails}>{d.changeSummary?<div className={`report-summary-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'summary',index:0})?' is-code-origin':''}`} data-claim="summary"><h4>{t.summaryEvidence}</h4><p>{d.changeSummary.text}</p>{refs(d.changeSummary.evidenceRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}<section className="report-primary-changes">{d.changeDescriptions.map((item,i)=>description(c,item,'change',i))}{d.testDescriptions.map((item,i)=>description(c,item,'test',i))}</section></PointNotes>:null}
+    {!d.readerRow&&d.readerPresentation?<section className="report-primary-changes">{d.readerPresentation.title?<div>{d.changeSummary?<p>{d.readerPresentation.title.text}</p>:null}{refs(d.readerPresentation.title.evidenceRefs,{clauseId:c.clauseId,kind:'reader_title',index:0})}</div>:null}{d.readerPresentation.changes.map((b,i)=>readerBlock(c,b,'reader_change',i))}{d.readerPresentation.essentials.map((b,i)=>readerBlock(c,b,'reader_essential',i))}</section>:null}
+    {!d.readerRow&&!d.readerPresentation&&d.primaryDescriptions.length?<section className="report-primary-changes"><h4>{d.primaryKind==='change'?t.changes:t.relatedTests}</h4>{d.primaryDescriptions.map((item,i)=>description(c,item,d.primaryKind,i))}</section>:null}
+    {!d.readerRow&&!d.readerPresentation&&d.primaryTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.primaryTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
+    {c.sourceNotes?.length?<PointNotes id={'source-notes-'+c.clauseId} keepOpen={false} label={t.sourceNotes}>{c.sourceNotes.map((note,i)=><div className="report-claim" key={i}><p>{note.text}</p>{refs(note.evidenceRefs)}<ul>{note.sourceRefs.map(id=>{const a=saved.authorReferences!.find(a=>a.id===id)!;return <li key={id}>{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{t.sourceKind[a.kind]}</a>:<span>{t.sourceKind[a.kind]}</span>}<blockquote>{a.excerpt}</blockquote></li>;})}</ul></div>)}</PointNotes>:null}
+    {d.unconfirmed.length?<section className="report-primary-changes report-unconfirmed"><h4>{t.unconfirmed}</h4>{d.unconfirmed.map((item,i)=>i<(c.unconfirmed?.length??0)?description(c,item,'unconfirmed',i):<div className="report-claim" key={'requirement-'+i}><p>{item.text}</p>{refs(item.evidenceRefs)}</div>)}</section>:null}
+    {!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length?<div className="report-summary-evidence" aria-label={t.summaryEvidence}>{refs(d.summaryRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {unbound.length?<section className="report-primary-changes"><h4>{t.selectedLocations}</h4>{refs(unbound,{clauseId:c.clauseId,kind:'unbound',index:0})}</section>:null}
     {c.counterEvidenceRefs?.length?<section className="report-primary-changes"><h4>{t.counterEvidence}</h4>{refs(c.counterEvidenceRefs,{clauseId:c.clauseId,kind:'counter',index:0})}</section>:null}
-    <span className={`dashboard-status report-fit-status tone-${tone}`}><i aria-hidden="true"/>{label}</span>
-  </>;};
+    {!d.readerRow&&d.readerPresentation?<section className="report-primary-changes"><h4>{t.analysisDetails}</h4>{d.changeDescriptions.map((item,i)=>description(c,item,'change',i))}{d.testDescriptions.map((item,i)=>description(c,item,'test',i))}</section>:null}
+    {c.sourceAssessment?.excludedClaims.length?<section className="report-primary-changes"><h4>{t.outsideScope}</h4><ul>{c.sourceAssessment.excludedClaims.map((item,i)=><li key={i}>{item.text}</li>)}</ul></section>:null}
+    {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
+    {!d.readerRow&&!d.readerPresentation&&d.detailTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.detailTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
+  </div>;};
   return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={saved.locale==='ko'?'ko':undefined}>
     <div className="report-overview">
-      <p className="report-section-label">{t.changeSummary} · {t.fitLabel}</p>
-      {primary.map((c,i)=><section className="report-overview-purpose" key={c.clauseId} data-purpose-clause={c.clauseId}>{main(c,i===0)}</section>)}
-      <section className="report-execution-records"><h4>{t.executionRecords}</h4>
-        {recorded.length?<ul className="report-check-chips">{recorded.map(([name,state])=><li key={name} className={`dashboard-status tone-${state==='passed'?'ok':state==='failed'?'fail':'wait'}`}><i aria-hidden="true"/>{name} {t.checkState[state as 'passed'|'failed'|'pending']}</li>)}</ul>:<p>{t.noChecks}</p>}
+      {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
+      <table className="report-purpose-table">
+        <caption className="report-purpose-table-caption">{t.purposeTable}</caption>
+        <thead><tr><th scope="col">{t.purposeColumn}</th><th scope="col">{t.changeColumn}</th><th scope="col">{t.verdictColumn}</th></tr></thead>
+        <tbody>{rows.map(row=>{const c=row.clause,open=openRows.has(c.clauseId)||selectedClause===c.clauseId,[tone,label]=row.verdict,rowName=t.purposeRow.replace('{n}',String(row.number));return [
+          <tr className={`report-purpose-row${open?' is-open':''}`} key={c.clauseId} data-purpose-clause={c.clauseId}>
+            <th scope="row" data-label={t.purposeColumn}><span className="report-row-purpose"><span className="report-row-number" aria-hidden="true">{row.number}</span><span className="report-row-text">{row.purpose}</span></span>{open&&row.members>1?<span className="report-row-members">{t.combinedPurposes.replace('{n}',String(row.members))}</span>:null}</th>
+            <td className="report-row-change" data-label={t.changeColumn}><p className="report-row-text">{row.change}{!open&&row.more?<> <span className="report-row-more" aria-label={t.moreInRowLabel.replace('{n}',String(row.more))} title={t.moreInRowLabel.replace('{n}',String(row.more))}>{t.moreInRow.replace('{n}',String(row.more))}</span></>:null}</p></td>
+            <td className="report-row-verdict" data-label={t.verdictColumn}>
+              <button type="button" className={`report-row-toggle tone-${tone}`} title={label} aria-expanded={open} aria-controls={row.detailId} aria-label={`${open?t.rowHide:t.rowShow}: ${rowName} · ${label}`} onClick={()=>toggleRow(c.clauseId)}><StatusIcon tone={tone}/><span className="report-status-text">{label}</span><ChevronDown className="report-row-chevron" size={14} aria-hidden="true"/></button></td>
+          </tr>,
+          <tr className="report-purpose-row-detail" key={c.clauseId+'-detail'} id={row.detailId} hidden={!open}><td colSpan={3} aria-label={rowName}><div className={`report-detail-fit tone-${tone}`}><StatusIcon tone={tone}/><span>{label}</span><span className="report-detail-scope">{t.sourceScope}</span></div>{rowBody(c)}</td></tr>];})}</tbody>
+      </table>
+      {actions??null}
+      {/* Report-level summary blocks have no owning clause; their refs may span several purposes. */}
+      {saved.readerSummary?<PointNotes id="report-reader-summary" keepOpen={readCode?.selected?.origin?.kind==='reader_summary'} label={t.reportSummary}><section className="report-primary-changes report-reader-summary">{saved.readerSummary.blocks.map((b,i)=>{const origin:CodeOrigin={clauseId:'',kind:'reader_summary',index:i};return <div className={`report-claim${isOrigin(origin)?' is-code-origin':''}`} data-claim="reader_summary" key={i}><p>{b.text}</p>{refs(b.evidenceRefs,origin)}</div>;})}</section></PointNotes>:null}
+      <details className="report-execution-records"><summary><span>{t.executionRecords}</span>{recorded.length?<span className="report-execution-compact">{recorded.map(([name,state])=><span key={name} className={`dashboard-status tone-${state==='passed'?'ok':state==='failed'?'fail':'wait'}`}><i aria-hidden="true"/>{name} {t.checkState[state as 'passed'|'failed'|'pending']}</span>)}</span>:null}</summary>
+        {saved.readerWriting?<p className="report-section-label">{t.writingTime.replace('{writer}',(saved.readerWriting.wallMs/1000).toFixed(1)).replace('{total}',(saved.readerWriting.totalMs/1000).toFixed(1))}</p>:null}
+        {!recorded.length?<p>{t.noChecks}</p>:null}
         {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}>{e.label}: {e.status} — {e.displaySummary}</li>)}</ul>:null}
-      </section>
+      </details>
     </div>
-    {primary.length?null:actions??null}
-    {details.length?<details className="report-purpose-details"><summary>{t.details}</summary><div className="report-claims">{details.map(c=>{
-      const d=purposeClauseDisplay(c);return <section className="report-purpose-body" key={c.clauseId}>
-        {!primary.includes(c)?main(c):visible.length>1?<h3>{d.title}</h3>:null}
-        {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
-        {d.intentDetails.map((member,index)=><div key={index}>{member.purpose?<h4>{member.purpose}</h4>:null}{member.conditions.length||member.exceptions.length?<dl className="report-intent-scope">{member.conditions.length?<div><dt>{t.conditions}</dt><dd><ul>{member.conditions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}{member.exceptions.length?<div><dt>{t.exceptions}</dt><dd><ul>{member.exceptions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}</dl>:null}</div>)}
-        {d.detailTests.length?<section><h4>{t.relatedTests}</h4>{d.detailTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
-      </section>;
-    })}</div></details>:null}
   </section>;
 }
 

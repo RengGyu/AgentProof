@@ -3351,3 +3351,47 @@ it.each([true, false])('binds opt-in patch coordinates to a verified merge base,
  expect(diff.comparison).toEqual(ok?{baseRefSha:base,diffBaseSha:merge,headSha:head}:undefined);
  expect(input!.sourceProvenance?.baseSha).toBe(base);
 });
+
+
+describe('snapshot collection cancellation',()=>{
+ const pr={title:'Example',body:'Change',url:'https://api.github.com/repos/acme/repo/pulls/12',base:{sha:'b'.repeat(40)},head:{sha:'a'.repeat(40)},changed_files:0};
+ it.each(['metadata','files','body'] as const)('propagates runtime cancellation through %s and preserves reason',async(phase)=>{
+  const {createRuntimePurposeOptions}=await import('./purpose-runtime');
+  const caller=new AbortController(),analysis=new AbortController(),reason=new DOMException('','AbortError');
+  let entered!:()=>void;const ready=new Promise<void>(r=>entered=r);let httpSignal:AbortSignal|undefined;
+  const pending=(signal:AbortSignal)=>new Promise<never>((_,reject)=>{httpSignal=signal;entered();signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});
+  const fetchMock=vi.fn(async(url:string,init:RequestInit)=>{
+   const signal=init.signal as AbortSignal;
+   if(phase==='metadata')return pending(signal);
+   if(url.endsWith('/pulls/12'))return phase==='body'?Object.assign(Response.json(pr),{json:()=>pending(signal)}):Response.json(pr);
+   if(url.includes('/files'))return phase==='files'?pending(signal):Response.json([]);
+   return Response.json(url.includes('check-runs')?{total_count:0,check_runs:[]}:{statuses:[]});
+  });vi.stubGlobal('fetch',fetchMock);
+  const input={url:'https://github.com/acme/repo/pull/12',repositoryPrivate:false} as any;
+  const options=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'mock-key'},signal:caller.signal,readCurrentInput:signal=>buildGitHubPullRequestInput(input.url,undefined,'',undefined,{signal})});
+  const result=options.readCurrentInput!(analysis.signal);const rejected=expect(result).rejects.toBe(reason);
+  await ready;analysis.abort(reason);await rejected;expect(httpSignal?.aborted).toBe(true);expect(httpSignal?.reason).toBe(reason);
+  expect(caller.signal.aborted).toBe(false);
+ });
+ it('does not leak an aborted collection scope into an unrelated request',async()=>{
+  const controller=new AbortController(),reason=new DOMException('','AbortError');controller.abort(reason);
+  const fetchMock=vi.fn().mockResolvedValue(new Response('',{status:404}));vi.stubGlobal('fetch',fetchMock);
+  await expect(buildGitHubPullRequestInput('https://github.com/acme/repo/pull/12',undefined,'',undefined,{signal:controller.signal})).rejects.toBe(reason);
+  expect(fetchMock).not.toHaveBeenCalled();
+  await expect(buildGitHubPullRequestInput('https://github.com/acme/repo/pull/12',undefined)).rejects.toMatchObject({status:404});
+  expect(fetchMock).toHaveBeenCalledOnce();expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+ });
+});
+
+it('isolates concurrent snapshot cancellation scopes',async()=>{
+ const a=new AbortController(),b=new AbortController(),seen:AbortSignal[]=[];let ready!:()=>void;
+ const entered=new Promise<void>(r=>ready=r);
+ vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>new Promise<never>((_,reject)=>{
+  const signal=init.signal as AbortSignal;seen.push(signal);if(seen.length===2)ready();signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+ })));
+ const first=buildGitHubPullRequestInput('https://github.com/acme/repo/pull/12',undefined,'',undefined,{signal:a.signal});
+ const second=buildGitHubPullRequestInput('https://github.com/acme/repo/pull/13',undefined,'',undefined,{signal:b.signal});
+ const ar=new DOMException('','AbortError'),br=new DOMException('','AbortError');
+ const checkA=expect(first).rejects.toBe(ar),checkB=expect(second).rejects.toBe(br);
+ await entered;a.abort(ar);await checkA;expect(seen[1].aborted).toBe(false);b.abort(br);await checkB;
+});

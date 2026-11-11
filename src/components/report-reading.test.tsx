@@ -116,7 +116,7 @@ it("shows a saved purpose, its interpretation and its cited range once across th
   expect(actions).toContain('class="dashboard-secondary-action dashboard-github-link"');
   const ko = { ...detail, report: { ...detail.report, purposeReview: { ...(detail.report as any).purposeReview, locale: "ko" } } } as DashboardReportDetail;
   const koHtml = renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={true} showDetailedEvidence={false} onShowDetail={() => {}} />);
-  for (const text of ["적합", "<h4>변경</h4>", purpose, change, "CI 통과"]) expect(koHtml).toContain(text);
+  for (const text of [">소스 부합</span>", "<h4>변경</h4>", purpose, change, "CI 통과"]) expect(koHtml).toContain(text);
   // Report actions use the saved locale; model text is untouched.
   expect(koHtml).toContain("보고서 복사");expect(koHtml).toContain("근거 코드");expect(koHtml).not.toContain("Copy report");expect(koHtml).not.toContain("Evidence &amp; code");
   const koOpen=renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={false} showDetailedEvidence={true} onShowDetail={()=>{}}/>);for(const label of ["코드 닫기","설명으로","보고서 내보내기","JSON 복사"])expect(koOpen).toContain(label);expect(koOpen).toContain('class="report-materials"');

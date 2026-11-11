@@ -1,5 +1,7 @@
 # AgentProof Review Handoff
 
+> Historical broad review checklist. For the 2026-11-09 source-fit and memo change, use the [bounded implementation handoff](superpowers/plans/2026-11-09-source-fit-preimplementation.md). The checklist below is not a requirement to run a new full audit, live calls, outreach, or deployment before that implementation.
+
 Use this when asking ChatGPT, Claude, Codex, or another reviewer to inspect the public repository.
 
 Repository:

@@ -1,0 +1,39 @@
+import {expect,it} from 'vitest';
+import {assertPurposeLanguage,PurposeLanguageMismatchError} from './purpose-language';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import {parsePurposeFinalWire} from './purpose-contract';
+it.each(['Ошибка','中文','かな','العربية','हिन्दी','עברית','ภาษาไทย','ქართული'])('rejects a new script in generated prose: %s',text=>{
+ expect(()=>assertPurposeLanguage({units:[{purpose:'작업',readerPoints:[{text}]}]},'ko',{title:'Change behavior',evidence:'const value = 1;'})).toThrow(PurposeLanguageMismatchError);
+});
+it('allows source-attested scripts even when the exact output characters differ',()=>{
+ expect(()=>assertPurposeLanguage({text:'Ошибка 中文'},'en',{author:'я',evidence:'字'})).not.toThrow();
+});
+it('excludes explicit source quotes and matched backtick code while checking ordinary prose',()=>{
+ expect(()=>assertPurposeLanguage({changeObservations:[{basis:'source_text',text:'Ошибка'}],text:'Read `中文` and ``かな`x``.\n```\nעברית\n```'},'en',{})).not.toThrow();
+ expect(()=>assertPurposeLanguage({text:'Read 中文 outside code.'},'en',{})).toThrow('purpose_language_mismatch');
+});
+it('keeps ko Latin prose, accents, numbers, common symbols and combining marks allowed',()=>{
+ expect(()=>assertPurposeLanguage({purpose:'English identifiers remain allowed',conditions:['é e\u0301 123 + → 😀'],text:'한글 API'},'ko',{})).not.toThrow();
+});
+it('en rejects unattested Hangul but allows it when supplied by the actual input',()=>{
+ expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{})).toThrow('purpose_language_mismatch');
+ expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{body:'한글'})).not.toThrow();
+});
+it('reports a closed typed reason without retaining the offending prose',()=>{
+ try{assertPurposeLanguage({text:'Ошибка'},'ko',{});throw Error('expected_mismatch');}catch(e){expect(purposeFailureDiagnostic(e).code).toBe('purpose_language_mismatch');expect(JSON.stringify(e)).not.toContain('Ошибка');}
+});
+it('validates final JSON before language inspection and rejects before wire projection',()=>{
+ const validate=(v:unknown)=>assertPurposeLanguage(v,'en',{});
+ expect(()=>parsePurposeFinalWire({clauses:'invalid'},validate)).toThrow('purpose_final_wire_schema');
+ const wire={clauses:[{clauseId:'pc_fixture',implementation:'supports',evidenceRefs:['pe_fixture'],counterEvidenceRefs:[],changeObservations:[{basis:'model_interpretation',text:'Ошибка',evidenceRefs:['pe_fixture']}],testObservations:[]}]};
+ expect(()=>parsePurposeFinalWire(wire,validate)).toThrow('purpose_language_mismatch');
+});
+it.each(['legacy','explore_final_v1'] as const)('checks an injected %s provider before purpose compilation without a second call',async flow=>{
+ const {assessPurpose}=await import('./purpose-assessment'),{buildPurposeSources}=await import('./purpose-spec'),{generateVerificationReportV2FromInput}=await import('./verifier');
+ const input:any={title:'Preserve pending work',description:'Retain queued work.',taskText:'',url:'https://github.com/acme/queue/pull/1',repositoryPrivate:false,changedFiles:[],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:'a'.repeat(40),baseSha:'b'.repeat(40),evidenceCapturedAt:'2026-11-10T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ const sources=buildPurposeSources(input);let calls=0;
+ const provider=async()=>{calls++;const proposal={goals:[{sourceRefs:[sources.spans[0].id],clauses:[{sourceRefs:[sources.spans[0].id],expectedObservable:'Ошибка',conditions:[],exceptions:[],obligation:'required',evidenceNeed:'behavioral'}]}],contextRefs:sources.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]};return flow==='legacy'?proposal:{goals:proposal.goals.map(g=>({clauses:g.clauses})),ambiguities:[]};};
+ const backend={manifest:async(_side:unknown,revision:string)=>({repository:'acme/queue',revision,treeSha:'d'.repeat(40),complete:true,entries:[]}),readBlob:async()=>{throw Error('unexpected_source_read');}};
+ await expect(assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',provider,readCurrentInput:async()=>input,reportLanguage:'en',...(flow==='explore_final_v1'?{flow,localization:{mode:'ai' as const,backend}}:{})})).rejects.toThrow('purpose_language_mismatch');
+ expect(calls).toBe(1);
+});

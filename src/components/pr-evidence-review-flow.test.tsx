@@ -145,7 +145,7 @@ describe("PR-to-Evidence producer and surfaces", () => {
       for (const surface of [
         renderToStaticMarkup(<ReportView report={candidate} />),
         renderToStaticMarkup(<DetailedEvidence detail={{ report: candidate }} demoMode={false} />),
-        renderToStaticMarkup(<QuickSummaryPanel detail={{ report: candidate }} quickSummary={toQuickSummary({ report: candidate })} onShowDetail={() => {}} showDetailedEvidence={false} demoMode={false} />),
+        renderToStaticMarkup(<QuickSummaryPanel detail={{ report: candidate }} quickSummary={toQuickSummary({ report: candidate })} onShowDetail={() => {}} showDetailedEvidence demoMode={false} />),
         reportToMarkdown(candidate), reportToGitHubComment(candidate),
         dashboardReportToMarkdown({ report: candidate, freshness: "current", copyEligible: true }),
       ]) {

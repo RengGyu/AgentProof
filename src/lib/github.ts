@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import { capturePurposeDiffIndex } from "./purpose-github";
 import { REVIEW_FILE_BYTES } from './review-snippets';
 import { createHash } from "crypto";
@@ -101,7 +102,11 @@ export class GitHubPullRequestSourceChangedError extends Error {
   }
 }
 
+// Request-local collection scope reaches all nested metadata, source and body fetches.
+const collectionSignal=new AsyncLocalStorage<AbortSignal>();
+
 export interface GitHubPullRequestSnapshotOptions {
+  signal?: AbortSignal;
   purposeEvidence?: boolean;
   expectedHeadSha?: string;
   expectedBaseSha?: string;
@@ -291,7 +296,12 @@ export async function buildGitHubPullRequestInput(
   evidenceTiming?: GitHubEvidenceTimingSink,
   snapshotOptions: GitHubPullRequestSnapshotOptions = {}
 ): Promise<PullRequestInput | null> {
-  return fetchGitHubPullRequest(prUrl, token, taskText, evidenceTiming, snapshotOptions);
+  const collect=async()=>{
+    snapshotOptions.signal?.throwIfAborted();
+    try { return await fetchGitHubPullRequest(prUrl, token, taskText, evidenceTiming, snapshotOptions); }
+    finally { snapshotOptions.signal?.throwIfAborted(); }
+  };
+  return snapshotOptions.signal ? collectionSignal.run(snapshotOptions.signal,collect) : collect();
 }
 
 function buildPastedPullRequestInput(request: AnalyzeRequest, extraLimitations: string[] = []): PullRequestInput {
@@ -1430,10 +1440,13 @@ function githubFetch(
   headers: Record<string, string>,
   timeoutMs = GITHUB_FETCH_TIMEOUT_MS
 ): Promise<Response> {
+  const parent=collectionSignal.getStore();
+  parent?.throwIfAborted();
+  const timeout=AbortSignal.timeout(timeoutMs);
   return fetch(url, {
     headers,
     cache: "no-store",
-    signal: AbortSignal.timeout(timeoutMs)
+    signal: parent ? AbortSignal.any([parent,timeout]) : timeout
   });
 }
 

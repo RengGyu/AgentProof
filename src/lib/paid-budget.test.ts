@@ -35,6 +35,25 @@ function storeMock(deny?: string, budgetConfig: typeof config = config) {
  return actions;
 }
 
+it.each([
+ {model:'gpt-6-luna',input:'0.1',output:'0.5',charge:525},
+ {model:'gpt-6.1-terra',input:'1',output:'5',charge:5250}
+])('uses the configured 50 KRW service reservation for $model and settles actual usage',async ({model,input,output,charge})=>{
+ const actions=storeMock(undefined,{...config,krwPerUsd:'1500',prices:{['openai/'+model]:{inputUsdPerMillion:input,outputUsdPerMillion:output,callReserveKrw:'50',source:'https://developers.openai.com/api/docs/pricing'}}} as any);
+ const invoke=vi.fn(async()=>({ok:true}));
+ await withPaidAnalysis('configured-service-reserve',()=>paidProviderCall({provider:'openai',model,admission:{input:64000,output:32768},invoke,usage:()=>({input:2000,output:300})}));
+ expect(invoke).toHaveBeenCalledOnce();
+ expect(actions.find(a=>a.p_action==='reserve')).toMatchObject({p_reserve:50000});
+ expect(actions.find(a=>a.p_action==='settle')).toMatchObject({p_charge:charge});
+});
+
+it('records Terra usage above its reservation without clipping the actual charge to 50 KRW',async()=>{
+ const actions=storeMock(undefined,{...config,krwPerUsd:'1500',prices:{'openai/gpt-6.1-terra':{inputUsdPerMillion:'1',outputUsdPerMillion:'5',callReserveKrw:'50',source:'https://developers.openai.com/api/docs/pricing'}}} as any);
+ await withPaidAnalysis('service-reserve-is-not-a-charge-cap',()=>paidProviderCall({provider:'openai',model:'gpt-6.1-terra',admission:{input:10000,output:32768},invoke:async()=>({ok:true}),usage:()=>({input:10000,output:9000})}));
+ expect(actions.find(a=>a.p_action==='reserve')).toMatchObject({p_reserve:50000});
+ expect(actions.find(a=>a.p_action==='settle')).toMatchObject({p_charge:82500});
+});
+
 describe('paid transport boundary',()=>{
  it('fails closed with no analysis scope',async()=>{
   const invoke=vi.fn();

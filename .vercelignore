@@ -25,7 +25,9 @@ mobile/ios/App/Pods/
 docs
 eval
 outputs
-scripts
+scripts/*
+!scripts/purpose-writer-comparison.ts
+!scripts/purpose-writer-comparison-fixtures.ts
 supabase
 **/*.test.ts
 src/lib/llm-semantic-evaluation*.ts

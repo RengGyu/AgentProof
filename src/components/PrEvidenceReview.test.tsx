@@ -172,8 +172,10 @@ describe("PrEvidenceReview", () => {
 
     it("keeps saved changes first and preserves conditions and tests in details with exact links", () => {
       const html = renderToStaticMarkup(<PrEvidenceReview review={review([rich])} />);
-      for (const text of ['<h3>Purpose text 1</h3>','Lead change 1.','Second change 1.','The assertion reads the README.','Execution status needs recorded check or log evidence.','Docs-only runs',`https://github.com/owner/repo/blob/${head}/README.md#L109-L116`,'Path'])expect(html).toContain(text);
-      const main=html.split('<details class="report-purpose-details">')[0];expect(main).toContain('Lead change 1.');expect(main).not.toContain('Docs-only runs');expect(html.indexOf('The assertion reads the README.')).toBeGreaterThan(html.indexOf('report-purpose-details'));
+      for (const text of ['Purpose text 1','Lead change 1.','Second change 1.','The assertion reads the README.','Execution status needs recorded check or log evidence.','Docs-only runs',`https://github.com/owner/repo/blob/${head}/README.md#L109-L116`,'Path'])expect(html).toContain(text);
+      // Table first; the row's changes, qualifiers and tests open from that row.
+      const first=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'');expect(first).toContain('Purpose text 1');for(const text of ['Lead change 1.','Docs-only runs','The assertion reads the README.'])expect(first).not.toContain(text);
+      const row=html.match(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/)![0];expect(row.indexOf('Lead change 1.')).toBeLessThan(row.indexOf('The assertion reads the README.'));
       expect(html).not.toMatch(/Individual test execution lists are not retained|Author claim|Show full revisions|Stated intent details|model interpretations, not verified|These interpretations cover/);
     });
 
@@ -186,7 +188,7 @@ describe("PrEvidenceReview", () => {
 
     it("keeps location-only and test-only purposes distinguishable on their own", () => {
       const locationOnly = renderToStaticMarkup(<PrEvidenceReview review={review([clause(1, { implementation: "unknown", changeDescriptions: [], evidenceRefs: ["pe_a", "pe_b"] })])} />);
-      expect(locationOnly).toContain("Selected change locations");
+      expect(locationOnly).toContain("No interpreted change");expect(locationOnly).toContain("Selected locations");
       expect(locationOnly).toContain("readme.test.ts:3-9");expect(locationOnly).toContain("tests/readme.test.ts, after change, lines 3-9");
       const testOnly = renderToStaticMarkup(<PrEvidenceReview review={review([clause(1, { changeDescriptions: [], testDescriptions: [{ text: "The static assertion checks retained work; execution is not established.", evidenceRefs: ["pe_a"] }] })])} />);
       expect(testOnly).toContain('Static tests');expect(testOnly).toContain('The static assertion checks retained work; execution is not established.');
@@ -196,7 +198,7 @@ describe("PrEvidenceReview", () => {
       const ko = { ...review([clause(1, { purpose: "대기 중인 작업 유지", changeDescriptions: [{ text: "변경된 소스는 대기 중인 작업을 유지합니다.", evidenceRefs: ["pe_a"] }] })]) };
       ko.purposeReview.locale = "ko";
       const html = renderToStaticMarkup(<PrEvidenceReview review={ko} />);
-      for(const text of ['lang="ko"','변경 요약','대기 중인 작업 유지','적합','<h4>변경</h4>','변경된 소스는 대기 중인 작업을 유지합니다.','GitHub에서 열기','README.md:109-116'])expect(html).toContain(text);
+      for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','대기 중인 작업 유지','>소스 부합</span>','<h4>변경</h4>','변경된 소스는 대기 중인 작업을 유지합니다.','GitHub에서 열기','README.md:109-116'])expect(html).toContain(text);
       expect(html).not.toMatch(/Purpose evidence|Model interpretation|Changed material fits|작성자 주장|전체 리비전|작성자 의도 기준|변경 의도와 맞음/);
     });
   });

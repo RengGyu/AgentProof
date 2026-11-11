@@ -150,15 +150,15 @@ it('does not widen detailed operator diagnostics to a consented private dashboar
   expect(JSON.stringify(rows)).not.toMatch(/operatorMeasurements|provider_transport/);
 });
 
-it('runs mandatory DeepSeek purpose from the real entry with no per-call budget RPC, and reopens the same safe explanation in the authenticated API/UI',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
+it('runs mandatory Luna purpose and the source-grounded Terra row writer from the real paid entry, and reopens the same safe explanation in the authenticated API/UI',async()=>{
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
  enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');
- const generations=requests.filter(r=>!r.count);expect(generations.map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
- expect(generations.map(r=>r.body.reasoning.effort)).toEqual(['high','high','high','high']);expect(generations.every(r=>r.body.model==='deepseek-flash')).toBe(true);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
- expect(actions).toHaveLength(0);
+ const generations=requests.filter(r=>!r.count);expect(generations.map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write']);
+ expect(generations.map(r=>r.body.reasoning.effort)).toEqual(['high','high','high','high','high']);expect(generations.map(r=>r.body.model)).toEqual(['gpt-6-luna','gpt-6-luna','gpt-6-luna','gpt-6-luna','gpt-6.1-terra']);
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(5);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(5);expect(actions.at(-1).p_action).toBe('close');
  const reopened=await (await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);
  const {buildDashboardPrEvidenceReview}=await import('../pr-evidence-review');const {PrEvidenceReview}=await import('../../components/PrEvidenceReview');const {renderToStaticMarkup}=await import('react-dom/server');const {createElement}=await import('react');
  const html=renderToStaticMarkup(createElement(PrEvidenceReview,{review:buildDashboardPrEvidenceReview(reopened)!}));expect(html).toContain('Retain pending work');expect(html).toContain('The changed source retains pending work.');expect(JSON.stringify(reopened.report.purposeReview)).toContain(head);expect(html).not.toContain('pending = retain()');expect(html).not.toContain('Only the saved summary');
@@ -166,16 +166,17 @@ it('runs mandatory DeepSeek purpose from the real entry with no per-call budget 
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it.each(['model','quote','usage','sha','locate'] as const)('does not persist a blank success or retry when purpose %s fails',async failure=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const diagnostic=vi.spyOn(console,'warn').mockImplementation(()=>{});
  const requests:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure,onRequest:(body,count)=>requests.push({body,count})}));const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(503);expect(rows).toHaveLength(0);expect(body.persistence).toBeUndefined();
  const event=JSON.parse(diagnostic.mock.calls.find(x=>x[0]==='agentproof_purpose_failure')![1] as string);
  expect(Object.keys(event).filter(k=>k!=='counts').sort()).toEqual(['code','phase','providerHTTPStatus','pullRequestNumber','repositoryHash','requestCorrelation','stage']);expect(event.code).not.toBe('unknown');expect(event.repositoryHash).toMatch(/^[a-f0-9]{64}$/);expect(event.pullRequestNumber).toBe(7);
  expect(JSON.stringify(event)).not.toMatch(/fixture-model-secret|queue.py|pending = retain|cookie/);
  if(failure==='locate')expect(event).toMatchObject({stage:'locate',phase:'validation',code:'localization_scope_expansion'});
- if(failure==='quote')expect(event).toMatchObject({stage:'assess',phase:'validation',code:'purpose_final_quote'});
+ // purpose_units_v2 has no quote field; this case now fabricates a note for a reader point that does not exist.
+ if(failure==='quote')expect(event).toMatchObject({stage:'assess',phase:'validation',code:'purpose_final_note_reference'});
  expect(body).not.toHaveProperty('cause');expect(body).not.toHaveProperty('diagnostic');
- expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage).filter(s=>s==='assess').length).toBeLessThanOrEqual(1);
+ expect(requests.filter(r=>!r.count).map(r=>(JSON.parse(r.body.input[1].content).stage??'write')).filter(s=>s==='assess').length).toBeLessThanOrEqual(1);
 });
 
 it("does not label a storage failure Saved and leaves the previous version readable", async () => {
@@ -224,25 +225,25 @@ it("lists PR history including prior versions with explicit pagination rather th
   expect(body.reports.every((r: any) => r.availability === "available")).toBe(true);
   expect(body.reports.some((r: any) => r.freshness === "stale")).toBe(true);
 });
-it('fails the production advisory entry before saving when mandatory DeepSeek purpose is unavailable', async()=>{
+it('fails the production advisory entry before saving when mandatory Luna purpose is unavailable', async()=>{
  vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');
  const response=await generate(); const body=await response.json();
  expect(response.status).toBe(503);expect(body.code).toBe('purpose_unavailable');expect(rows).toHaveLength(0);
 });
 
-it.each(['implicit','partial'] as const)('completes normal DeepSeek entry with retained-source %s finish, once and persists the same safe purpose',async finish=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+it.each(['implicit','partial'] as const)('completes normal Luna entry with retained-source %s finish, once and persists the same safe purpose',async finish=>{
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{finish,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');expect(body.report.purposeReview.clauses[0].changeDescriptions[0].text).toBe('The changed source retains pending work.');
  expect(body.report.purposeAssessmentSummary.limitations).toContain(finish==='implicit'?'localization_finish_implicit':'localization_selection_partial');
- expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
- expect(actions).toHaveLength(0);
+ expect(requests.filter(r=>!r.count).map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write']);
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(5);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(5);expect(actions.at(-1).p_action).toBe('close');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);expect(JSON.stringify(rows)).not.toMatch(/pending = retain|fixture-model-secret|"facts"/);
 });
 
 it.each(['test_only','quote_only','ref_only','observation_refs','partial_hunk'] as const)('round-trips common %s content through actual POST/compiler/source/store/authAPI/UI/export',async variant=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{variant,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status).toBe(200);expect(body.persistence.status).toBe('saved');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);
@@ -250,17 +251,17 @@ it.each(['test_only','quote_only','ref_only','observation_refs','partial_hunk'] 
  const detail={...reopened,repositoryFullName:'owner/repo',copyEligible:true,freshness:'current' as const},view=buildDashboardPrEvidenceReview(detail)!;
  const html=renderToStaticMarkup(createElement(PrEvidenceReview,{review:view})),top=renderToStaticMarkup(createElement(ReportTopSummary,{report:detail.report,review:view})),copied=selectedReportToText(detail),markdown=dashboardReportToMarkdown(detail),json=JSON.parse(dashboardReportToJson(detail));
  expect(html).toContain('open on GitHub');expect(html).toContain(`https://github.com/owner/repo/blob/${head}/queue.py#L1`);expect(json.purposeReview).toEqual(body.report.purposeReview);
- if(variant==='quote_only'||variant==='ref_only'){expect(body.report.purposeReview.clauses[0].implementation).toBe('unknown');expect(html+copied+markdown).toContain('purpose fit was not interpreted');expect(top).toContain('Selected change locations');expect(top).not.toContain('>Fits<');}
- if(variant==='test_only'){for(const text of [html,copied,markdown])expect(text).toContain('The static assertion checks retained work; execution is not established.');expect(body.report.purposeReview.clauses[0].changeDescriptions).toEqual([]);}
+ if(variant==='quote_only'||variant==='ref_only'){expect(body.report.purposeReview.clauses[0].implementation).toBe('unknown');for(const text of [html,copied,markdown])expect(text).toContain('No interpreted change');expect(top).toContain('Selected locations');expect(top).not.toContain('>Source aligned<');}
+ if(variant==='test_only'){/* The reader row leads Copy/Markdown; the original analysis stays in the UI details and JSON. */for(const text of [html,JSON.stringify(json)])expect(text).toContain('The static assertion checks retained work; execution is not established.');for(const text of [copied,markdown])expect(text).toContain(body.report.purposeReview.clauses[0].readerRow.change.text);expect(body.report.purposeReview.clauses[0].changeDescriptions.map((d:any)=>d.text)).toEqual(['The static assertion checks retained work; execution is not established.']);expect(body.report.purposeReview.clauses[0].evidenceNotes).toBeUndefined();}
  if(variant==='observation_refs')expect(body.report.purposeAssessmentSummary.goals[0].implementation).toBe('supports');
  if(variant==='partial_hunk')expect(body.report.purposeAssessmentSummary.limitations).toContain('patch_hunk_partial');
  for(const text of [JSON.stringify(rows),html,copied,markdown,JSON.stringify(json)])expect(text).not.toMatch(/pending = retain|fixture-model-secret|"facts"|"rawHash"/);
- expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);expect(actions).toHaveLength(0);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ expect(requests.filter(r=>!r.count).map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write']);expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(5);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(5);expect(actions.at(-1).p_action).toBe('close');
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it('stores and reopens model execution prose without turning it into a server execution receipt',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure:'execution',onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status).toBe(200);expect(body.persistence.status).toBe('saved');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();
@@ -269,23 +270,23 @@ it('stores and reopens model execution prose without turning it into a server ex
  expect(JSON.stringify(rows)).not.toMatch(/pending = retain|fixture-model-secret|"source_text"|"facts"/);
  const {buildDashboardPrEvidenceReview}=await import('../pr-evidence-review'),{PrEvidenceReview}=await import('../../components/PrEvidenceReview'),{renderToStaticMarkup}=await import('react-dom/server'),{createElement}=await import('react');
  const html=renderToStaticMarkup(createElement(PrEvidenceReview,{review:buildDashboardPrEvidenceReview({...reopened,repositoryFullName:'owner/repo'})!}));
- expect(html).toContain('Model interpretation');expect(html).toContain('Tests passed.');expect(html).toContain('Execution records');expect(html).toContain('Checks not recorded'); const {formatPurposeReview}=await import('../shared-report-copy');expect(formatPurposeReview(reopened.report.purposeReview)).toContain('not verified behavior or test execution');
- expect(actions).toHaveLength(0);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ expect(html).toContain('Original analysis');expect(html).toContain('Tests passed.');expect(html).toContain('Execution records');expect(html).toContain('Checks not recorded'); const {formatPurposeReview}=await import('../shared-report-copy');expect(formatPurposeReview(reopened.report.purposeReview)).toContain('Model interpretation');
+ expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(5);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(5);expect(actions.at(-1).p_action).toBe('close');
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it.each(['ci','body'] as const)('static freshness distinguishes %s changes without changing execution records',async freshness=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{freshness}));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{freshness}));
  const response=await generate();expect(response.status).toBe(freshness==='ci'?200:503);expect(rows.length).toBe(freshness==='ci'?1:0);if(freshness==='ci')expect((await response.json()).report.testing.ciStatus).toBe('unknown');
 });
 it('never saves a purpose-free deterministic fallback after final runtime validation',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py'));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py'));
  const validation=await import('../report-runtime-validation'),original=validation.resolveRuntimeReportValidation;
  vi.spyOn(validation,'resolveRuntimeReportValidation').mockImplementation((input:any)=>{if(input.report?.purposeReview){const {purposeReview:_r,purposeAssessment:_a,purposeAssessmentSummary:_s,...base}=input.report;return {valid:true,report:base,usedDeterministicFallback:true};}return original(input);});
  const response=await generate();expect(response.status).toBe(503);expect((await response.json()).code).toBe('purpose_unavailable');expect(rows).toHaveLength(0);
 });
 it('preserves valid non-ASCII source locations with encoded exact-SHA links and rejects forged location/authority',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();const path='src/한글 test.py';vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo',path));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();const path='src/한글 test.py';vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo',path));
  const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview.references[0].path).toBe(path);
  const {buildDashboardPrEvidenceReview,purposeReferenceUrl}=await import('../pr-evidence-review'),{isPurposeReviewForSummary}=await import('../purpose-summary'),view=buildDashboardPrEvidenceReview({...reopened,repositoryFullName:'owner/repo'})!;
  expect(purposeReferenceUrl(view,view.purposeReview!.references[0])).toBe(`https://github.com/owner/repo/blob/${head}/src/${encodeURIComponent('한글 test.py')}#L1`);
@@ -296,7 +297,7 @@ it('preserves valid non-ASCII source locations with encoded exact-SHA links and 
 async function enablePrivatePurposeFixture(){
  privateFixture=true;clearTenantRepositoryGrantsForTests();
  await createTenantRepositoryGrant({tenantId,installationId:42,repositoryId:9,repositoryFullName:'owner/repo',enabled:true,analysisEnabled:true,saveReportsEnabled:true,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:PRIVATE_ANALYSIS_CONSENT_VERSION});
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
 }
 it('reuses persisted private consent for two purpose analyses and owner-only stored API/UI with no raw source/share prose',async()=>{
  await enablePrivatePurposeFixture();const requests:any[]=[],actions:any[]=[];
@@ -309,22 +310,22 @@ it('reuses persisted private consent for two purpose analyses and owner-only sto
   const {sanitizeReportForShare}=await import('../report-share');expect(JSON.stringify(sanitizeReportForShare(reopened.report))).not.toMatch(/purposeReview|The changed source retains pending work/);
   expect(await getSavedReport(body.persistence.id,{tenantId:'other'})).toBeNull();
  }
- expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess','purpose','locate','locate','assess']);
- expect(actions).toHaveLength(0);
+ expect(requests.filter(r=>!r.count).map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write','purpose','locate','locate','assess','write']);
+ expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(10);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(10);expect(actions.at(-1).p_action).toBe('close');
  expect(JSON.stringify(rows)).not.toMatch(/pending = retain|fixture-model-secret|fixture-installation-token|"facts"|readOutcomes/);
 });
 it.each(['admission','final','save'] as const)('denies private grant revocation at %s without retry or saving',async point=>{
  await enablePrivatePurposeFixture();const requests:any[]=[],actions:any[]=[];vi.spyOn(console,'warn').mockImplementation(()=>{});
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true,onRequest:(body,count)=>{requests.push({body,count});const q=JSON.parse(body.input[1].content);if(point==='final'&&q.stage==='assess'&&!count)grantRevoked=true;if(point==='admission'&&q.stage==='purpose'&&!count)grantRevoked=true;},onBudget:p=>actions.push(p),afterFinal:()=>{if(point==='save')saveDisabled=true;}}));
  const response=await generate();expect(response.status,JSON.stringify(await response.json())).toBe(503);expect(rows).toHaveLength(0);
- expect(actions).toHaveLength(0);
+ expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(point==='admission'?1:point==='save'?5:4);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(point==='admission'?1:point==='save'?5:4);expect(actions.at(-1).p_action).toBe('close');
  // Revoked during the first model call: the post-call check rejects its result before any further call.
  if(point==='admission')expect(requests.filter(r=>!r.count)).toHaveLength(1);
- else expect(requests.filter(r=>!r.count)).toHaveLength(4);
+ else expect(requests.filter(r=>!r.count)).toHaveLength(point==='save'?5:4);
 });
 it('does not use request consent booleans as server authority for unconsented private purpose',async()=>{
  privateFixture=true;clearTenantRepositoryGrantsForTests();await createTenantRepositoryGrant({tenantId,installationId:42,repositoryId:9,repositoryFullName:'owner/repo',enabled:true,analysisEnabled:false,saveReportsEnabled:true,commentEnabled:false,repositoryPrivate:true});
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');
  const response=await generate(request({prUrl:url,privateConsent:true,providerRetentionApproved:true}));expect(response.status).not.toBe(200);expect(calls.some(u=>u.startsWith('https://api.openai.com/'))).toBe(false);expect(rows).toHaveLength(0);
 });
 
@@ -334,16 +335,16 @@ it.each([false,true])('freezes the server language through purpose/final, signed
  const setting=await PATCH(new Request('http://localhost/api/tenants/repositories',{method:'PATCH',headers:{origin:'http://localhost',cookie,'content-type':'application/json'},body:JSON.stringify({installationId:42,repositoryId:9,settings:{reportLanguage:'ko'}})}));
  expect(setting.status).toBe(200);expect((await setting.json()).repository.reportLanguage).toBe('ko');
  reportLanguage=(await listTenantRepositoryGrants({tenantId}))[0].reportLanguage!;
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>{requests.push({body,count});if(!count)reportLanguage='en';}}));
  const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);
  expect(body.report.purposeReview.locale).toBe('ko');expect(body.report.purposeReview.clauses[0].purpose).toBe('대기 중인 작업 유지');
  expect(body.report.purposeReview.clauses[0].changeDescriptions[0].text).toBe('변경된 소스는 대기 중인 작업을 유지합니다.');
  const detail=await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}));const reopened=await detail.json();expect(detail.status).toBe(200);expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);
- const generations=requests.filter(r=>!r.count);expect(generations.map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
- expect(generations.every(r=>JSON.parse(r.body.input[1].content).reportLanguage==='ko')).toBe(true);
- expect(requests.every(r=>!r.count&&r.body.model==='deepseek-flash'&&r.body.reasoning.effort==='high')).toBe(true);
+ const generations=requests.filter(r=>!r.count);expect(generations.map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write']);
+ expect(generations.every(r=>(JSON.parse(r.body.input[1].content).reportLanguage??JSON.parse(r.body.input[1].content).draftAnalysis?.locale??JSON.parse(r.body.input[1].content).locale)==='ko')).toBe(true);
+ expect(requests.every(r=>r.body.reasoning.effort==='high')).toBe(true);expect(generations.map(r=>r.body.model)).toEqual(['gpt-6-luna','gpt-6-luna','gpt-6-luna','gpt-6-luna','gpt-6.1-terra']);
  const {validateTenantPersistedReport,projectTenantPersistedReport,decodeTenantPersistedReport}=await import('../tenant-report-validation');
  const secret=process.env.AGENTPROOF_REPORT_SIGNING_SECRET!;expect(validateTenantPersistedReport(rows[0].report,secret).valid).toBe(true);
  const tampered=structuredClone(rows[0].report);tampered.purposeReview.locale='en';expect(validateTenantPersistedReport(tampered,secret).valid).toBe(false);
@@ -354,17 +355,17 @@ it.each([false,true])('freezes the server language through purpose/final, signed
  const {buildDashboardPrEvidenceReview}=await import('../pr-evidence-review'),{QuickSummaryPanel}=await import('../../components/PublicGitHubDashboard'),{toQuickSummary}=await import('../github-dashboard-view-model'),{renderToStaticMarkup}=await import('react-dom/server'),{createElement}=await import('react');
  const view=buildDashboardPrEvidenceReview(reopened);expect(view!.purposeReview!.locale).toBe('ko');
  const html=renderToStaticMarkup(createElement(QuickSummaryPanel,{detail:reopened,quickSummary:toQuickSummary(reopened),demoMode:false,showDetailedEvidence:false,onShowDetail:()=>{}}));expect(html).toContain('보고서 요약');expect(html).toContain('대기 중인 작업 유지');expect(html).toContain('변경된 소스는 대기 중인 작업을 유지합니다.');expect(html).not.toContain('pending = retain()');
- const {selectedReportToText,dashboardReportToJson}=await import('../dashboard-report-export');expect(selectedReportToText(reopened)).toContain('목적 근거');expect(selectedReportToText(reopened)).toContain('변경된 소스는 대기 중인 작업을 유지합니다.');expect(JSON.parse(dashboardReportToJson(reopened)).purposeReview).toEqual(body.report.purposeReview);
+ const {selectedReportToText,dashboardReportToJson}=await import('../dashboard-report-export');expect(selectedReportToText(reopened)).toContain('변경 요약');expect(selectedReportToText(reopened)).toContain(reopened.report.purposeReview.clauses[0].readerRow.change.text);expect(JSON.parse(dashboardReportToJson(reopened)).purposeReview).toEqual(body.report.purposeReview);
  const {sanitizeReportForShare}=await import('../report-share');expect(JSON.stringify(sanitizeReportForShare(reopened.report))).not.toContain('대기 중인 작업');
 });
 
 it('uses the same server repository language for mobile analysis without a client locale override',async()=>{
  const {createTenantAuthSessionForMobileMember}=await import('../tenant-auth');cookie=(await createTenantAuthSessionForMobileMember({tenantId,memberId:'github:123'})).sessionCookie;sessionSource='mobile';
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();reportLanguage='ko';const requests:any[]=[];
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();reportLanguage='ko';const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count})}));
  const token=decodeURIComponent(cookie.split(';')[0].split('=').slice(1).join('='));
  const response=await POST(new Request('http://localhost/api/mobile/analyze',{method:'POST',headers:{authorization:`Bearer apm_${token}`,'content-type':'application/json'},body:JSON.stringify({prUrl:url})}),'mobile');const body=await response.json();
- expect(response.status,JSON.stringify(body)).toBe(200);expect(body.report.purposeReview.locale).toBe('ko');expect(body.report.purposeReview.clauses[0].purpose).toBe('대기 중인 작업 유지');expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).reportLanguage)).toEqual(['ko','ko','ko','ko']);
+ expect(response.status,JSON.stringify(body)).toBe(200);expect(body.report.purposeReview.locale).toBe('ko');expect(body.report.purposeReview.clauses[0].purpose).toBe('대기 중인 작업 유지');expect(requests.filter(r=>!r.count).map(r=>(JSON.parse(r.body.input[1].content).reportLanguage??JSON.parse(r.body.input[1].content).draftAnalysis?.locale??JSON.parse(r.body.input[1].content).locale))).toEqual(['ko','ko','ko','ko','ko']);
 });
 
 // Developer diagnostics must traverse the real private provider/compiler/store entry.
@@ -388,14 +389,14 @@ it('diagnostic flag connects private analysis to store without logging source or
  expect(events.find(e=>e.stage==='response'&&e.outcome==='start').counts.bytes).toBeGreaterThan(0);
  expect(response.headers.get('x-agentproof-diagnostic-bytes')).toBe(String(Buffer.byteLength(JSON.stringify(body))));
  expect(new Set(events.map(e=>e.correlation)).size).toBe(1);
- expect(events.filter(e=>e.stage==='provider_count')).toHaveLength(0);expect(events.filter(e=>e.stage==='provider_budget'&&e.outcome==='start')).toHaveLength(0);for(const gen of events.filter(e=>e.stage==='provider_generate'&&e.outcome==='start')){expect(gen.hashes.common).toMatch(/^[a-f0-9]{64}$/);expect(gen.hashes.schema).toMatch(/^[a-f0-9]{64}$/);expect(gen.model).toBe('deepseek-flash');expect(gen.effort).toBe('high');}
+ expect(events.filter(e=>e.stage==='provider_count')).toHaveLength(8);expect(events.filter(e=>e.stage==='provider_budget'&&e.outcome==='start')).toHaveLength(4);for(const gen of events.filter(e=>e.stage==='provider_generate'&&e.outcome==='start')){expect(gen.hashes.common).toMatch(/^[a-f0-9]{64}$/);expect(gen.hashes.schema).toMatch(/^[a-f0-9]{64}$/);expect(gen.model).toBe('gpt-6-luna');expect(gen.effort).toBe('high');}
  expect(JSON.stringify(events)).not.toMatch(/private-canary-path|pending = retain|Internal maintenance|fixture-model-secret|fixture-installation-token|fixture-ledger-secret|Tests passed/);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
 });
 it('private diagnostic OFF preserves saved payload and emits no developer trace',async()=>{
  await enablePrivatePurposeFixture();vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','0');const info=vi.spyOn(console,'info').mockImplementation(()=>{});
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true}));
- const response=await generate(),body=await response.json();expect(body.persistence.status).toBe('saved');expect(body.report.purposeReview).toBeDefined();expect(response.headers.get('x-agentproof-diagnostic-request')).toBeNull();expect(info).not.toHaveBeenCalled();
+ const response=await generate(),body=await response.json();expect(body.persistence.status).toBe('saved');expect(body.report.purposeReview).toBeDefined();expect(response.headers.get('x-agentproof-diagnostic-request')).toBeNull();expect(info.mock.calls.some(args=>String(args[0]).includes('agentproof_analysis_diagnostic'))).toBe(false);
 });
 it.each(['quote','usage'] as const)('closed diagnostic preserves %s failure and never reports store success',async failure=>{
  await enablePrivatePurposeFixture();vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','1');const info=vi.spyOn(console,'info').mockImplementation(()=>{});
@@ -417,7 +418,7 @@ it('actual repeated source reads record cache reuse without another blob downloa
  vi.stubGlobal('fetch',async(target:RequestInfo|URL,init?:RequestInit)=>{
   if(String(target).includes('/git/blobs/'))blobs++;
   const response=await fixture(target,init);
-  if(String(target)==='https://api.deepseek.com/responses'){
+  if(String(target)==='https://api.openai.com/v1/responses'){
    const q=JSON.parse(JSON.parse(String(init?.body)).input[1].content);
    if(q.stage==='locate'&&q.localization.round===0){const body=await response.json();const p=JSON.parse(body.output[0].content[0].text);p.actions.push({...p.actions[0]});body.output[0].content[0].text=JSON.stringify(p);return Response.json(body);}
   }return response;
@@ -443,7 +444,7 @@ it('correlates two same-PR saves and authenticated reread by stored DTO hash whi
 
 it.each([false,true])('rejects retained Saved reports OFF before count/model/budget work (private=%s)',async privateRepo=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  saveDisabled=true;const requests:any[]=[],actions:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();
@@ -452,27 +453,27 @@ it.each([false,true])('rejects retained Saved reports OFF before count/model/bud
 });
 it.each([[false,'save_off'],[false,'revoked'],[true,'save_off'],[true,'revoked']] as const)('rechecks retained grant after generation and never saves after %s/%s',async(privateRepo,change)=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  const requests:any[]=[],actions:any[]=[];vi.spyOn(console,'warn').mockImplementation(()=>{});
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p),afterFinal:()=>{if(change==='save_off')saveDisabled=true;else grantRevoked=true;}}));
  const response=await generate(),body=await response.json();
  expect(response.status).toBe(privateRepo?503:409);expect(body.report).toBeUndefined();expect(rows).toHaveLength(0);
- expect(requests.filter(r=>!r.count)).toHaveLength(4);expect(actions).toHaveLength(0);
+ expect(requests.filter(r=>!r.count)).toHaveLength(privateRepo&&change==='revoked'?4:5);expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(privateRepo&&change==='revoked'?4:5);expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(privateRepo&&change==='revoked'?4:5);expect(actions.at(-1).p_action).toBe('close');
  expect(calls.some(u=>u.includes('/rpc/agentproof_store_tenant_report'))).toBe(false);
 });
 it.each([false,true])('keeps non-retained purpose analysis separate from Saved reports OFF (private=%s)',async privateRepo=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  saveDisabled=true;const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count})}));
  const response=await POST(request()),body=await response.json();
  expect(response.status,JSON.stringify(body)).toBe(200);expect(body.report.purposeReview.clauses).toHaveLength(1);expect(body.persistence).toBeUndefined();
- expect(requests.filter(r=>!r.count)).toHaveLength(4);expect(rows).toHaveLength(0);
+ expect(requests.filter(r=>!r.count)).toHaveLength(5);expect(rows).toHaveLength(0);
 });
 
 it.each(['en','ko'] as const)('retains cited hierarchy from actual entry to signed store/auth GET and all owner exports in %s',async locale=>{
  reportLanguage=locale;
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],model=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count})});
  vi.stubGlobal('fetch',async(u:any,init:any)=>{
   const response=await model(u,init);
@@ -486,10 +487,38 @@ it.each(['en','ko'] as const)('retains cited hierarchy from actual entry to sign
  const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();
  expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);expect(reopened.report.purposeReview.locale).toBe(locale);
- const clause=reopened.report.purposeReview.clauses[0];expect(clause.changeSummary).toBeDefined();expect(clause.scopeNotes).toHaveLength(1);
+ const writer=reopened.report.purposeReview.readerWriting;expect(writer).toMatchObject({model:'gpt-6.1-terra',effort:'high',input:100,output:2});
+ const clause=reopened.report.purposeReview.clauses[0];const summary=clause.readerRow.change;expect(summary.from).toEqual(['change:0']);expect(summary.evidenceRefs).toEqual(clause.changeDescriptions[0].evidenceRefs);expect(clause.readerPresentation).toBeUndefined();expect(clause.changeSummary).toBeDefined();expect(clause.scopeNotes).toHaveLength(1);
  const {selectedReportToText,dashboardReportToMarkdown,dashboardReportToJson}=await import('../dashboard-report-export');const detail={...reopened,repositoryFullName:'owner/repo',freshness:'current',copyEligible:true};
- for(const text of [selectedReportToText(detail,'DOM_DUPLICATE_SENTINEL'),dashboardReportToMarkdown(detail),dashboardReportToJson(detail)]){expect(text).toContain(clause.changeSummary.text);expect(text).toContain(clause.scopeNotes[0].text);expect(text).not.toContain('DOM_DUPLICATE_SENTINEL');expect(text).not.toMatch(/pending = retain|fixture-model-secret|"source_text"|"facts"/);}
- const generations=requests.filter(r=>!r.count);expect(generations.map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
- expect(requests.every(r=>!r.count)).toBe(true);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
+ for(const text of [selectedReportToText(detail,'DOM_DUPLICATE_SENTINEL'),dashboardReportToMarkdown(detail),dashboardReportToJson(detail)]){expect(text).toContain(text.startsWith('{')?clause.changeSummary.text:summary.text);expect(text).toContain(clause.scopeNotes[0].text);expect(text).not.toContain('DOM_DUPLICATE_SENTINEL');expect(text).not.toMatch(/pending = retain|fixture-model-secret|"source_text"|"facts"/);}
+ const generations=requests.filter(r=>!r.count);expect(generations.map(r=>(JSON.parse(r.body.input[1].content).stage??'write'))).toEqual(['purpose','locate','locate','assess','write']);
+ expect(requests.filter(r=>r.count)).toHaveLength(5);expect(requests.every(r=>r.body.text.format.type==='json_schema')).toBe(true);
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
+});
+
+// Ordinary production runtime: real analysis is frozen before exactly one C writer, then the existing signer/store/API own the result.
+it.each(['invalid','cannot_write','revoked','save_off'] as const)('does not save or retry after actual writer %s',async failure=>{
+ await enablePrivatePurposeFixture();const requests:any[]=[],warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const fixture=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true,onRequest:(body,count)=>requests.push({body,count})});
+ vi.stubGlobal('fetch',async(u:RequestInfo|URL,init?:RequestInit)=>{
+  const response=await fixture(u,init);if(String(u)!=='https://api.openai.com/v1/responses')return response;
+  const q=JSON.parse(JSON.parse(String(init?.body)).input[1].content);if(!Array.isArray(q.draftAnalysis?.units))return response;
+  if(failure==='revoked'){grantRevoked=true;return response;}if(failure==='save_off'){saveDisabled=true;return response;}
+  const body=await response.json();body.output[0].content[0].text=JSON.stringify({result:failure==='invalid'?{status:'ok',rows:[{authority:'verified'}]}:{status:'cannot_write',reason:'analysis_ambiguous'}});return Response.json(body);
+ });
+ const response=await generate();expect(response.status).toBe(503);expect(rows).toHaveLength(0);expect(requests.filter(r=>!r.count)).toHaveLength(5);expect(requests.filter(r=>r.count)).toHaveLength(5);
+ expect(requests.filter(r=>!r.count&&Array.isArray(JSON.parse(r.body.input[1].content).draftAnalysis?.units))).toHaveLength(1);
+ if(failure==='invalid'||failure==='cannot_write')expect(warn.mock.calls.some(args=>{try{return JSON.parse(String(args[1])).stage==='write';}catch{return false;}})).toBe(true);
+});
+it('the new signed purpose rows are tamper protected and tenant-private, with original details still available',async()=>{
+ await enablePrivatePurposeFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true}));
+ const body=await(await generate()).json();expect(body.persistence.status).toBe('saved');
+ const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();
+ const reader=reopened.report.purposeReview.clauses[0].readerRow;expect(reader.change.text).toBe('Unfinished work stays available until completion.');
+ const {validateTenantPersistedReport}=await import('../tenant-report-validation');const bad=structuredClone(rows[0].report);bad.purposeReview.clauses[0].readerRow.change.text='Forged reader text';expect(validateTenantPersistedReport(bad,process.env.AGENTPROOF_REPORT_SIGNING_SECRET!).valid).toBe(false);
+ const {formatPurposeReview}=await import('../shared-report-copy'),{ReportTopSummary}=await import('../../components/ReportTopSummary'),{renderToStaticMarkup}=await import('react-dom/server'),{createElement}=await import('react');
+ const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:reopened.report}));expect(html).toContain('The changed source retains pending work.');expect(formatPurposeReview(reopened.report.purposeReview)).toContain(reader.change.text);
+ // Reader-row display belongs to the separate UI package; this test owns generation/store/API, not presentation changes.
+ expect(reopened.report.purposeReview.readerSummary).toBeUndefined();
+ expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie:''}}))).status).toBe(401);expect(await getSavedReport(body.persistence.id,{tenantId:'other'})).toBeNull();
 });
