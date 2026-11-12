@@ -76,7 +76,11 @@ export function purposeTableRows(review:PurposeReview) {
     // Reports without readerRow retain their existing title/details fallback.
     const parts=clause.readerRow?purposeChangeParts(clause.readerRow.change.text):null;
     const change=parts?.lead??clause.changeSummary?.text??clause.readerPresentation?.title?.text??(d.hasInterpretation?t.changesInDetails.replace('{n}',String(clause.changeDescriptions.length+clause.testDescriptions.length)):t.noInterpretedChange);
-    return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict:purposeVerdict(clause,t),detailId:'purpose-row-'+clause.clauseId};});
+    const verdict=purposeVerdict(clause,t);
+    // Surface stored context for a non-aligned verdict; never infer a reason from prose or references.
+    // Author/code provenance remains in details, linked to the visible note.
+    const verdictNotes=verdict[0]==='fit'?[]:[...(clause.sourceNotes??[]).map((n,index)=>({kind:'source' as const,index,label:t.sourceNotes,text:n.text})),...d.unconfirmed.map((n,index)=>({kind:'unconfirmed' as const,index,label:t.unconfirmed,text:n.text}))];
+    return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict,verdictNotes,detailId:'purpose-row-'+clause.clauseId};});
 }
 
 /** Compact display label only; full path, side, revision and ID still own the source link. */
@@ -119,6 +123,8 @@ export function formatPurposeReview(review: PurposeReview, options: {
   // Row details: everything stored for one assessed purpose, in the same order as the expanded UI row.
   const rowBody=(clause:PurposeReview['clauses'][number])=>{
     const d=purposeClauseDisplay(clause);
+    // Full exports already contain these notes in the main table; details-only exports remain self-contained.
+    const contextInMain=options.part!=='details'&&purposeVerdict(clause,t)[0]!=='fit';
     if(!d.readerRow&&d.readerPresentation&&d.changeSummary){lines.push(heading(t.summaryEvidence,4),'',...cite(d.changeSummary.evidenceRefs),'');}
     if(d.readerRow){const rest=purposeChangeParts(d.readerRow.change.text).rest;if(rest)lines.push((markdown?'- ':'')+escape(rest),'');lines.push(heading(t.summaryEvidence,4),'',...cite(d.readerRow.change.evidenceRefs),'');if(d.readerRow.notes.length){lines.push(heading(t.rowNotes,4),'');d.readerRow.notes.forEach(description);}}
     else if(d.readerPresentation){const r=d.readerPresentation;if(r.title){if(d.changeSummary)description(r.title);else lines.push(...cite(r.title.evidenceRefs),'');}r.changes.forEach(description);r.essentials.forEach(description);}
@@ -128,8 +134,8 @@ export function formatPurposeReview(review: PurposeReview, options: {
       for(const anchor of [...new Set(links.map(g=>g.anchor))])lines.push((markdown?'  ':'')+escape(t.sameEvidenceAs.replace('{n}',String(anchor+1))),'');
     });}
     if(!d.readerRow&&!d.readerPresentation&&d.primaryTests.length){lines.push(heading(t.relatedTests,4),'');d.primaryTests.forEach(description);}
-    if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const note of clause.sourceNotes){description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
-    if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach(description);}
+    if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const [index,note] of clause.sourceNotes.entries()){if(contextInMain)lines.push(escape(t.sourceNotes+' '+(index+1)),...cite(note.evidenceRefs),'');else description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
+    if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach((item,index)=>{if(contextInMain)lines.push(escape(t.unconfirmed+' '+(index+1)),...cite(item.evidenceRefs),'');else description(item);});}
     if(!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');
     const unbound=purposeUnboundReferences(clause);if(unbound.length)lines.push(heading(t.selectedLocations,4),'',...cite(unbound),'');
     if(clause.counterEvidenceRefs?.length)lines.push(heading(t.counterEvidence,4),'',...cite(clause.counterEvidenceRefs),'');
@@ -152,12 +158,12 @@ export function formatPurposeReview(review: PurposeReview, options: {
     lines.push(heading(t.changeSummary+' · '+t.fitLabel,2),'',t.sourceScope,'');
     if(markdown){
       lines.push('| # | '+[t.purposeColumn,t.changeColumn,t.verdictColumn].map(cell).join(' | ')+' |','|---|---|---|---|',...rows.map(r=>{
-        const change=cell(r.change);
+        const change=[cell(r.change),...r.verdictNotes.map(n=>cell(n.label+': '+n.text))].join(' · ');
         return '| '+r.number+' | '+cell(purposeCell(r))+' | '+change+' | '+cell(r.verdict[1])+' |';
       }));
     }else{
       lines.push([t.purposeColumn,t.changeColumn,t.verdictColumn].join(' | '));
-      for(const r of rows)lines.push(r.number+'. '+[purposeCell(r),r.change,r.verdict[1]].join(' | '));
+      for(const r of rows){lines.push(r.number+'. '+[purposeCell(r),r.change,r.verdict[1]].join(' | '));for(const n of r.verdictNotes)lines.push('  '+n.label+': '+n.text);}
     }
     lines.push('');
     // Report-level supporting summary: may span several purposes, so it is never assigned to one row.

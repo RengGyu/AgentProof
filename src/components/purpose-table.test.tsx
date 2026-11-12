@@ -101,7 +101,7 @@ it('uses stored source-only status, including core success with outstanding requ
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),rows=purposeTableRows(r);
  expect(rows.map(x=>x.verdict[0])).toEqual(['fit','partial','partial','fit']);
  expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).toContain('수집한 소스 기준');
- expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
+ expect(top(html)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep the cancellation notice.');expect(formatPurposeReview(r,{part:'details'})).toContain('Faster in production.');
  expect(JSON.stringify(r)).toBe(before);
  delete r.clauses[2].sourceAssessment;expect(purposeTableRows(r)[2].verdict).toEqual(['partial','확인 필요']);
@@ -194,9 +194,10 @@ it('keeps title evidence inside original analysis and qualifications outside it,
  const r=withReaderRows();r.clauses[0].intentMembers=[{clauseId:id('pc','e'),purpose:r.clauses[0].purpose,conditions:['Only while enabled.'],exceptions:['Unless cancelled.']}];
  r.clauses[0].unconfirmed=[{text:'Timing remains unconfirmed.',evidenceRefs:[]}];
  r.clauses[0].sourceAssessment={version:1,scope:'collected_source_at_snapshot',additionalRequirements:[{text:'Cancellation still needs evidence.',implementation:'unknown',evidenceRefs:[]}],excludedClaims:[]};
- expect(isPurposeReview(r)).toBe(true);const panel=rowOf(render(r),A),original=panel.match(/<details[^>]*id="row-analysis-[\s\S]*?<\/details>/)![0];
+ expect(isPurposeReview(r)).toBe(true);const html=render(r),panel=rowOf(html,A),original=panel.match(/<details[^>]*id="row-analysis-[\s\S]*?<\/details>/)![0];
  expect(original).toContain('Format gate before handler');expect(original).toContain('data-claim="summary"');
- for(const text of ['Only while enabled.','Unless cancelled.','Timing remains unconfirmed.','Cancellation still needs evidence.']){expect(panel).toContain(text);expect(original).not.toContain(text);}
+ for(const text of ['Only while enabled.','Unless cancelled.']){expect(panel).toContain(text);expect(original).not.toContain(text);}
+ for(const text of ['Timing remains unconfirmed.','Cancellation still needs evidence.']){expect(top(html)).toContain(text);expect(panel).not.toContain(text);expect(original).not.toContain(text);}
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy.split('Reject unsupported formats')).toHaveLength(2);expect(copy).not.toContain('Unlisted or missing formats return 415.');expect(copy).toContain('Timing remains unconfirmed.');expect(copy).toContain('Cancellation still needs evidence.');}
 });
 
@@ -211,4 +212,72 @@ it.each(['ko','en'] as const)('uses three distinct source-fit labels/tones, with
  const html=renderToStaticMarkup(<ReportTopSummary report={{testing:{ciStatus:'unknown',lintStatus:'unknown',typecheckStatus:'unknown'},purposeReview:r} as any}/>);
  for(const text of [html,formatPurposeReview(r),formatPurposeReview(r,{format:'markdown'})]){expect(text).toContain(c.sourceNotes[0].text);expect(text).toContain('Body scope');expect(text).toContain('Title scope');expect(text).toContain('A requested condition remains unconfirmed.');expect(text).not.toMatch(/Core reflected|Request reflected|핵심 반영|요청 반영|report-requirement-status/);expect(text).toContain('https://github.com/example/work/pull/9');}
  expect(r).toEqual(JSON.parse(before));
+});
+
+it.each(['ko','en'] as const)('keeps stored verdict context visible before disclosure and in both main copies (%s)',locale=>{
+ for(const reader of [false,true]){
+  const r=reader?withReaderRows(locale):review(locale),c=r.clauses[2];
+  const sourceText=locale==='ko'?'본문은 캐시 영구 저장을 요청하지만 제목은 메모리 캐시를 설명합니다. 어느 요청을 따를지 수집 자료로 확정하지 못했습니다.':'The body asks for persistent caching, while the title describes an in-memory cache. The collected material does not resolve which request to follow.';
+  const unconfirmed=locale==='ko'?'프로세스 재시작 후 캐시 유지 여부는 미확인입니다.':'Cache persistence after a process restart is not confirmed.';
+  c.sourceNotes=[{text:sourceText,sourceRefs:['author_body'],evidenceRefs:[r3]}];
+  c.unconfirmed=[{text:unconfirmed,evidenceRefs:[]}];
+  r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Persist the parser cache.',url:'https://github.com/example/work/pull/9'}];
+  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),main=top(html);
+  const context=main.match(new RegExp('<tr[^>]*id="purpose-context-'+C+'"[\\s\\S]*?</tr>'))![0];
+  expect(context).toBeTruthy();expect(context).not.toMatch(/hidden=|<details/);
+  for(const text of [sourceText,unconfirmed]){
+   expect(context).toContain(text);expect(rowOf(html,C)).not.toContain(text);
+   for(const format of ['text','markdown'] as const){expect(formatPurposeReview(r,{part:'main',format})).toContain(text);expect(formatPurposeReview(r,{part:'details',format})).toContain(text);expect(formatPurposeReview(r,{format}).split(text)).toHaveLength(2);}
+  }
+  expect(context).toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'확인되지 않음':'Not confirmed');
+  expect(main).not.toContain('Persist the parser cache.');expect(main).not.toContain('https://github.com/example/work/pull/9');
+  const details=rowOf(html,C);expect(details).toContain('Persist the parser cache.');expect(details).toContain('https://github.com/example/work/pull/9');expect(details).toContain('data-reference-id="'+r3+'"');
+  expect(main.indexOf('purpose-context-'+C)).toBeGreaterThan(main.indexOf('data-purpose-clause="'+C+'"'));expect(main.indexOf('purpose-context-'+C)).toBeLessThan(main.indexOf('data-purpose-clause="'+D+'"'));
+  expect(JSON.stringify(r)).toBe(before);
+ }
+});
+
+it('uses the displayed verdict for context visibility, including an unresolved additional requirement',()=>{
+ const r=withReaderRows(),c=r.clauses[0],note='The body requests caching; the title also mentions persistence.';
+ c.sourceNotes=[{text:note,sourceRefs:['author_body'],evidenceRefs:[]}];
+ r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Persist the parser cache.'}];
+ expect(isPurposeReview(r)).toBe(true);expect(top(render(r))).not.toContain(note);expect(rowOf(render(r),A)).toContain(note);
+ c.sourceAssessment={version:1,scope:'collected_source_at_snapshot',additionalRequirements:[{text:'Cache persistence remains unconfirmed.',implementation:'unknown',evidenceRefs:[]}],excludedClaims:[{text:'No execution logs were collected.',reason:'execution'}]};
+ expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),main=top(render(r));
+ expect(purposeTableRows(r)[0].verdict[0]).toBe('partial');expect(main).toContain(note);expect(main).toContain('Cache persistence remains unconfirmed.');expect(main).not.toContain('No execution logs were collected.');
+ c.unconfirmed=[{text:'Cache persistence remains unconfirmed.',evidenceRefs:[]}];
+ expect(purposeTableRows(r)[0].verdictNotes.filter(n=>n.text==='Cache persistence remains unconfirmed.')).toHaveLength(1);
+ delete c.unconfirmed;expect(JSON.stringify(r)).toBe(before);
+});
+
+it('shows conflict context in its own row, escapes prose, and leaves absent legacy reasons absent',()=>{
+ const r=review(),c=r.clauses[1],note='The request says <retry> | enabled. The inspected change disables retries.';
+ c.sourceNotes=[{text:note,sourceRefs:['author_body'],evidenceRefs:[r2]}];
+ r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Keep retries enabled.'}];
+ expect(isPurposeReview(r)).toBe(true);const main=top(render(r)),md=formatPurposeReview(r,{part:'main',format:'markdown'});
+ expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).not.toContain('purpose-context-'+C);
+ expect(md).toContain('\\<retry\\> \\| enabled. The inspected change disables retries.');
+ expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([]);
+ expect(top(render(review()))).not.toContain('report-purpose-row-context');
+ expect(formatPurposeReview(r,{part:'details'})).toContain('Keep retries enabled.');
+});
+
+it('keeps each visible context note once while the opened details retain its own provenance link',()=>{
+ const r=withReaderRows(),c=r.clauses[2];
+ c.sourceNotes=[{text:'The body requests a durable cache.',sourceRefs:['author_body'],evidenceRefs:[r1]},{text:'The title describes a memory cache.',sourceRefs:['author_title'],evidenceRefs:[r2]}];
+ c.unconfirmed=[{text:'Restart persistence is unresolved.',evidenceRefs:[r3]}];
+ c.sourceAssessment={version:1,scope:'collected_source_at_snapshot',additionalRequirements:[{text:'Eviction behavior is unresolved.',implementation:'unknown',evidenceRefs:[r2]}],excludedClaims:[]};
+ r.authorReferences=['pr_body','pr_title'].map((kind,i)=>({id:i?'author_title':'author_body',sourceUnitId:'doc_'+i,kind,start:0,end:40,textHash:'a'.repeat(64),excerpt:i?'Cache in memory.':'Keep the cache on disk.'}));
+ expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r);
+ const html=render(r,{readable:new Set([r1,r2,r3]),onRead:()=>{},selected:{id:r3,origin:{clauseId:C,kind:'unconfirmed',index:0}}}),details=rowOf(html,C);
+ expect(details).not.toContain('hidden=""');expect(html).toContain('class="report-row-context-notes"');
+ for(const note of purposeTableRows(r)[2].verdictNotes){
+  const target=`purpose-context-${C}-${note.kind}-${note.index}`;
+  expect(top(html)).toContain(`id="${target}"`);expect(details).toContain(`href="#${target}"`);
+  expect(html.split(note.text)).toHaveLength(2);expect(details).not.toContain(note.text);
+  for(const format of ['text','markdown'] as const){expect(formatPurposeReview(r,{format}).split(note.text)).toHaveLength(2);expect(formatPurposeReview(r,{part:'details',format})).toContain(note.text);}
+ }
+ expect(details).toContain('Keep the cache on disk.');expect(details).toContain('Cache in memory.');expect(details).toContain('aria-pressed="true"');
+ for(const id of [r1,r2,r3])expect(details).toContain(`data-reference-id="${id}"`);
+ expect(JSON.stringify(r)).toBe(before);
 });
