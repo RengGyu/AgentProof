@@ -1791,7 +1791,53 @@ Authorized source-first PR45 +2 public PR experiment, no production switch. S0 f
 - 문서: `docs/2026-11-10-launch-direction.md`에 3.3 정확도 실행 절차(실제 20 + 반례 6, 52회), 3.4 독해 실행 절차, 7절 정리 결과 추가.
 - 남음: 사용자 결정(유료 실행 승인·상한, 코드 고정 방식, 독자). 미수정 잔여: `containsSecretPattern`의 타입 대입·일부 값 형태 미탐지, diff 조각의 넓은 가림, Luna 개별 60초 제한의 호출자 마감 의존, `.py` 제어문 예외의 긴 줄 비용.
 
-### 2026-11-11 — 승인 baseline 동결 및 52회 출시 평가 실행기 준비
+### 2026-11-11 — 승인 baseline 동결·52회 출시 평가 실행 도중 중단
 - 승인/범위: 현재 코드의 로컬 baseline 커밋, 운영 기본 Luna 분석→Terra rows·보충 읽기 OFF의 26 opaque 입력×fresh 2회. 누적 로컬 추정 상한 3,000원, 재시도·공통 prefix 재생·push·배포 없음. 유료 시작은 봉인 입력과 `RUN-AUTHORIZED.json` 검증 후다.
 - 현재 검증: 기존 green 기록에 당시 runtime hash가 없어 현 상태를 hash로 먼저 고정하고 전체4693통과/105skip·typecheck 통과를 새로 확인했다. 제품 코드는 변경하지 않았다. 정답·채점 가능성이 있는 과거 평가/서술 자료는 읽지 않고 커밋에서 제외해 원위치 보존한다.
-- 복구/실행 메타데이터: `/Users/jeonggyuju/.codex/artifacts/launch-gate-20261111-live-sol/`의 baseline manifest·검사 로그·커밋 영수증·실행기 봉인을 기준으로 한다. 입력·정답·채점은 감독자 소유이며 실행기는 의미 품질을 판단하지 않는다. 현재 유료 generation/count 0, 실행 준비 중이다.
+- 결과: 로컬 baseline `afd9e320795ca15e7ffceecdf37c345eb47b6e97` 고정. 새 공개 병합20PR·본문 한 문장 반례6개와 정답/기준을 출력 전에 봉인한 뒤 운영 기본값으로 실행했다. 작업2개 closed 알림 뒤 실행 프로세스 부재 확인: 완료7/작성실패1/도중중단1/미실행43(분모52). 종료 신호·직접 원인 UNKNOWN, 재시작·재시도0.
+- 장부 대조: generation58/count60(무료 preflight2 포함). 확정 사용량 로컬추정184.296원 + 미확정 Terra 작성1건 최대예약365.760원 = 보수적 노출550.056원; 상한3000원 이내, 실청구 UNKNOWN. 중간 metrics/result는 run08까지라 완료·미확정 상태의 최종 근거로 쓰지 않는다.
+- 채점: 완성7개 감독자7항목만 봉인(틀린부합/핵심사실오류/핵심누락0); 독립 저장점수0·전체 게이트 미완료. 부수 테스트 사실5개의 잘못된 gold 포인터만 UNSCORABLE 처리·원gold불변. 중단 확인의 과도한 metrics 출력으로 마지막2개 채점 전 회차 일부 노출을 한계로 기록했다. 실제/반례 연결표와 독립 결과는 미열람. 12장 독해자료는 총7개 완료라 구성불가, 응답0·사람독해 미시험.
+- 복구 근거: `/Users/jeonggyuju/.codex/artifacts/launch-gate-20261111-live-sol/` 원자료와 `launch-gate-20261111-supervisor/{interruption-reconciliation.json,primary-score-seal-interrupted.json,pre-execution-seal.json}`. 중단 후757 runtime파일·HEAD/index·실행기·사전봉인7파일 불변 확인. 이번 후속은 문서3개/평가artifact만 기록, 제품편집·유료호출·Astra·추가작업생성·push·배포0.
+- 남음: 닫힌 작업의 재개 의도 확인, 미확정 사용량 처리/실행 재개 정책, 독립채점 복구, 미실행43개와 정확한12장 독해자료. 완료나 출시 통과로 표시하지 않음.
+- 읽기 전용 복구 대조: runtime 장부58 generation 중57건 정산/1건 미확정과 로컬 SQL 이벤트58예약/57정산/1미정산이 일치한다. `budget/snapshot.json`의52건 known은 run08 시점의 옛 snapshot이며 미확정 해소 근거가 아니다. 마지막 요청의 응답ID·HTTP결과·usage 영수증은 로그에 없다. 근거=`launch-gate-20261111-supervisor/recovery-read-only.json`; 추가 호출·DB변경·작업재시작0. 공급자 내부 완료/청구 여부는 여전히 UNKNOWN.
+- 사용자 재개 확인: “계속 진행하려던 것” 응답으로 기존 Sol/high 구현·독립채점 작업에 재인계. 원래52계획 중 미시작43개(run10–52)만, 기존unknown365.760원 최대예약+신규비용을 합쳐3000원 상한 유지. run01–09 재실행·모델/코드/정답 변경 없음. 재개드라이버/회계addendum은 원본을 보존한 별도artifact로 동결하며 새unknown 발생 시 다시정지. 이전7개 primary부분봉인은 유지하고 신규채점도 연결표·독립결론 비공개로 이어간다.
+- 재개 관측: `resume-dry-validation.json`의8검사/5파일구문·정확43선택·과거중복0·원본33파일보존 통과 뒤 새driver PID12262/child12280 실제live를확인했다. root blind watcher handle은 session50385. 복구metadata는 `resume-{current,metrics,result,seal,addendum}` 사용, 이전중간metrics/result불변. 독해평가용 SSR adapter는 실제 ReportTopSummary/CSS를쓰고 상세행만제외한다. 기능확인용별도자료에서 native Chrome 표표시/수동가림/60초자동가림과응답전환 확인, 실제HTML스크립트10개flow검사 통과. 실제12장선정/사람응답은아직0이며 기능확인을독해성공으로세지않음. 근거=`launch-gate-20261111-supervisor/{reader-functional-verification.json,reader-flow-checks.json}`.
+- 재개 후 최종정지: run10–16만각1회, run16의기존탐색90초마감(90006ms)으로Luna usage미확정1추가→규칙대로전체정지. 전체완료12/실패3/과거중단1/미실행36, generation99/count101(preflight2포함), known입력721631/출력133199(reasoning105926포함). 확인사용량추정328.540+미확정최대예약402.336=보수적노출730.876원/상한3000,실청구UNKNOWN. 정상보고서없는40건은의미N/A. run04·15는작성cannot_write, run16은timeout. 재시도0·두번째자동재개0.
+- 확보분 채점완료: primary12개봉인 `f212beee…31db7c`, secondary12개봉인 `93d52dc0…20f4` 뒤unblind. 틀린부합0/핵심사실오류0/선택색인의기능가용조건핵심누락1, 두채점자12/12같은판정·중재필요0. 원점수/원gold불변. 12개평균12.83/14(9–14), 모델가독성점수로사람독해성공주장안함. 두원본점수/근거·합성기능확인과실제자료구분보존. 근거=`launch-gate-20261111-supervisor/{assessment.md,terminal-assessment.json,unblinding.json}`.
+- 미완료/다음: 완료12개중11개180초이내·중앙103.48초/P90 167.55초. 남은36개전부성공해도최대48/52=92.3%라기준50/52미달유지. 독해후보는첫회차실제9/반례1, 필요한반례3장부족. 미실행36·정식12장·사람응답은미완료이며정지후추가유료0. 새unknown처리와재개방침이외부결정으로남는다. 감독자최종원본고정검사통과; worker최종감사14/14(757runtime/33원본/과거116entry), 문서3개외제품편집/추가commit/push/deploy0.
+
+- 잔여36회 계속 진행 결정: 원래52회 승인·사용자의 명시 계속 진행 의사 안에서 run17–52만각1회 수행하도록 기존 Sol/high 두 작업에 인계. 이전16상태·12점수/index/봉인불변, known328.540원+unknown최대402.336원 이월·상한3000·재시도0. 사후 실행 규칙 변경은 기존90초 locate/transport 마감만 실패/unknown최대예약으로 다음사례진행, 그외unknown·접근/할당량/예산/무결성/개인정보는정지. 제품/프롬프트/입력/정답/마감변경0, 별도resume2 runner/정책/봉인·phase2 index 사용. 감독자가 앞선봉인후독립결과와일부미실행조건연결을보았으므로후속primary의조건블라인드한계를명시; 독립critical채점에는map/primary미제공. 완료율미달유지·정식12장/사람응답미완료. 근거=launch-gate-20261111-supervisor/continuation36-decision.json.
+
+- 잔여14 계속 진행: resume2는run17–38각1회, 전체30완료/7실패/1과거중단/14미시작. run26은90초예외1회,run38은기존provider_timeout60000 locate/transport(60003ms)로정지. 확인749.758+unknown4최대475.488=노출1225.246원/3000,실청구UNKNOWN. 복구16/16·최종감사17/17,757runtime/72원본/HEAD/index보존. 30primary별도봉인9d040d79…db75e,신규secondary미열람. 원래52승인범위에서run39–52만기존두Sol/high작업에인계;두번째사후규칙확장은동일locate/transport의기존60초provider마감도최대예약/실패보존하에다음미실행진행,다른global-stop유지. 별도resume3/phase3 index,기존30불변;재시도·제품튜닝0. source helper의PR base와diff merge base혼동도공개고정두SHA의GitHub compare증명으로만허용하도록수정(실제인용1+가드8검사·구문통과),제품/원gold/점수불변. 근거=launch-gate-20261111-supervisor/{continuation14-decision.json,citation-helper-merge-base-fix.json}.
+
+- 최종52처리·자료준비 완료(2026-11-12): run39–52각1회, 전체43정상/8실패/1과거중단/0미실행·재시도0.301generation/303count(preflight2포함), 확인1061.662+unknown4최대475.488=노출1537.150원/3000,실청구UNKNOWN. 마지막회귀19/19·최종감사16/16·runtime757/원본180/과거SQL220/HEAD/index보존.43primary봉인2a2f1733…f6ed91·43secondary봉인3cef74ea…f7078d후대조:틀린부합0/핵심사실오류0,핵심누락합의1/판단차이1(사용자판정대기),범주42/43일치;원점수불변.완성률43/52=82.7%로50/52미달.반례11/12수락·불일치4/확인필요7·오부합0.정상36개180초이내·P50 120.666/P90 195.575/최대287.716초.첫회차사전순서실제8+반례4의실제상단표12장/비공개정답봉인,실제HTML10/10흐름검사·Chrome시작화면확인·응답0/독해미시험.남음은사용자독해와판단차이1건이며제품후속작업시작안함.최종근거=launch-gate-20261111-supervisor/{final-assessment.md,final-assessment.json,READER-PACK-SEALED.json};초기중단기록과구분.
+
+### 2026-11-12 — 사용자 독해 방식 변경: 표 보며90초 작성
+- 요청/범위: 가린 뒤 답하는60초 방식에 암기 부담이 있어, 같은12장 표를 보며 읽기+답 작성을90초 안에 하도록 평가 화면만 별도 제작. 원60초 HTML/키/봉인·표본·제품·기존43개 점수 보존.
+- 동작: 데스크톱은 표와 입력란을 나란히, 작은 화면은 같은 페이지에서 오가며 작성. 수동종료/90초에 마지막 제한시간 내 답을 저장·입력잠금; 빈칸은미완료, 늦은입력제외. 정답률과 작성완료율을 분리하고 이전 평가 노출 표시를 남긴다.
+- 검증: 실제 새 HTML 스크립트의 시간·부분답·늦은입력·12단계/다운로드 등12/12 통과. 이전 봉인파일/제품CSS hash 모두일치. 새 모델호출·평가재실행·제품편집·커밋·배포0. 근거=`/Users/jeonggyuju/.codex/artifacts/launch-gate-20261111-supervisor/reader-visible-90s-protocol.json`, `reading-evaluation-visible-90s.html`, `reader-visible-90s-flow-checks.json`. 새 조건 결과는 원60초 가림 평가의 합격으로 소급하지 않음. 실제 사용자 응답·정확도는 대기.
+
+### 2026-11-12 — 외부 연구 검증 후속 대조·평가 해석 정정
+- 요청/범위: 전달받은 연구 내용을 원52상태·43보고서·원gold와 대조하고 현재 결과 문서만 정정. 제품 표시 수정·재시도는 범위 선택 대기, 기존90초 독해 자극/정답 보존.
+- 결과: 크기별 자연PR 미완성0/16·5/16·3/8, 완성13쌍 중 판정 종류 변화4쌍, 대형 미완성3/전체확인필요4/부합행1 재현. 반례 상단충돌 미표시4회 확인. ‘상세에서도 요청 누락1회’는 전체HTML·상세복사에서 재현 못함; 출처메모9회·목적/변경 직접표시2회로 보존 범위를 구분. C14는 사전 중대 구현사실 누락으로 후속감독자 판단2건에 포함하되 원 합의1/불일치1·점수·봉인은 불변.
+- 검증/근거: 오프라인14/14; runtime 추적721파일·원평가103파일(점수86개 포함)·원보고서43개·HEAD/index 불변. `launch-gate-20261111-supervisor/audit-followup-20261112.{cjs,json}`, 정정 전 문서도 별도 보존. 새 모델/API/네트워크·제품편집·커밋·배포0. 독해 응답은 이번 작업에 제공되지 않았고90초 방식 유지.
+- 남음: 사용자의 제품 수정 범위 선택과90초 독해 응답. 원평가 완성률82.7%·출시미달·비용1537.150원 보수노출/3000원(실청구UNKNOWN)은 불변.
+
+### 2026-11-12 — 상단 표의 판정 관련 메모 표시
+- 승인/범위: 사용자가 ‘상단 표의 판정 이유 표시부터 수정’을 선택. 표시 projection·표 renderer·관련 합성 테스트만 수정. 생성·프롬프트·저장 JSON 계약·재시도·대형PR 정책·기존 독해 자료는 유지.
+- 구현: 표시 판정이 확인 필요/불일치인 행 아래에 기존 sourceNotes와 unconfirmed(미충족 추가 요구 포함)를 원문 전체로 표시한다. 새 판정 이유를 추론하지 않는다. 텍스트/Markdown main 복사에도 같은 문구를 넣고 작성자 인용·코드 근거는 기존 상세에 보존한다. 기존 CSS를 재사용해 두 독해 봉인의 CSS도 불변이다.
+- 검증: 관련5파일69/69(신규4검사, KO/EN·reader/legacy·부가요구로 인한unknown·전체문장·escaping·참조/입력보존), typecheck·diffcheck 통과. 실제 Chrome 합성 SSR에서390px/1280px 메모가 상세 닫힘 상태에 표시되고 가로넘침 없음. 시각 검사는 사람 독해나 모델 정확도 평가가 아니다.
+- 상태/근거: 제품3파일 worktree 변경, 커밋/배포/추가 모델호출0. `/Users/jeonggyuju/.codex/artifacts/purpose-verdict-notes-20261112-root/`에 시작 hash·테스트JSON·합성preview·변경diff·최종보존 검사 기록. 기존43보고서는 동결baseline 결과이며 이번 표시 수정의 정확도·완성률 개선 근거로 소급하지 않는다. 사용자90초 독해 응답은 아직 대기.
+
+### 2026-11-13 — 판정 메모 다듬기·별도 커밋·새 화면90초 독해 준비
+- 승인/범위: 사용자의 ‘해당 내용으로 진행’에 따라 저장 사유 위치 분류, 모바일 글자/여백·상세 중복 개선, 이번 표시 변경의 로컬 커밋과 같은12장의 새 화면 평가 봉인. 재시도·대형PR 제한·생성/프롬프트/저장계약 변경은 제외했다.
+- 분류: 확인 필요/불일치35행 중 전용 sourceNotes/unconfirmed가 있는12행, 없는23행. 후자23행의 관련 문구는 독자용 참고11·변경4·원래 분석8에 남아 있었다. 저장 문구의 위치에 대한 감독자 주석이며 새 의미 채점이나 작성 단계의 원인 입증이 아니다. 임의 문구를 상단 사유로 추출하지 않았다.
+- 구현/고정: 표 아래 메모를 본문과 같은14px(모바일)/15px(데스크톱)로 맞추고 여백을 추가했다. 상세에서는 메모 원문 대신 해당 상단 메모 링크와 기존 작성자/코드 provenance를 남긴다. 전체 복사도 중복을 줄이되 상세만 복사는 자립성을 유지한다. 제품/테스트/CSS4파일만 `a9e680afec765fb1dc38cad92346317eef120de1`로 커밋, 기존 관련 없는 dirty문서/평가자료는 stage하지 않았다.
+- 검증: 최종 전체4698통과·0실패·105skip, typecheck·diffcheck 통과. 첫 전체 실행의 실패1은 중복 제거 전 상세문장을 기대한 테스트였으며 새 계약에 맞춘 뒤 전체 재확인했다. KO/EN·상세 열림/닫힘 합성4상태의390/1280폭에서 글자/중복/여백/앵커/가로넘침 확인. 새90초 HTML 기능12/12, 원래12장 순서·주행 내용·정답·43원보고서·기존111평가파일 보존.
+- 자료/남음: `/Users/jeonggyuju/.codex/artifacts/reader-refresh-20261113/reading-evaluation-visible-90s.html`, `reader-protocol.json`, `READER-DISPLAY-V2-SEALED.json`, `final-checks.json`. 분석baseline은 `afd9e320`, 화면baseline은 새 커밋으로 분리한다. 기존CSS 원본은 같은 경로의 `previous-reader-css/`에 hash일치 보관하며 liveCSS는 의도적으로 달라졌다. 시작안내만 확인·사람응답0, 출시완성률43/52 미달 유지. 새 모델/유료호출·재채점·Astra·push·배포0. 남은 일은 사용자 독해 응답이며 승인 범위의 구현/준비는 완료했다.
+
+### 2026-11-13 — Pro 연구 전달용 최근 결과 커밋 준비
+- 요청/범위: 사용자가 메모4행 미리보기를 확인했다고 보고한 뒤, 최근 기록의 커밋·GitHub 검토 구간·다음 설계/검증을 요청할 핵심 프롬프트를 요청했다. 공식90초 답안·독해 성공으로 집계하지 않는다.
+- 결과: 최신 요약을11/13 상태로 갱신하고 `docs/pro-review-handoff.md`에 baseline/화면 커밋 구분, 코드 지도, 최대3개 후보 중 다음 한 구현과 새 평가 설계를 요청하는 프롬프트를 작성했다. `docs/verification/2026-11-13-pro-handoff/aggregate-evidence.json`은 원평가·후속 감사·표시검증의 집계와 원파일hash만 담는다. 개별PR·gold·채점·독해 정답·전체 과거 사례목록은 전달묶음에서 제외한다.
+- 검증/경계: 원 집계와 수치·합계·출처hash, 상대문서 링크, 표시 커밋 대비 제품 변경0·원평가111파일 보존 등15/15검사 통과. 기존전체4698통과/105skip·타입검사 기록은 화면 커밋의 근거로 인용하며 문서 변경으로 전체suite를 반복하지 않는다. 현재 UI커밋은GitHub API에서 찾을 수 없어 로컬과 원격 반영을 구분했다. 제품모델/유료실행·Astra·Pro로 실제 전송·push·배포는 하지 않는다.
+- 복구 위치: `/Users/jeonggyuju/.codex/artifacts/pro-handoff-20261113/`. 문서와 집계만 별도 로컬 커밋하고, 첨부용 고정파일/manifest를 제공한다. 재시도·대형PR 제한·의미계약 변경은 연구 응답 후 결정할 사항이다.
