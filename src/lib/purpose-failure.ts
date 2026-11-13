@@ -9,6 +9,24 @@ export type PurposeFailurePhase = 'setup' | 'schema' | 'count' | 'budget' | 'tra
 export type PurposeSchemaFailure = {reason:string;keyword?:string;jsonKind?:string;jsonPosition?:number;textBytes?:number;outputMessages?:number;outputTextParts?:number};
 type Context = {stage: PurposeFailureStage; phase: PurposeFailurePhase; providerHTTPStatus?: number | null; code?: string; providerResponse?:ReturnType<typeof closedProviderResponseMetadata>; schemaFailure?:PurposeSchemaFailure; summaryFailure?:PurposeSummaryFailure; counts?: Partial<Record<'clauses'|'evidence'|'changeQuotes'|'changeInterpretations'|'testQuotes'|'testInterpretations'|'projectedDescriptions'|'projectedRefs',number>>};
 const contexts = new WeakMap<object, Context>();
+const languageFields = ['text','title','purpose','expectedObservable','conditions','exceptions','ambiguities','openQuestions'] as const;
+const languageScripts = ['hangul','han','kana','cyrillic','arabic','other_known','unclassified'] as const;
+const specReasons = ['explore_shape','proposal_shape','missing_head','missing_base','clause_limit'] as const;
+type ValidationFailure = {
+ languageFailure?: {fieldCategory:typeof languageFields[number];scriptCategory:typeof languageScripts[number]};
+ specFailure?: typeof specReasons[number];
+ cannotWriteReason?: 'analysis_ambiguous'|'insufficient_description';
+};
+const validationFailures = new WeakMap<Error, ValidationFailure>();
+/** Source-local closed metadata; it must not claim a stage or replace an existing Error/cause. */
+export function annotatePurposeValidationFailure(error: Error, failure: ValidationFailure): void {
+ const language=failure.languageFailure;
+ validationFailures.set(error,{
+  ...(language&&languageFields.includes(language.fieldCategory)&&languageScripts.includes(language.scriptCategory)?{languageFailure:{fieldCategory:language.fieldCategory,scriptCategory:language.scriptCategory}}:{}),
+  ...(specReasons.includes(failure.specFailure!)?{specFailure:failure.specFailure}:{}),
+  ...(['analysis_ambiguous','insufficient_description'].includes(failure.cannotWriteReason!)?{cannotWriteReason:failure.cannotWriteReason}:{})
+ });
+}
 /** Typed source failures only; never infer a category from message, class name, URL or response body. */
 function sourceFailure(error: Error) {
  if(error instanceof GitHubFetchError && ['github_rate_limited','github_secondary_rate_limited','github_token_rejected','github_auth_required','github_permission_denied','github_not_found','github_fetch_failed'].includes(error.code))
@@ -24,9 +42,10 @@ export function purposeFailureDiagnostic(error: unknown, correlation?: string | 
  let current=error, context:Context|undefined, code='unknown';
  let timeout:ReturnType<typeof purposeTimeoutMetadata>;
  let source:ReturnType<typeof sourceFailure>;
+ let validation:ValidationFailure|undefined;
  const seen=new Set<unknown>();
  for(let depth=0;current instanceof Error && depth<8 && !seen.has(current);depth++) {
-  seen.add(current); timeout??=purposeTimeoutMetadata(current); source??=sourceFailure(current); const found=contexts.get(current); if(found)context=found;
+  seen.add(current); timeout??=purposeTimeoutMetadata(current); source??=sourceFailure(current); validation??=validationFailures.get(current); const found=contexts.get(current); if(found)context=found;
   const candidate='code' in current ? (current as Error & {code:unknown}).code : current.message;
   if(typeof candidate==='string' && closedCodes.has(candidate))code=candidate;
   if(current.name==='TimeoutError')code='purpose_timeout';
@@ -39,6 +58,7 @@ export function purposeFailureDiagnostic(error: unknown, correlation?: string | 
  return {...timeoutFields,stage:context?.stage??'runtime',phase:context?.phase??'setup',code,
   providerHTTPStatus:Number.isInteger(status)&&status!>=100&&status!<=599?status!:null,
   ...(source??{}),
+  ...(validation?{...validation,...(validation.languageFailure?{languageFailure:{...validation.languageFailure}}:{})}:{}),
   ...(context?.counts ? {counts:Object.fromEntries(['clauses','evidence','changeQuotes','changeInterpretations','testQuotes','testInterpretations','projectedDescriptions','projectedRefs'].flatMap(key=>{const n=context.counts![key as keyof NonNullable<Context['counts']>];return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=1024?[[key,n]]:[];}))} : {}),
   ...(context?.providerResponse?{providerResponse:closedProviderResponseMetadata(context.providerResponse)}:{}),
   ...(context?.schemaFailure?{schemaFailure:closedSchemaFailure(context.schemaFailure)}:{}),

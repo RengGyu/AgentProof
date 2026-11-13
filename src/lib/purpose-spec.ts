@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { buildGeneralPrObservationSeedV2 } from './general-pr-observation-source';
 import { redactSecrets } from './redact';
 import type { PullRequestInput } from './types';
-import { isPurposeProposal, isPurposeExploreProposal, purposeHash, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
+import {annotatePurposeValidationFailure} from './purpose-failure';
+import { isPurposeProposal, isPurposeExploreProposal, purposeHash, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
 /** Comparison priority is independent of canonical/receipt authority. */
 export function comparisonBasisForInput(input:PullRequestInput):PurposeComparisonBasis {
  const primaryKind=input.taskText.trim()&&input.taskSource!=='issue'?'provided_requirement':input.description.trim()?'pr_body':input.taskText.trim()&&input.taskSource==='issue'?'linked_issue':input.title.trim()?'pr_title':null;
@@ -32,16 +33,24 @@ export function buildPurposeSources(input: PullRequestInput) {
 }
 export function compilePurposeSpec(input: PullRequestInput, value: unknown, flow?: 'explore_final_v1'): PurposeSpec {
     const source = buildPurposeSources(input);
-    let proposal = value;
+    let proposal: PurposeProposal;
     if (flow === 'explore_final_v1') {
-        if (!isPurposeExploreProposal(value)) throw new Error('purpose_spec_invalid');
+        if (!isPurposeExploreProposal(value)) {
+            const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:'explore_shape'});throw error;
+        }
         const available = new Set(source.spans.map(s => s.id));
         const used = new Set(value.goals.flatMap(g => g.clauses.flatMap(c => c.sourceRefs)));
         if ([...used].some(id => !available.has(id))) throw new Error('purpose_source_closure');
         proposal = {goals: value.goals.map(g => ({sourceRefs: [...new Set(g.clauses.flatMap(c => c.sourceRefs))], clauses: g.clauses})), contextRefs: [], unprocessedSourceRefs: source.spans.filter(s => !used.has(s.id)).map(s => s.id), ambiguities: value.ambiguities};
+    } else if (!isPurposeProposal(value)) {
+        const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:'proposal_shape'});throw error;
+    } else proposal = value;
+    // Explore parents are server-derived unions of validated clause refs, bounded by
+    // the source bundle. The legacy model-supplied parent limit does not apply.
+    if (!source.headSha || !source.baseSha || proposal.goals.reduce((n, g) => n + g.clauses.length, 0) > 32) {
+        const invalidReason=!source.headSha?'missing_head':!source.baseSha?'missing_base':'clause_limit';
+        const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:invalidReason});throw error;
     }
-    if (!isPurposeProposal(proposal) || !source.headSha || !source.baseSha || proposal.goals.reduce((n, g) => n + g.clauses.length, 0) > 32)
-        throw new Error('purpose_spec_invalid');
     const available = new Map(source.spans.map(s => [s.id, s]));
     const refs = [...proposal.contextRefs, ...proposal.unprocessedSourceRefs, ...proposal.goals.flatMap(g => [...g.sourceRefs, ...g.clauses.flatMap(c => c.sourceRefs)])];
     if (refs.some(r => !available.has(r)) || source.spans.some(s => !refs.includes(s.id)) || proposal.goals.some(g => !g.sourceRefs.length || !g.clauses.length || g.clauses.some(c => !c.sourceRefs.length || c.sourceRefs.some(r => !g.sourceRefs.includes(r)))))

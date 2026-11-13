@@ -8,6 +8,8 @@ import { createTenantAuthSessionForMember, clearTenantAuthSessionsForTests, revo
 import { upsertTenantGitHubInstallation, clearTenantGitHubInstallationsForTests } from "../github-installations";
 import { getSavedReport } from "../server-report-store";
 import { createTenantRepositoryGrant, clearTenantRepositoryGrantsForTests, PRIVATE_ANALYSIS_CONSENT_VERSION } from "../tenant-control-plane";
+import * as purposeRuntime from '../purpose-runtime';
+import {annotatePurposeFailure,annotatePurposeValidationFailure} from '../purpose-failure';
 
 
 
@@ -229,6 +231,24 @@ it('fails the production advisory entry before saving when mandatory Luna purpos
  vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');
  const response=await generate(); const body=await response.json();
  expect(response.status).toBe(503);expect(body.code).toBe('purpose_unavailable');expect(rows).toHaveLength(0);
+});
+
+it.each([
+ {stage:'purpose' as const,code:'purpose_language_mismatch',detail:{languageFailure:{fieldCategory:'expectedObservable' as const,scriptCategory:'cyrillic' as const}}},
+ {stage:'purpose' as const,code:'purpose_spec_invalid',detail:{specFailure:'proposal_shape' as const}},
+ {stage:'write' as const,code:'purpose_writer_cannot_write',detail:{cannotWriteReason:'analysis_ambiguous' as const}}
+])('keeps closed $code details in the actual request failure log without private text',async({stage,code,detail})=>{
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');
+ const cause=new Error(code,{cause:new Error('PRIVATE_RAW_CANARY sk-PRIVATE_SECRET_CANARY')});
+ annotatePurposeValidationFailure(cause,detail);annotatePurposeFailure(cause,{stage,phase:'validation'});
+ const wrapped=new purposeRuntime.PurposeAnalysisError(cause);
+ vi.spyOn(purposeRuntime,'createRuntimePurposeOptions').mockImplementation(()=>{throw wrapped;});
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const response=await generate(),body=await response.json();
+ expect(response.status).toBe(503);expect(body.code).toBe('purpose_unavailable');expect(rows).toHaveLength(0);
+ const logged=warn.mock.calls.filter(call=>call[0]==='agentproof_purpose_failure');expect(logged).toHaveLength(1);
+ expect(JSON.parse(String(logged[0][1]))).toMatchObject({stage,phase:'validation',code,...detail});
+ expect(JSON.stringify({logs:warn.mock.calls,body})).not.toMatch(/CANARY|fixture-installation-token|Internal maintenance/);
 });
 
 it.each(['implicit','partial'] as const)('completes normal Luna entry with retained-source %s finish, once and persists the same safe purpose',async finish=>{

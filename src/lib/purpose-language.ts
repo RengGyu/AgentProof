@@ -1,4 +1,5 @@
 import type {ReportLanguage} from './tenant-report-language';
+import {annotatePurposeValidationFailure} from './purpose-failure';
 export class PurposeLanguageMismatchError extends Error {
  readonly code = 'purpose_language_mismatch';
  constructor() {super('purpose_language_mismatch');}
@@ -11,14 +12,21 @@ const scripts = `Adlm Aghb Ahom Arab Armi Armn Avst Bali Bamu Bass Batk Beng Ber
 });
 const neutral = /[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}\p{Number}]/u;
 const hangul = /\p{Script=Hangul}/u;
-const proseKeys = new Set(['text', 'title', 'purpose', 'expectedObservable', 'conditions', 'exceptions', 'ambiguities', 'openQuestions']);
+const proseKeys = new Set(['text', 'title', 'purpose', 'expectedObservable', 'conditions', 'exceptions', 'ambiguities', 'openQuestions'] as const);
+type ProseKey = typeof proseKeys extends Set<infer K> ? K : never;
+function mismatch(fieldCategory:ProseKey,scriptName?:string) {
+ const error=new PurposeLanguageMismatchError();
+ const scriptCategory=!scriptName?'unclassified':scriptName==='Hang'?'hangul':scriptName==='Hani'?'han':scriptName==='Hira'||scriptName==='Kana'?'kana':scriptName==='Cyrl'?'cyrillic':scriptName==='Arab'?'arabic':'other_known';
+ annotatePurposeValidationFailure(error,{languageFailure:{fieldCategory,scriptCategory}});
+ return error;
+}
 function inputStrings(value: unknown): string[] {
  if (typeof value === 'string') return [value];
  if (Array.isArray(value)) return value.flatMap(inputStrings);
  return value && typeof value === 'object' ? Object.values(value).flatMap(inputStrings) : [];
 }
-function prose(value: unknown, key = ''): string[] {
- if (typeof value === 'string') return proseKeys.has(key) ? [value] : [];
+function prose(value: unknown, key = ''): {text:string;fieldCategory:ProseKey}[] {
+ if (typeof value === 'string') return proseKeys.has(key as ProseKey) ? [{text:value,fieldCategory:key as ProseKey}] : [];
  if (Array.isArray(value)) return value.flatMap(v => prose(v, key));
  if (!value || typeof value !== 'object') return [];
  const object = value as Record<string, unknown>;
@@ -33,13 +41,13 @@ export function assertPurposeLanguage(proposal: unknown, locale: ReportLanguage,
  const input = inputStrings(suppliedInput).join('\n'), attested = new Map<string, boolean>();
  for (const sentence of prose(proposal)) {
   // Matched runs support inline and fenced code, including literal backticks inside a run.
-  const text = sentence.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+  const text = sentence.text.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
   for (const char of text) {
    if (neutral.test(char) || locale === 'ko' && hangul.test(char)) continue;
    const script = scripts.find(s => s.pattern.test(char));
-   if (!script) {if (input.includes(char)) continue; throw new PurposeLanguageMismatchError();}
+   if (!script) {if (input.includes(char)) continue; throw mismatch(sentence.fieldCategory);}
    if (!attested.has(script.name)) attested.set(script.name, script.pattern.test(input));
-   if (!attested.get(script.name)) throw new PurposeLanguageMismatchError();
+   if (!attested.get(script.name)) throw mismatch(sentence.fieldCategory,script.name);
   }
  }
 }

@@ -10,7 +10,7 @@ import {purposeResponseText,boundedPurposeJson,purposeWireSchema,LUNA_PURPOSE_PR
 import {readDeepSeekUsage,DEEPSEEK_PURPOSE_PROFILE} from './purpose-provider-deepseek';
 import type {PurposeReview} from './purpose-contract';
 import {assertPaidAnalysisScope,paidProviderCall,PaidBudgetError} from './paid-budget';
-import {annotatePurposeFailure,closedProviderResponseMetadata,closedProviderFailure,type PurposeFailurePhase} from './purpose-failure';
+import {annotatePurposeFailure,annotatePurposeValidationFailure,closedProviderResponseMetadata,closedProviderFailure,type PurposeFailurePhase} from './purpose-failure';
 import type {LocateTimingAnchor} from './purpose-locate-timing';
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 function frozen<T>(value:T):Readonly<T>{if(value&&typeof value==='object'){Object.values(value).forEach(frozen);Object.freeze(value);}return value;}
@@ -108,7 +108,9 @@ function rejected(code:string,rejection:SummaryRejection,value?:unknown){
  const summary=(value as any)?.summary,rows=(value as any)?.rows;
  const blocks:any[]=Array.isArray(summary)?summary:Array.isArray(rows)?rows.flatMap((r:any)=>[r?.result,...(Array.isArray(r?.conditions)?r.conditions:[]),...(Array.isArray(r?.details)?r.details:[])]):[];
  const texts=blocks.map((b:any)=>b?.text).filter((t:unknown)=>typeof t==='string') as string[];
- const error=new Error(code);rejections.set(error,{...rejection,...(Array.isArray(summary)?{blocks:summary.length}:{}),...(Array.isArray(rows)?{rows:rows.length}:{}),...(texts.length?{maxTextChars:Math.max(...texts.map(t=>t.length))}:{})});return error;
+ const error=new Error(code);rejections.set(error,{...rejection,...(Array.isArray(summary)?{blocks:summary.length}:{}),...(Array.isArray(rows)?{rows:rows.length}:{}),...(texts.length?{maxTextChars:Math.max(...texts.map(t=>t.length))}:{})});
+ if(rejection.reason==='cannot_write')annotatePurposeValidationFailure(error,{cannotWriteReason:rejection.cannotWrite});
+ return error;
 }
 // Report-level summary: one list for the whole PR; each block names the original (clauseId, address) statements it rests on.
 const summaryFromSchema=object({clauseId:str,address:str});

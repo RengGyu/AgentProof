@@ -1,6 +1,7 @@
 import {expect,it} from 'vitest';
 import {assertPurposeLanguage,PurposeLanguageMismatchError} from './purpose-language';
-import {purposeFailureDiagnostic} from './purpose-failure';
+import {annotatePurposeFailure,logPurposeFailure,purposeFailureDiagnostic} from './purpose-failure';
+import {vi} from 'vitest';
 import {parsePurposeFinalWire} from './purpose-contract';
 it.each(['Ошибка','中文','かな','العربية','हिन्दी','עברית','ภาษาไทย','ქართული'])('rejects a new script in generated prose: %s',text=>{
  expect(()=>assertPurposeLanguage({units:[{purpose:'작업',readerPoints:[{text}]}]},'ko',{title:'Change behavior',evidence:'const value = 1;'})).toThrow(PurposeLanguageMismatchError);
@@ -21,6 +22,27 @@ it('en rejects unattested Hangul but allows it when supplied by the actual input
 });
 it('reports a closed typed reason without retaining the offending prose',()=>{
  try{assertPurposeLanguage({text:'Ошибка'},'ko',{});throw Error('expected_mismatch');}catch(e){expect(purposeFailureDiagnostic(e).code).toBe('purpose_language_mismatch');expect(JSON.stringify(e)).not.toContain('Ошибка');}
+});
+it.each([
+ ['text','Ошибка','cyrillic'],['title','中文','han'],['purpose','かな','kana'],
+ ['expectedObservable','العربية','arabic'],['conditions','한글','hangul'],
+ ['exceptions','עברית','other_known'],['ambiguities','\u0378','unclassified'],['openQuestions','カナ','kana']
+] as const)('keeps only the %s field category and a closed script category through wrapping', (field,text,scriptCategory)=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ try {
+  let original:unknown;
+  try{assertPurposeLanguage({PRIVATE_PATH_CANARY:[{[field]:['PRIVATE_TEXT_CANARY '+text]}]},'en',{});}catch(error){original=error;}
+  expect(original).toBeInstanceOf(PurposeLanguageMismatchError);
+  expect((original as Error).message).toBe('purpose_language_mismatch');
+  expect((original as Error).cause).toBeUndefined();
+  annotatePurposeFailure(original,{stage:'assess',phase:'parse',providerHTTPStatus:200});
+  const wrapped=new Error('PRIVATE_WRAPPER_CANARY',{cause:original});
+  expect(wrapped.cause).toBe(original);
+  expect(purposeFailureDiagnostic(wrapped)).toMatchObject({stage:'assess',phase:'parse',code:'purpose_language_mismatch',providerHTTPStatus:200,languageFailure:{fieldCategory:field,scriptCategory}});
+  logPurposeFailure(wrapped);expect(JSON.stringify(warn.mock.calls)).not.toContain('CANARY');
+  expect(JSON.stringify(purposeFailureDiagnostic(wrapped))).not.toContain(text);
+  expect(()=>assertPurposeLanguage({[field]:text},'en',{input:text})).not.toThrow();
+ }finally{warn.mockRestore();}
 });
 it('validates final JSON before language inspection and rejects before wire projection',()=>{
  const validate=(v:unknown)=>assertPurposeLanguage(v,'en',{});

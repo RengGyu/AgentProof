@@ -1,8 +1,26 @@
 import {it,expect,vi,afterEach} from 'vitest';
-import {annotatePurposeFailure,purposeFailureDiagnostic,logPurposeFailure} from './purpose-failure';
+import {annotatePurposeFailure,annotatePurposeValidationFailure,purposeFailureDiagnostic,logPurposeFailure} from './purpose-failure';
 import {PurposeAnalysisError,createRuntimePurposeOptions} from './purpose-runtime';
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError} from './github';
 afterEach(()=>vi.restoreAllMocks());
+it('copies only closed validation categories while preserving stage, usage and Error identity without inventing a timeout',()=>{
+ const cause=new Error('PRIVATE_CAUSE_CANARY'),error=new Error('purpose_language_mismatch',{cause});
+ const detail={languageFailure:{fieldCategory:'text',scriptCategory:'cyrillic',raw:'PRIVATE_TEXT_CANARY'},raw:'PRIVATE_BODY_CANARY'};
+ annotatePurposeValidationFailure(error,detail as any);
+ detail.languageFailure.fieldCategory='PRIVATE_PATH_CANARY';
+ annotatePurposeFailure(error,{stage:'assess',phase:'parse',providerResponse:{status:'completed',incompleteReason:'unknown',inputTokens:10,outputTokens:4,totalTokens:14,cachedInputTokens:0,reasoningTokens:1}});
+ expect(error.cause).toBe(cause);
+ const diagnostic=purposeFailureDiagnostic(new Error('PRIVATE_WRAPPER_CANARY',{cause:error}));
+ expect(diagnostic).toMatchObject({stage:'assess',phase:'parse',languageFailure:{fieldCategory:'text',scriptCategory:'cyrillic'},providerResponse:{inputTokens:10,outputTokens:4,totalTokens:14}});
+ expect(diagnostic).not.toHaveProperty('timeoutMs');expect(JSON.stringify(diagnostic)).not.toContain('CANARY');
+ diagnostic.languageFailure!.fieldCategory='PRIVATE_RETURNED_CANARY' as any;
+ expect(purposeFailureDiagnostic(error).languageFailure).toEqual({fieldCategory:'text',scriptCategory:'cyrillic'});
+ for(const field of ['fieldCategory','scriptCategory']){
+  const forged=new Error('purpose_language_mismatch');
+  annotatePurposeValidationFailure(forged,{languageFailure:{fieldCategory:'text',scriptCategory:'cyrillic',[field]:'PRIVATE_CANARY'},specFailure:'PRIVATE_REASON_CANARY',cannotWriteReason:'PRIVATE_REASON_CANARY'} as any);
+  const safe=purposeFailureDiagnostic(forged);expect(safe).not.toHaveProperty('languageFailure');expect(safe).not.toHaveProperty('specFailure');expect(safe).not.toHaveProperty('cannotWriteReason');expect(JSON.stringify(safe)).not.toContain('CANARY');
+ }
+});
 it.each(['github_rate_limited','github_secondary_rate_limited','github_token_rejected','github_auth_required','github_permission_denied','github_not_found','github_fetch_failed'] as const)('preserves typed source reason %s separately from provider HTTP without error text',sourceReason=>{
  const original=new GitHubFetchError(429,sourceReason,'https://private.invalid/TOKEN_CANARY BODY_CANARY');
  annotatePurposeFailure(original,{stage:'write',phase:'freshness',providerHTTPStatus:200});

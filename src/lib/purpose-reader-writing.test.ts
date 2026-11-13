@@ -4,6 +4,7 @@ import {writerComparisonCases} from '../../scripts/purpose-writer-comparison-fix
 import {withPaidAnalysis} from './paid-budget';
 import {isPurposeReview} from './purpose-summary';
 import {formatPurposeReview} from './shared-report-copy';
+import {purposeFailureDiagnostic} from './purpose-failure';
 const analysis=()=>structuredClone(writerComparisonCases()[0].analysis);
 const wire=(f:ReturnType<typeof freezeReaderAnalysis>)=>({status:'ok',units:f.view.units.map(u=>({clauseId:u.clauseId,title:{text:'Keep unfinished work',from:['change:0']},changes:[{text:'Unfinished work remains available unless cancelled.',from:['change:0']}],essentials:[]}))});
 const response=(value:unknown)=>Response.json({model:'deepseek-flash',status:'completed',usage:{input_tokens:30,output_tokens:20,total_tokens:50,output_tokens_details:{reasoning_tokens:10}},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(value)}]}]});
@@ -20,6 +21,13 @@ it.each(['cannot_write','invalid','foreign','http','usage','incomplete'])('rejec
  const original=analysis(),f=freezeReaderAnalysis(original),v:any=wire(f);if(kind==='foreign')v.units[0].changes[0].from=['note:999'];
  const fetchFn=vi.fn(async()=>kind==='http'?new Response('{}',{status:503}):kind==='usage'?Response.json({status:'completed',model:'deepseek-flash'}):kind==='incomplete'?Response.json({status:'incomplete',model:'deepseek-flash',usage:{input_tokens:30,output_tokens:20,total_tokens:50}}):response(kind==='cannot_write'?{status:'cannot_write',reason:'analysis_ambiguous'}:kind==='invalid'?{raw:'secret'}:v));
  await expect(withPaidAnalysis('reader-test',()=>createPurposeReaderWriter({apiKey:'test',fetchFn:fetchFn as any})(original,new AbortController().signal))).rejects.toBeTruthy();expect(fetchFn).toHaveBeenCalledTimes(1);expect(original).not.toHaveProperty('readerWriting');
+});
+it.each(['analysis_ambiguous','insufficient_description'] as const)('retains the existing closed summary cannot-write reason %s with one mocked request',async reason=>{
+ const original=analysis(),before=structuredClone(original),fetchFn=vi.fn(async()=>response({status:'cannot_write',reason}));
+ const error=await withPaidAnalysis('closed-writer-diagnostic',()=>createPurposeReaderWriter({apiKey:'PRIVATE_KEY_CANARY',format:'summary',fetchFn:fetchFn as any})(original,new AbortController().signal)).catch(e=>e);
+ expect(error).toBeInstanceOf(Error);expect(error.message).toBe('purpose_writer_cannot_write');expect(error.cause).toBeUndefined();
+ expect(purposeFailureDiagnostic(new Error('PRIVATE_WRAPPER_CANARY',{cause:error}))).toMatchObject({stage:'write',phase:'parse',code:'purpose_writer_cannot_write',cannotWriteReason:reason});
+ expect(fetchFn).toHaveBeenCalledTimes(1);expect(original).toEqual(before);expect(JSON.stringify(purposeFailureDiagnostic(error))).not.toContain('CANARY');
 });
 it('caller cancellation stops waiting even when transport ignores signal, with no retry',async()=>{
  const controller=new AbortController(),fetchFn=vi.fn(()=>new Promise<Response>(()=>{}));const pending=withPaidAnalysis('reader-test',()=>createPurposeReaderWriter({apiKey:'test',fetchFn:fetchFn as any})(analysis(),controller.signal));await Promise.resolve();controller.abort(new DOMException('cancel','AbortError'));await expect(pending).rejects.toMatchObject({name:'AbortError'});expect(fetchFn).toHaveBeenCalledTimes(1);
