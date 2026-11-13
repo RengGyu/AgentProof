@@ -366,7 +366,8 @@ export async function boundedPurposeJson(response: Response, signal: AbortSignal
     }
     finally {
         signal.removeEventListener('abort',cancel);
-        await reader.cancel().catch(() => { });
+        // Stream cleanup may never settle; it must not delay a size failure or caller abort.
+        cancel();
     }
 }
 
