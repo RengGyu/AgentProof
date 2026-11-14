@@ -78,6 +78,30 @@ async function protocolCall(output: any[], request: any = {stage:'locate',spec:{
  const provider=createPurposeProvider({model:'gpt-6-luna',apiKey:'fixture-key',contractConfirmed:true,fetchFn});
  const result=await withPaidAnalysis('fixture-protocol',()=>provider(request,new AbortController().signal));return {result,requests};
 }
+it('transmits bounded locate termination guidance once with cumulative source and the existing wire contract',async()=>{
+ const expectedPrefix="Acquire the source needed to judge the stated requests, using diff.files/hunks as navigation. Read original source only from supplied initial.changed file IDs; choose implementation, configuration, documentation or tests as the request requires. Start by inspecting the core changed hunk ranges; extend a read only when needed material lies outside them, within an allowed changed file. Do not read every hunk or both sides by default, trace external code, or search the repository. Before/after, removal or preservation claims need the necessary sides; head-only text does not establish a transition or behavioral preservation. An unread, unavailable or incomplete source is not evidence that implementation is absent.\nBefore a no-action selection, compare the requested source changes in the candidate-linked original author spans with selectionSources, including truth-changing conditions, exceptions, negations and relationships. A reference for every candidate or one matching subcase does not by itself make collection sufficient. Reuse source across candidates; do not reread a fully supplied range merely to attach another clauseId.\nIf a material source question could change the source-fit judgment or its grounded explanation, and a specific allowed changed-file target/range can address it while actions and relevant capacity remain, continue with actions for those missing reads. Choose from initial.changed and diff navigation, using selectionSources and readOutcomes; never invent targets or source contents. Do not repeat a reported unavailable read without new information that it can succeed.\nOtherwise select now. Use selected when collected source is adequate for the requested source judgment; support is not required. Use unresolved for material questions with no eligible available source, or unclear intended source change. Use budget when a concrete eligible follow-up is prevented by the supplied limits or final selection-only round. Keep every candidate in the selection even with empty refs. Do not widen source-fit to execution or external claims, seek a particular verdict, or guess unreported remaining time or bytes.";
+ const shared={id:'pe_shared',path:'src/work.py',side:'head',revision:'a'.repeat(40),startLine:1,endLine:2,content:'keep_queue()\ncomplete()',clauseIds:['pc_valid']};
+ const target={id:'lf_finish',path:'src/finish.py',side:'head',revision:shared.revision};
+ const changed=[{id:'lf_work',path:shared.path,side:shared.side,revision:shared.revision},target];
+ const readOutcome={round:1,kind:'inspect',targetId:'lf_work',startLine:1,endLine:2,requested:{startLine:1,endLine:2},returned:[{startLine:1,endLine:2}],evidenceRefs:[shared.id],outcome:'available'};
+ const request:any={stage:'locate',flow:'explore_final_v1',spec:{goals:[{clauses:[{id:'pc_valid'}]}]},localization:{
+  round:1,actionsRemaining:4,roundsRemaining:2,initial:{changed},diff:{policy:'diff_first_v1',files:changed.map(({path})=>({path})),hunks:[]},
+  selectionSources:[shared],readOutcomes:[readOutcome],sourceReadAttempts:1,limits:{sourceReads:24,sourceBytes:4194304,evidenceSlots:16,evidenceBytes:48000},protocol:{validClauseIds:['pc_valid']},
+ }};
+ const before=structuredClone(request),expectedInput=purposeProviderInput(request),{purposeRequestSchema}=await import('./purpose-provider');
+ const expectedSchema=purposeWireSchema(purposeRequestSchema(request));
+ const wire={actions:[{targetId:target.id,startLine:1,endLine:1,clauseId:'pc_valid'}],clauses:[],stopReason:'continue'};
+ const {result,requests}=await protocolCall([phaseMessage('final_answer',JSON.stringify(wire))],request);
+ expect(request).toEqual(before);expect(requests).toHaveLength(2);
+ for(const sent of requests){
+  expect(sent.input).toEqual(expectedInput);expect(sent.text.format).toEqual({type:'json_schema',name:'purpose_locate_v1',strict:true,schema:expectedSchema});
+  expect(sent.input[0].content.split('\nProtocol:')[0]).toBe(expectedPrefix);
+  expect(JSON.parse(sent.input[1].content)).toMatchObject({localization:{round:1,initial:{changed},selectionSources:[shared],readOutcomes:[readOutcome]}});
+ }
+ expect(result).toEqual(wire);
+ const Ajv=(await import('ajv')).default;expect(new Ajv().compile(requests[1].text.format.schema)(result)).toBe(true);
+ expect(Object.keys(requests[1].text.format.schema.properties)).toEqual(['actions','clauses','stopReason']);
+});
 it('accepts retained Responses empty text plus JSON across messages without discarding strict JSON parsing',async()=>{
  const body='{"actions":[],"clauses":[],"stopReason":"unresolved"}';
  const {result}=await protocolCall([{type:'reasoning'},{type:'message',content:[{type:'output_text',text:''}]},{type:'reasoning'},{type:'message',content:[{type:'output_text',text:body}]}]);

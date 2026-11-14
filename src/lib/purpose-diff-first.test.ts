@@ -4,6 +4,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {localizePurpose, localizationRequestSchema} from './purpose-localization';
 import {createPurposeRepository} from './purpose-repository';
 import {buildPurposeSources, compilePurposeSpec} from './purpose-spec';
+import {purposeProviderInput} from './purpose-provider';
 import type {PullRequestInput} from './types';
 const head = 'a'.repeat(40), baseRef = 'b'.repeat(40), mergeBase = 'd'.repeat(40);
 function fixture(withComparison = true) {
@@ -151,17 +152,39 @@ it('limits slim reads to changed-file source and rejects old tool/justification 
 });
 
 
-it('slim changed-source reads reuse one interval across two clauses and still read the next file',async()=>{
+// Scripted decisions exercise compatibility; they do not show that a model discovers a source gap.
+it.each([false,true])('shared changed source can select early or read one eligible missing range first (follow-up=%s)',async followUp=>{
  const f=fixture();f.input.changedFiles.push({path:'src/finish.py',status:'modified',patch:'@@ -1 +1 @@\n-old\n+finish()'});
  capturePurposeDiffIndex(f.input,[{filename:'src/work.py',patch:'@@ -1,2 +1,2 @@\n-old_queue()\n+keep_queue()\n complete()'},{filename:'src/finish.py',patch:'@@ -1 +1 @@\n-old\n+finish()'}],{baseRefSha:baseRef,diffBaseSha:mergeBase,headSha:head});
  const sources=buildPurposeSources(f.input),ref=sources.spans[0].id;
  const spec=compilePurposeSpec(f.input,{goals:[{sourceRefs:[ref],clauses:['Keep work','Finish work'].map(expectedObservable=>({sourceRefs:[ref],expectedObservable,conditions:[],exceptions:[],obligation:'required',evidenceNeed:'behavioral'}))}],contextRefs:sources.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]});const ids=spec.goals[0].clauses.map(c=>c.id);
  const contents:Record<string,string>={'src/work.py':'keep_queue()\ncomplete()','src/finish.py':'finish()'},hash=(s:string)=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0'+s).digest('hex');
  const b={manifest:async(_side:any,revision:string)=>({repository:'acme/work',revision,treeSha:'c'.repeat(40),complete:true,entries:Object.entries(contents).map(([path,content])=>({path,mode:'100644' as const,size:Buffer.byteLength(content),blobSha:hash(content)}))}),readBlob:vi.fn(async(e:any,revision:string)=>({path:e.path,revision,blobSha:e.blobSha,content:contents[e.path],complete:true,bytesRead:Buffer.byteLength(contents[e.path])}))};
- const repo=await createPurposeRepository(f.input,b,{signal:new AbortController().signal}),seen:any[]=[];
+ const repo=await createPurposeRepository(f.input,b,{signal:new AbortController().signal}),seen:any[]=[],sent:any[]=[];
  const result=await localizePurpose(f.input,spec,repo,{mode:'ai',flow:'explore_final_v1',invoke:async(q:any)=>{seen.push(structuredClone(q));const l=q.localization,target=l.initial.changed.find((x:any)=>x.side==='head'&&x.path==='src/work.py'),next=l.initial.changed.find((x:any)=>x.side==='head'&&x.path==='src/finish.py');
-  return l.round===0?{actions:[{targetId:target.id,startLine:1,endLine:2,clauseId:ids[0]},{targetId:target.id,startLine:1,endLine:2,clauseId:ids[1]},{targetId:next.id,startLine:1,endLine:1,clauseId:ids[1]}],clauses:[],stopReason:'continue'}:{actions:[],clauses:ids.map(clauseId=>({clauseId,evidenceRefs:l.selectionSources.filter((e:any)=>e.clauseIds.includes(clauseId)).map((e:any)=>e.id),counterEvidenceRefs:[]})),stopReason:'selected'};}});
- expect(result.limitations).not.toContain('localization_invalid');expect(b.readBlob).toHaveBeenCalledTimes(2);expect(result.coverage.readOutcomes.map(x=>x.outcome)).toEqual(['available','available','available']);expect(result.coverage.readOutcomes[0].evidenceRefs).toEqual(result.coverage.readOutcomes[1].evidenceRefs);expect(result.evidence.find(e=>e.path==='src/work.py')?.clauseIds).toEqual(ids);expect(result.evidence.some(e=>e.path==='src/finish.py')).toBe(true);expect(result.coverage.readQuestions).toBeUndefined();expect(result.modelSearchClaims).toBeUndefined();expect(seen[0].localization.initial.roots).toBeUndefined();repo.dispose();
+  sent.push(JSON.parse(purposeProviderInput(q)[1].content));
+  const finish={targetId:next.id,startLine:1,endLine:1,clauseId:ids[1]};
+  if(l.round===0)return {actions:[{targetId:target.id,startLine:1,endLine:2,clauseId:ids[0]},...(!followUp?[{targetId:target.id,startLine:1,endLine:2,clauseId:ids[1]},finish]:[])],clauses:[],stopReason:'continue'};
+  expect(l.selectionSources.find((e:any)=>e.path==='src/work.py')).toMatchObject({content:contents['src/work.py'],startLine:1,endLine:2});
+  if(followUp&&l.round===1){
+   expect(l.selectionSources).toHaveLength(1);expect(l.actionsRemaining).toBeGreaterThan(0);expect(l.roundsRemaining).toBeGreaterThan(0);
+   expect(next).toMatchObject({path:'src/finish.py',side:'head',revision:head});
+   return {actions:[finish],clauses:[],stopReason:'continue'};
+  }
+  return {actions:[],clauses:ids.map(clauseId=>({clauseId,evidenceRefs:l.selectionSources.filter((e:any)=>e.path==='src/work.py'||clauseId===ids[1]).map((e:any)=>e.id),counterEvidenceRefs:[]})),stopReason:'selected'};}});
+ expect(result.limitations).not.toContain('localization_invalid');expect(result.calls).toBe(followUp?3:2);expect(seen).toHaveLength(result.calls);
+ expect(b.readBlob).toHaveBeenCalledTimes(2);expect(b.readBlob.mock.calls.map(([entry])=>entry.path)).toEqual(['src/work.py','src/finish.py']);
+ expect(result.coverage.readOutcomes.map(x=>({outcome:x.outcome,round:x.round,requested:x.requested}))).toEqual([
+  {outcome:'available',round:1,requested:{startLine:1,endLine:2}},
+  ...(!followUp?[{outcome:'available',round:1,requested:{startLine:1,endLine:2}}]:[]),
+  {outcome:'available',round:followUp?2:1,requested:{startLine:1,endLine:1}},
+ ]);
+ const shared=result.evidence.find(e=>e.path==='src/work.py')!;expect(shared.clauseIds).toEqual(ids);
+ if(!followUp){expect(result.coverage.readOutcomes[0].evidenceRefs).toEqual([shared.id]);expect(result.coverage.readOutcomes[1].evidenceRefs).toEqual(result.coverage.readOutcomes[0].evidenceRefs);}
+ for(const clause of result.clauses)expect(clause.implementationRefs).toContain(shared.id);
+ for(const request of sent.slice(1))expect(request.localization.selectionSources.find((e:any)=>e.id===shared.id)).toMatchObject({content:shared.content,path:shared.path,revision:head,startLine:1,endLine:2});
+ expect(sent.at(-1).localization.selectionSources.map((e:any)=>e.id)).toEqual(result.evidence.map(e=>e.id));
+ expect(result.evidence.some(e=>e.path==='src/finish.py')).toBe(true);expect(result.coverage.readQuestions).toBeUndefined();expect(result.modelSearchClaims).toBeUndefined();expect(seen[0].localization.initial.roots).toBeUndefined();repo.dispose();
 });
 it('absent raw diff terminates with explicit limitation, no root search or source read',async()=>{
  const f=fixture();capturePurposeDiffIndex(f.input,[{filename:'src/work.py'}]);const repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal}),invoke=vi.fn();

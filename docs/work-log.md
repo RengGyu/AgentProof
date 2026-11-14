@@ -1841,3 +1841,9 @@ Authorized source-first PR45 +2 public PR experiment, no production switch. S0 f
 - 결과: 최신 요약을11/13 상태로 갱신하고 `docs/pro-review-handoff.md`에 baseline/화면 커밋 구분, 코드 지도, 최대3개 후보 중 다음 한 구현과 새 평가 설계를 요청하는 프롬프트를 작성했다. `docs/verification/2026-11-13-pro-handoff/aggregate-evidence.json`은 원평가·후속 감사·표시검증의 집계와 원파일hash만 담는다. 개별PR·gold·채점·독해 정답·전체 과거 사례목록은 전달묶음에서 제외한다.
 - 검증/경계: 원 집계와 수치·합계·출처hash, 상대문서 링크, 표시 커밋 대비 제품 변경0·원평가111파일 보존 등15/15검사 통과. 기존전체4698통과/105skip·타입검사 기록은 화면 커밋의 근거로 인용하며 문서 변경으로 전체suite를 반복하지 않는다. 현재 UI커밋은GitHub API에서 찾을 수 없어 로컬과 원격 반영을 구분했다. 제품모델/유료실행·Astra·Pro로 실제 전송·push·배포는 하지 않는다.
 - 복구 위치: `/Users/jeonggyuju/.codex/artifacts/pro-handoff-20261113/`. 문서와 집계만 별도 로컬 커밋하고, 첨부용 고정파일/manifest를 제공한다. 재시도·대형PR 제한·의미계약 변경은 연구 응답 후 결정할 사항이다.
+
+### 2026-11-14 — 탐색 종료 안내 보강 완료
+- 요청/범위: 사용자 승인 Astra 설계→Sol 구현으로 `purpose-provider.ts`의 explore_final_v1/locate prefix와 직접 테스트2파일만 변경. 기존 A+B·Protocol 이하·다른 프롬프트·changed-only/호출/읽기/마감/비용·권한/정산/취소 보호 보존, 서버의 의미적 종료 강제는 추가하지 않았다.
+- 동작: 중요한 미확인 질문을 구체적인 허용 구간으로 확인할 여유가 있으면 후속 읽기 안내, 충분하면 조기 선택. 읽을 대상 부재와 한도 차단을 unresolved/budget으로 구분하며 판정을 좋게 바꾸거나 모든 파일을 읽도록 요구하지 않는다.
+- 검증: 감독자 제품·테스트 diff 및 원출력 확인. 최종 지정5파일208/208·typecheck·diffcheck 통과. 조기 선택2회/후속 읽기3회, 양쪽 blob2회·공유/누적 evidence 보존과 기존 중복 구간 회귀 확인. 보완은 테스트1파일만 변경된1288파일 해시 검사로 확인했다. 전체 suite 반복0.
+- 상태/한계: 승인 범위 완료·blocker 없음. 사용자 후속 요청으로 이번 지시문·직접 테스트2파일과 이 항목만 별도 로컬 커밋하며 기존 A+B와 다른 미커밋 자료는 보존한다. 208검사는 A+B가 포함된 현재 worktree에서 수행했다. 새 유료 호출/재평가/push/deploy0. 실제 모델의 공백 발견·유보 감소·품질·비용 효과는 UNKNOWN이며 E56의8/8을 이번 변경 성능으로 쓰지 않는다. 설계 근거=`/Users/jeonggyuju/.codex/artifacts/astra-large-unknown-20261114/termination-design.md`; 상세 이력 E58. 추가 실험은 시작하지 않았다.
