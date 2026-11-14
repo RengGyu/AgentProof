@@ -1842,8 +1842,68 @@ Authorized source-first PR45 +2 public PR experiment, no production switch. S0 f
 - 검증/경계: 원 집계와 수치·합계·출처hash, 상대문서 링크, 표시 커밋 대비 제품 변경0·원평가111파일 보존 등15/15검사 통과. 기존전체4698통과/105skip·타입검사 기록은 화면 커밋의 근거로 인용하며 문서 변경으로 전체suite를 반복하지 않는다. 현재 UI커밋은GitHub API에서 찾을 수 없어 로컬과 원격 반영을 구분했다. 제품모델/유료실행·Astra·Pro로 실제 전송·push·배포는 하지 않는다.
 - 복구 위치: `/Users/jeonggyuju/.codex/artifacts/pro-handoff-20261113/`. 문서와 집계만 별도 로컬 커밋하고, 첨부용 고정파일/manifest를 제공한다. 재시도·대형PR 제한·의미계약 변경은 연구 응답 후 결정할 사항이다.
 
+### 2026-11-13 — Pro 후속: 기존 실패 분류까지만 완료
+- 승인/범위: 사용자가 ‘추천대로 진행하되 불필요한 범위 확대 금지’를 지시. 기존 실패8건 재분류·중단1건 별도 보존·복구 후보 수 확정까지만 수행했다. 제품/계측/재시도 구현이나 새 유료 실행은 범위 밖이다.
+- 결과: 작성 거부2(write/cannot_write), 분석 언어 검사2(assess; 작성 호출0), 목적 spec 검증1(purpose), 탐색 timeout3(locate;90초2/60초1). 제안된 작성 단계1회 복구 후보0이므로 구현하지 않는다. cannot_write 하위 사유·언어 실패 필드/문자 체계·spec 세부 분기·예외 당시 정확한 잔여 마감은 미보존이라 UNKNOWN. 원 응답/검증 입력도 없어 로컬 replay했다고 주장하지 않음.
+- 검증: 최종 상태·실패별 원결과·ledger·로컬 SQL snapshot 대조48/48. usage확정 실패5건의known정산 일치, timeout3건unknown/중단1건pending·최대예약475.488원/원52분모·43완성 보존. 원자료13파일·원평가111파일·제품·HEAD/index 보존. 제품 수정0이라 전체suite/typecheck 반복0, 모델/유료/네트워크/replay/커밋/push0.
+- 근거/종료: `/Users/jeonggyuju/.codex/artifacts/failure-classification-20261113/{report.md,classification.json,classify.cjs}`. 최신 요약에 결론 추가, GitHub 전달 자료와 원점수는 수정하지 않았다. 이번8건의 후보 제외를 작성 재시도의 일반 무효로 확대하지 않는다. 분석 언어 검사/탐색 지연의 추가 진단이나 수정은 별도 범위 결정이며 자동 착수하지 않는다.
+
+
+## 2026-11-13 — 분석·탐색 실패 경계 로컬 조사
+
+- 요청/허용 범위: 실패 메타데이터와 직접 관련 purpose 모듈 조사, 재현된 일반 결함의 최소 수정. 원 평가 재호출·유료 호출·판정/언어 정책·마감/한도 변경 없이 수행.
+- VERIFIED: 응답 크기 초과 또는 이미 취소된 요청에서 스트림 정리 Promise가 끝나지 않으면 기존 오류 반환도 대기하는 결함 1개를 합성 스트림으로 재현. `purpose-provider.ts`의 정리 요청을 비동기 대기하지 않도록 수정하고 직접 회귀 3개 추가.
+- 검증: 수정 전 회귀 3개 중 2개 실패·1개 통과. 수정 후 직접 소비자와 언어/출처/개인정보/취소/마감 관련 14개 파일 348개 통과, `tsc --noEmit --incremental false` 통과. 외부 네트워크 차단 상태에서 실행; 전체 스위트는 미실행.
+- 과거 근거/한계: 지정 6개 기록 중 탐색 2건은 90초 공유 마감, 1건은 60초 호출 마감으로 중단됨. 언어 거부 2건과 목적 규격 거부 1건의 세부 원인은 보존 메타데이터로 확정할 수 없음(UNCLEAR). 현재 정리 대기 결함과 과거 실패의 인과·모델 정확도·완성률 개선은 주장하지 않음.
+- 근거: `/Users/jeonggyuju/.codex/artifacts/astra-failure-investigation-20261113/findings.json` 및 같은 디렉터리의 전후 검사·불변성 기록. 남은 작업 없음; 과거 원 응답/검증 입력 부재는 UNKNOWN으로 종료.
+
+### 2026-11-13 — 스트림 수정 로컬 고정·최소 닫힌 실패 진단
+- VERIFIED: 기존 검증 patch와 동일한 `purpose-provider.ts`·`purpose-provider-body.test.ts` 두 파일만 `4bae6c9373e6ef472ca20cdbf93d1b923cd01c4b`로 로컬 커밋. 시작 HEAD `659a937c`·빈 index 확인, 기존 348검사/typecheck 기록의 동일 bytes이므로 커밋용 재검사 없음.
+- 구현/worktree: `purpose-language.ts`·`purpose-spec.ts`·`purpose-failure.ts`와 직접 테스트, `purpose-reader-writing.ts`의 기존 cannot-write 사유 연결만 보강. 원문 없이 필드8범주·문자체계7범주, spec_invalid의 실제5분기, 기존 작성거부2사유를 WeakMap에 보존한다. 원 Error/cause·언어 허용/거부·출처/중복 오류·stage/phase/usage/timeout·보고서 저장 계약은 유지하며 진단 보강은 미커밋이다.
+- 검증: 관련12파일269개 검사에서 최초268통과/신규테스트 기대오류1개. 기존 legacy/explore 미처리 출처 차이에 맞춰 테스트를 바로잡은 후 spec6/6, 최종 직접4파일78/78(신규17검사 포함). 타입 좁히기 오류도 기존 SHA 조건문 형태로 수정해 최종 `tsc --noEmit --incremental false`·`git diff --check` 통과. 자체 diff 검토 완료; 닫힌 값 필터·반환 복사 경계·민감 canary 비노출·합성 모의 요청1회 확인. 전체suite는 진단 한정 변경이라 미실행.
+- 보존/한계: 기존 dirty/untracked72파일을 SHA256으로 대조한 뒤 이 로그만 추가했고 기존 문서/평가 자료·빈 index를 보존했다. 과거 원응답/검증 입력 부재로 역사적 세부 원인과 완성률 개선은 여전히 UNKNOWN. 새 모델/유료 평가·재시도·push·배포0. 승인 범위 완료, 남은 구현 blocker 없음.
+
+## 2026-11-13 닫힌 진단·계약 경계와 새 자연 PR 4회
+- 요청/범위: 기존 닫힌 진단 8파일과 직접 계약·실제 요청 로그 테스트만 고정하고, 새 자연 PR 소1·중2·대1 각1회 관찰. 과거1537.150원 보수노출을 유지한 총3000원 상한, push/deploy 없음.
+- 로컬 상태: 합성32/33에서33만 proposal_shape 재현 후 서버 파생 부모의 legacy 재검사를 분리. 동일두입력 참조보존 통과, 실제 POST 실패 로그3종·민감 canary 비노출 포함 관련218/218·typecheck·diffcheck 통과.
+- 결과/남음: 커밋586e74c0(제품·직접테스트9파일). 고정 자연PR4개 각1회=완료3·실패1·미시작0, 첫시도완료, 총316.795초·생성24/count24+사전2. Click3920은 assess/projection/purpose_summary_invalid, summaryFailure=limitation_enum; 다른 새 세부필드 UNKNOWN. 추가수정/재호출0. 신규확정usage추정60.526원·미확정예약0, 과거예약475.488원 유지한 합산1597.676/3000원, 실제청구UNKNOWN. 보호12·수정후취소2·SQL7·최종대조15 통과, 과거52자료 보존·재호출0. 패키지 남은 작업 없음; 대형 보고서 실패는 다음 작업 근거로 보존. 근거=/Users/jeonggyuju/.codex/artifacts/purpose-diagnostic-pilot-20261113-sol/result.md.
+
+### 2026-11-13 — A 계약 수정·B 검증 실패 1회 재요청 완료
+- 승인/범위: 사용자가 권장 순서 A→B 구현과 Sol/high 이상·Fast 하위 작업을 승인했다. 기존 Sol 6.1/high/Fast 구현과 Astra/max/Fast 경계 연구·최종 검토 1회로 진행. 제품6파일·직접 테스트3파일만 변경하고 이 복구 기록을 추가했다. C 탐색 마감 처리·cannot-write 집계·모델/프롬프트/화면 정책은 제외했다.
+- A VERIFIED: `purpose-summary.ts`에 실제 방출되는 `localization_metadata_budget`을 추가하고 실제 수집→limited 요약→서명 저장 경로를 검증했다. 현재 생산 경로6모듈의 한계 코드 방출과 저장 검증기의 정합 검사도 추가했다(새 모듈·임의 동적 문자열·새 방출 문법까지 추적하지는 않음). `purpose-assessment.ts`의 파생 부모 참조33개 재검증은 절에서 다시 도출한 전체 hash로 확인해, 첫 컴파일만 고쳤던 기존 누락을 완결했다. legacy/절별32개 한도·위조 참조 거부는 유지했다.
+- B VERIFIED: purpose·assess별 추가1회, legacy assess 배치 전체 추가1회. 실제 사용량과 앱 정산 증거가 있는 Luna OpenAI의 언어 오류, purpose expectedObservable·v2 assess purpose의 문자열 길이 오류만 허용한다. 원 입력·실제 payload·모델·기존300초/9회·독립 예약/정산·최초 실패 기록을 유지하고, 출처/인용/조건 참조 오류·작성 거부·timeout·usage 미확정·증거 없는 provider는 재요청하지 않는다. 기존 서비스 예약액은 비용 최대값이라는 보장이 아니다.
+- 검토/보완: Astra P2 두 건(성공 후 wrapper 예외를 hash TypeError가 덮음, request clone이 payload 검사를 끊음)을 수정했다. 원 예외 identity·타이머 정리와 비동기 호출 문맥의 전송 전 검사, 정상 clone·staged 경로·동시 호출 격리를 직접 회귀로 확인했다. 추가 리뷰 체인은 만들지 않았다.
+- 최종 검증: 구현자 최종 관련8파일236/236·typecheck·diffcheck 통과 원출력 대조. 감독자 전체 suite 1회 `pnpm test --reporter=dot`: 318파일/4769검사 통과·실패0·105skip(43.26초), 최종 diffcheck 통과. 로그 `/private/tmp/agentproof-contract-retry-full-suite-20261113.AvhVOB`; 연구/리뷰 `/Users/jeonggyuju/.codex/artifacts/purpose-contract-retry-20261113/{B-boundary.md,B-review.md}`.
+- 상태/한계: A+B 승인 범위 완료·blocker 없음·미커밋, HEAD `586e74c0`·빈 index 유지. 새 유료 평가/원52회 재호출/commit/push/deploy0. 기존43/52와 새 관찰3/4를 수정 후 성능으로 소급하지 않으며 실제 복구율·소스 정확도·출시 합격 개선은 UNKNOWN이다. 유료 재측정과 C는 이번 작업에서 시작하지 않았다.
+
+
+### 2026-11-14 — 수정본 실제8입력 평가 완료
+- 요청/범위: 사용자 ‘실제로 돌려서 평가’에 따라 기존 Sol6.1/high/Fast 작업으로 회귀4+새PR4를 생성 전 고정해 각각1회 실행. 기존 누적1597.676원·unknown최대475.488원을 이월한 총3000원 한도, B 내부1회 외 수동 재실행0·원52회 재호출0. 제품/모델/프롬프트/판정/C 변경0.
+- VERIFIED 결과:8/8완료=첫시도7+assess 언어 복구1, 실패/미시도0. 재요청의 실제wire·설정·제품로그hash가 동일하고 첫탈락1.094원/추가1.254원을 독립정산했다. 이전Click3920 limitation_enum 실패는 limited 보고서로 반환. 신규대형은2행모두unknown·전체unclear로 남아 의미판정 성공과 구분한다.
+- 직접대조:45generation·45count+무료2, 모든usage/SQL정산확정·8scope종료. 신규추정137.921원·신규unknown0, 누적노출1735.597/3000원·잔여1264.403원·실청구UNKNOWN. 각46.678–149.067초, 배치713.616초. 감독자 별도정수비용/합계·중복없는call ID·보고서hash·과거장부·881런타임/27동결파일 일치 확인. 하네스14/SQL7/최종불변20 통과 근거 대조; 제품suite/typecheck 반복0.
+- 품질/한계:모델 주석으로30참조 중15범위만대조, 사람gold/정확도율/출시합격 아님. 신규대형유보·사전HEAD주석오류1·보조HTTP미측정4건을 공개했고 초기감사·체크리스트는 보존했다. 감독자4보고서 표시대조에서 원문activate와상단비활성화가 함께남는범위도E56에별도기록. purpose/shape 복구는 미관찰. 실행 중 제품/docs/Git변경0, 종료후감독자가history/work-log만갱신. 추가호출·구현·commit/push/deploy0, 승인된8입력평가blocker없음.
+- 근거:`/Users/jeonggyuju/.codex/artifacts/purpose-contract-retry-pilot-20261113-sol/{result.md,final-audit.json,quality-findings.json,ledger.json,reports/}`. 다음 실험/수정은 자동으로 시작하지 않는다.
+
+
+### 2026-11-14 — Astra 대형PR 두unknown 원인 조사
+- 요청/범위: 사용자명시Astra승인으로기존max/Fast작업이fresh-04의수집→전송→판단경계를조사하고일반결함재현시만최소수정. source-fit/범위/모델/프롬프트·한도변경과유료호출은제외했다.
+- 결과: 설정해석·trace연결파일이노출됐으나읽지않은채locate2회/원문4범위후종료한공백확인. 선택evidence4개전송유실은재현되지않았고제품/테스트수정0. 원request/rawreply부재로정확한stopReason·모델판단원인은UNKNOWN이며두행supports를요구하지않는다.
+- 검증: Astra보고기존입력경계2파일13PASS·diffcheckPASS. 감독자5호출·4evidence7196B·핵심unread상태·정상선택break경로및당시purpose런타임23파일hash직접대조. 제품재실행/유료generation/count·fullsuite/typecheck·Git조작0,기존A+B보존. 결과=`/Users/jeonggyuju/.codex/artifacts/astra-large-unknown-20261114/result.md`·상세이력E57.
+- 남음: 일반코드결함은확인못함. 기존예산안의수집선택/종료정책변경또는변경목록밖timeline소비처읽기허용에대한제품방향결정이필요하다. 추가구현/평가를자동시작하지않았다.
+
 ### 2026-11-14 — 탐색 종료 안내 보강 완료
 - 요청/범위: 사용자 승인 Astra 설계→Sol 구현으로 `purpose-provider.ts`의 explore_final_v1/locate prefix와 직접 테스트2파일만 변경. 기존 A+B·Protocol 이하·다른 프롬프트·changed-only/호출/읽기/마감/비용·권한/정산/취소 보호 보존, 서버의 의미적 종료 강제는 추가하지 않았다.
 - 동작: 중요한 미확인 질문을 구체적인 허용 구간으로 확인할 여유가 있으면 후속 읽기 안내, 충분하면 조기 선택. 읽을 대상 부재와 한도 차단을 unresolved/budget으로 구분하며 판정을 좋게 바꾸거나 모든 파일을 읽도록 요구하지 않는다.
 - 검증: 감독자 제품·테스트 diff 및 원출력 확인. 최종 지정5파일208/208·typecheck·diffcheck 통과. 조기 선택2회/후속 읽기3회, 양쪽 blob2회·공유/누적 evidence 보존과 기존 중복 구간 회귀 확인. 보완은 테스트1파일만 변경된1288파일 해시 검사로 확인했다. 전체 suite 반복0.
 - 상태/한계: 승인 범위 완료·blocker 없음. 사용자 후속 요청으로 이번 지시문·직접 테스트2파일과 이 항목만 별도 로컬 커밋하며 기존 A+B와 다른 미커밋 자료는 보존한다. 208검사는 A+B가 포함된 현재 worktree에서 수행했다. 새 유료 호출/재평가/push/deploy0. 실제 모델의 공백 발견·유보 감소·품질·비용 효과는 UNKNOWN이며 E56의8/8을 이번 변경 성능으로 쓰지 않는다. 설계 근거=`/Users/jeonggyuju/.codex/artifacts/astra-large-unknown-20261114/termination-design.md`; 상세 이력 E58. 추가 실험은 시작하지 않았다.
+
+### 2026-11-14 — 최신 실제8건 사용자 평가 페이지 제공
+- 요청/범위: 코드 diff 대신 사용자가 볼 평가 페이지를 요청해 E56의 최신 실제8개 저장 보고서를 현재 제품 상단 표로 렌더했다. 기존12장 평가와 원보고서·제품은 보존했으며 새 생성/유료 호출0. 자료가 탐색 지시문 수정 전 결과라는 점을 시작 화면과 응답 JSON에 표시했다.
+- 제공: `/Users/jeonggyuju/.codex/artifacts/reader-latest-8-20261114/reading-evaluation.html`, localhost `http://127.0.0.1:8768/reading-evaluation.html`. 표를 계속 보며 장당90초 안에 변경 요약·각 행 판정을 입력하고 마지막에 응답JSON을 내려받는다. 정답/자동 채점 없이8개9행, 원래12장과 별도 조건이다.
+- 검증/상태: 재사용한 실제HTML 스크립트의 시간·부분답·늦은입력·8장 전환·다운로드·비공개 정답 비포함 검사12/12 통과. native Chrome 새 탭의 제목·1/8·시작 전·버튼과 버전 안내를 직접 확인했다. 사용자 타이머는 시작하지 않았고 실제 응답0·독해 성과 미측정. 제품/Git 변경0, 이 작업 기록만 추가했다.
+- 모바일 후속 요청: 서로 다른 네트워크에서도 읽도록 평가 HTML 한 파일만 임시 HTTPS 공유했다. 루트·카드JSON·설정 경로404, 답변 업로드 없음. iPhone UA 외부 GET200·원HTML SHA256 일치·gzip 적용2.72초 확인. 주소와 연결 정보는 로컬 `reader-latest-8-20261114/mobile-share-check.json`에 보존하며 SSH/서버가 실행 중일 때만 유효하다. 제품/유료 호출/Git 변경0.
+
+### 2026-11-14 — 최신8보고서 정확성 정적 대조 완료
+- 사용자 요청에 따라 평가 페이지의8보고서9행을 원 요청·고정 리비전 source에 재대조했다. PR8개의title/body/head 동일, 인용30/30범위·27파일과 추가7파일 확인. 상단6부합/3유보는 판정 분포이고 정확도 점수가 아니다.
+- 결과:5보고서의 검토 핵심 사실 일치, Click3917의 원문 활성화→최종 목적 비활성화 차이, pytest의 실제 changelog 미수집 유보, Vitest11612의 설정/연결 미수집과 printed/UI 질문 차이를 기록했다. 소스와 반대인 구현 설명은 이번 범위에서 발견하지 못했으나 독립gold/실행/반례 없이 전체정확도를 산출하지 않았다. 사용자 읽기 피드백도 정식 독해 점수로 세지 않는다.
+- 제품/보고서/페이지/원점수·유료 호출·테스트·Git 변경0, 조사 범위 완료. 근거=`/Users/jeonggyuju/.codex/artifacts/latest-8-source-accuracy-20261114/audit.json`, 상세 E60. 수정은 자동 시작하지 않았다.

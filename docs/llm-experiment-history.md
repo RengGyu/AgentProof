@@ -1,0 +1,311 @@
+# LLM·근거 수집·보고서 출력 실험 이력
+
+최종 갱신: 2026-11-14 (실제8입력 E56·종료안내 E58·사용자페이지 E59·소스 정확성 정적 대조 E60; 새 지시문의 실제 효과 미측정). **설계·구현·수정·추가 실험의 방향을 제안하기 전에 감독자가 이 파일을 먼저 읽는다.** 관련 원기록을 확인한 뒤 기존 방식과 무엇이 같은지, 실제로 무엇이 다른지 설명한다. 결과를 새 이름으로 바꿔 재제안하지 않는다.
+
+## 목표와 읽는 법
+
+- 목표: **PR 목적 | 실제 수정 | 수집 소스 기준 부합**을 한눈에 이해하고, 행을 열면 필요한 조건·설명·정확한 근거를 확인. 실행하지 않았다는 이유만으로 소스 부합도를 낮추지 않으며, 정적 테스트를 실행 성공으로 표현하지 않음.
+- 짧게 보이도록 조건을 지우거나, UI에서 접거나, schema를 통과한 것만으로 의미 정확성·가독성 개선을 주장하지 않음.
+- 아래는 보존된 `docs/work-log.md`, 프로젝트 평가 자료, 로컬 실험 보고서, 이 대화에서 확인된 방법을 **원리별로 묶은 목록**이다. 모든 과거 원문/삭제된 tmp의 복원이 아님. 빠진 기록을 발견하면 같은 파일에 보완한다.
+- `W번호` = [작업 로그](work-log.md)의 해당 줄 부근 제목/기록. 줄이 바뀌면 날짜·제목으로 검색. `A/경로` = `/Users/jeonggyuju/.codex/artifacts/경로`; 디렉터리 표기는 기본적으로 `result.md`를 읽고 필요할 때 metrics/diff/실출력을 확인.
+- **실험 당시 상태와 현재 활성 코드·배포는 별개.** 미채택 후보가 로컬에 남아 있을 수 있고, 과거 배포 기록이 최신 배포를 뜻하지 않는다. 현행 연결 여부는 코드와 설정을 별도로 확인한다.
+- `미채택/철회`는 그 시험에서 채택 근거가 부족했다는 뜻이지 원리가 영구적으로 불가능하다는 뜻이 아님. `부분 확인`은 해당 조건의 효과이며 일반 정확도 보장이 아님. `구현만/연구만`을 실제 효과로 승격하지 않음.
+
+## 먼저 확인할 반복 위험
+
+1. **“제한적으로 필요한 코드/정의/호출부를 더 읽자”는 새 방법이 아니다.** E03–E14에서 구현·비교·철회·범위 축소를 이미 거쳤다. 특히 10/07 browse/search/JS·TS 정의·참조 읽기가 있었고, 10/11 변경 파일 전용 제한은 당시 사용자 지정 범위에 따른 의도적 축소였다. 단순 누락 버그로 취급하지 않는다.
+2. **“분석과 작성을 나누자”, “한 번에 만들자” 모두 기존 방식이다.** E15–E17, E47–E49의 입력·목적/판정 수정 권한·인용 경계 차이를 확인한다. 호출 수만 바꾸면 새로운 구조가 되지 않는다.
+3. **“더 짧게/핵심 먼저/조건 분리/예시 추가”는 구분이 필요하다.** 문체 지시·필드 분리는 반복 시험했다. 현재 활성 단계의 검증된 완성 입출력 few-shot은 연구 후보이며, 예전 summary의 일반 예시와 같다고도 다르다고도 단정하지 않는다.
+4. **원문 제공, 선택→작성, formal facts, 첫 문장 표시도 이미 시도했다.** E33–E43. 새 이름으로 재포장하지 않는다.
+5. 최근 E49는 **사람이 빠진 구간을 채운 진단**이다. 자동 수집 개선을 구현한 것도, 새 PR에서 성공한 것도 아니다. 이를 근거로 같은 제한 수집을 새 해결책처럼 권한 이전 설명은 정정한다.
+
+## A. 초기 분류·근거 선택·읽기 구조
+
+| ID / 시기 | 이미 한 방식 | 결과·한계 / 이후 판단 | 근거 |
+|---|---|---|---|
+| E01 · 09/14–15 | 원문 span의 requirement/non-requirement/ambiguous, intent/implementation/process/reference 역할 분류; A/B/C·V0–V4·공개60PR 비교 | 실제 모델/오프라인 비교와 provisional label 준비. 사람 정답과 모델 라벨을 구분했고, 목적과 구현·과정 경계 오류가 남음. 일반 정확도/독립 gold 아님 | W70–145; `docs/verification/2026-09-14-public-60/`, `2026-09-14-public-60-bc/`, `2026-09-15-role-pilot/` |
+| E02 · 09/15 | Issue 요구·PR 작성자 목적·단순 변경 요약 분리, assessment와 독립된 evidence 후보/첫 읽기 위치 표시, source/linked-first 평가 | 구조적으로 표시되도록 고쳤지만 카드/파일 존재는 목적 연결 정확도가 아님. 출처 라벨과 first-inspection 품질은 별도 평가 | W3–69, W147 이후; `docs/verification/2026-09-15-pr-evidence-review/`, `2026-09-16-review-intent-retrieval/` |
+| E03 · 10/03 | 목적 희귀어·경로·코드/테스트 우선순위, 파일/디렉터리 interleave, lexical 후보 및 exact-head 원문 읽기 | 관련 파일 도달 개선. compaction·목적별 쿼리·snippet 선택 문제는 남음. live 모델 최종 의미 개선은 미검증 | W1053–1077 |
+| E04 · 10/03 | 목적별 모듈·대응 테스트·상대 import 연결, 전체 제한 파일 검색, symbol/comment/큰 함수/guard·test-title 문맥 보존 | 실제 PR120 8읽기·16구간/48KB 안에서 핵심 서비스·테스트·observer 도달. 일부 테스트는 여전히 누락. **bounded 연결 근거 수집을 이미 구현**; provider mock이므로 모델 판단 성공 증거는 아님 | W1078–1091; 당시 tmp 현재 없음 |
+| E05 · 10/04 | I=hunk 좌표, A=같은 읽은 파일 재검색, B=조건/예외별 코드·테스트 예약, C=TS guard→return/throw/assertion 문맥, E1=지침 축소; I+B 조합 | 일부 통제된 도달 개선, I+B 35/45 ranges·55/80 core. 문맥184줄 치환 등 손실과 실제 의미 효과 미확인. **10/05 정책 실험 철회**; 계측/byte 계산 등만 유지 | W1092–1123 |
+| E06 · 10/05 | 조건/구현/테스트/context 역할별 slot 예약, novelty·query atom 보호, 중복 억제·대체 배분 | 동일16slot/48KB에서 진단점54/60→49/60, 기존 핵심 누락. 프로토타입 미채택. content 일치 overlap 병합·정확 UTF-8 비용 계산만 유지 | W1106–1123 |
+| E07 · 10/06 | Jev 후보 추가/교체, 희귀 목적어 gain−잃은 coverage, 독립 보존 질문/0.8 gate A/B/C | 3/6PR 진행 후 core-loss 중단. C 3/3 no-op, B가 유일한 회귀 테스트를 버림. 최종 utilization 이득 없음. B 미추천·C 보류 | W1118–1134 |
+| E08 · 10/07 | 이미 읽은 작은 파일의 전체 snapshot 보충(≤80줄/8KB), 기존 구간/ID·byte 한도 유지 | 실제 TS 오프라인 사례1–54→1–62, 빠진 assertion 도달. 의미·실모델·holdout 효과 미검증, 기본 OFF | W1130 부근 `complete small snapshot` |
+| E09 · 10/07 | P1 출처/목적 closure→P2 고정/적응 근거→P3 신호 분리→P4 reducer; checker dispute 및 목적 누락 shadow | pilot closure 실패, B/C 확장7유효쌍 최종판정 이득0. 누락 경고의 자연 양성·recall 미확인. checker/경고가 자동 정확도 개선을 보인 것은 아님 | W1135–1158 |
+| E10 · 10/07 | exact-SHA/tree/blob cache, bounded browse/inspect/literal search, loaded-relative JS/TS 정의·참조; 이전 구간 누적 보존 | 24PR 실비교: 189 generation/count, AI20 invalid-action fallback+1 text-piece rejection, 유효 AI선택0. witness R0/D50/76, K47/76, AI0/76. planner 이득 미입증. **정의/호출부를 읽는 도구 자체가 없었던 것이 아님**. Python/Go binding 미지원 | W1159–1170; tmp 원보고서 현재 없음 |
+| E11 · 10/08–12 | 누적 explore→도구 없는 final1/checker0, 선택 근거 우선 packet, request별 ID enum, EOF clamp, phase/final-answer decoding, slim action/selection 계약 | schema·원문 전달·출처/phase 오류 수정은 확인. 모델 정확도 향상을 뜻하지 않음. parser/한도/무읽기 종료의 실패와 의미 실패를 구분 | W1171–1174, W1206–1215 |
+| E12 · 10/10–11 | 단일 ID quote wire, exact interval/전체 unit, partial-blob 재읽기, cache/BOM/merge-base/서버 수집사실 보정 | 출처·blob 손상 오류 수정. 실모델에는 MAX_TOKENS·locate timeout·조건 누락이 남았고 복잡 코드의 matched 개선 미확인 | W1175–1193 |
+| E13 · 10/11 | diff-first hunk·전후 좌표·질문 연계 추가 읽기, 변경 디렉터리/root search receipt, final coverage | 코드2실행 실패 뒤 문서1완성. 인용/범위 수정과 의미 개선은 별개. 이 역시 **diff 중심 + 필요한 추가 수집** 시도 | W1181–1193 |
+| E14 · 10/11 | 사용자 지정 ‘목적→핵심 diff→소스 부합’으로 축소. downstream/예외경로/소비처 추적 제외, inspect/source·변경 파일만 허용, 하류 미독 자체로 unknown 금지 | 의도된 제품 범위 결정. 5PR×4모델 비교에서도 핵심 hunk 누락·context 과추출·과잉 판정·시간초과 잔존. 현재 변경 파일 전용 guard의 배경. 범위 확대는 기존 제외 사유를 먼저 대조 | W1200–1205 |
+
+## B. 모델 분담·판단·계약·입력량
+
+| ID / 시기 | 이미 한 방식 | 결과·한계 / 이후 판단 | 근거 |
+|---|---|---|---|
+| E15 · 10/11 이후 | 싼 purpose/locate + 다른 final provider, Sol/Gemini/Haiku/Luna 비교; 이후 Luna 분석·DeepSeek/Luna/Terra 작성 분리 | 역할/모델 분리는 이미 구현·시험. 초기3PR 완료와 동 packet Haiku 비교가 있었지만 독립 holdout 부족. 분리 자체가 선택 누락·의미 전파를 해결하지 않음 | W1187–1205; E21, E33, E48 |
+| E16 · 10/24–26 | 목적당 한 규칙·action-level 설명, candidate 묶음 units_v1, member 조건/예외 보존, v2 readerPoints와 mechanism/test evidenceNotes 분리 | refs·member/counter 보존 계약·보고서 연결 구현. 독자 설명과 입증 과정을 필드로 나누는 시도도 이미 있었음. 실문장 가독성 해결 보장 아님 | W1389–1434 |
+| E17 · 10/27–28 | 작성기 없는 v3 단일 final, unconfirmed 및 독자 지침 | PR45 같은 packet 77.1→63.6초, 필수 조건 보존. 기술 항목7·목적 밖 unknown3, 다른 사례 JSON/schema 실패. **NO_GO**. 단일 호출 자체를 새 방법으로 재추천하지 않음 | W1460–1468; tmp v3 원보고서 현재 없음 |
+| E18 · 10/27–29 | final 중복 입력·evidence note 설명 중복 제거, hash/상수/metadata 전송 생략, freshness 수집1회, 읽은 완전 hunk patch 제거 | 오프라인 byte 감소. 실제2PR 누적 비교 입력155,360→157,661, 출력40,580→41,838로 전체 절감 실패; 추가 탐색이 절감을 상쇄. **동일 요청의 정확한 원인 분리 한계** | W1435, W1484–1491; A/diffevidence-dedup-e2e-sol-20261029 |
+| E19 · 10/29 | 전체 patch 상시 주입 대신 inspect 선택 읽기, 작성자 출처 공통 metadata 문서별1회 | 첫 locate 재구성69,238→31,809B(-54.1%). 실제 입력 -27.3%이나 시간258.4→274.2초, 형 변환 예외 오류·writer unknown_pair. **품질 유지 최적화 NO_GO** | W1492; A/diffevidence-selective-input-sol-20261029, diffevidence-selective-e2e-sol-20261029 |
+| E20 · 10/29 | provider 대기·입출력/추론별 병목 조사; 마지막 선택 호출 final 통합·상위 ID 서버 계산 후보 | writer 제외196.631→196.611초. PR7096 final 추론3,003→10,525·대기29.3→69.1초. 내부 추론 증가 원인 미확정. 후보 효과 미검증 | A/diffevidence-analysis-output-audit-astra-20261029 |
+| E21 · 10/29 | 동일2PR 및 신규3PR의 DeepSeek↔Luna 분석 비교 | 2건 출력 -60.1%지만 EN은 느림. 신규3PR 합 시간 -27.2%·입력 -18.8%·출력 -68.6%; 둘 다 Pyright 제거 누락. 단회로 정확도 우위 입증 불가. 이후 Luna runtime 연결은 별도 구현 | A/diffevidence-luna-e2e-sol-20261029, diffevidence-three-pr-model-compare-sol-20261029, diffevidence-luna-runtime-sol-20261029 |
+| E22 · 10/29 | Luna 분석+자유 요약, strict 최상위 anyOf를 object envelope로 운반·해제 | 최초 schema 사전 차단 후 실제2건 완료. Flask는 이미 있는 두 번째 수정 근거를 final이 못 합쳐 summary도 잘못 unknown. **모델/출력 연결 성공 ≠ 의미 성공** | A/diffevidence-luna-summary-e2e-sol-20261029 |
+| E23 · 10/29 | final에서 candidate별 clauseIds 힌트 제거·공유 근거 사용, sentence 압박을 조건/분기 원칙으로 교체 | Flask6045·Fastify7137 문제 일부 개선. 새 Werkzeug3298은 purpose_summary_invalid. 전체 통과 아님 | A/diffevidence-shared-evidence-summary-sol-20261029 |
+| E24 · 10/29 | 내부 탐색 오류와 저장 limitation enum 분리, 고정 검증 거절 사유 보존 | 계약 충돌 repro 실패→서명 통과, 실제3건 완성. 원 실패의 정확 원인은 미확정, 문서 설명을 동작으로 강화한 의미 오류는 남음 | A/diffevidence-completion-contract-sol-20261029 |
+| E25 · 10/29 | 임시 counter를 final이 재분류하되 같은 candidate unit에 원 ID 보존 | 실제3쌍, 부당 counter 감소 입증 못함. Flask uWSGI에 없던 Eventlet 제거 설명, 다른2건 counter 없어 효과 미시험. **NO_GO** | A/diffevidence-counter-role-sol-20261029, diffevidence-counter-role-live-sol-20261029 |
+| E26 · 10/29 | 중복 mechanism 해설 생성 제거, 새 v2 notes는 test 또는 빈 배열 | HTTPX/Uvicorn 같은 packet에서 mechanism5→0, 핵심·조건/refs 보존. 속도 일반화 불가, unknown→supports 범위 이동 주의. 중복 감소는 **부분 확인** | A/diffevidence-test-notes-sol-20261029, diffevidence-test-notes-live-sol-20261029 |
+| E27 · 10/29 | 자유 요약 vs 주소 선택형 복사·refs 보존 | 3쌍 선택형7초대→3초대, 원문·미확인 보존. 긴 원문도 그대로여서 쉬운 요약 최종안 **NO_GO**. 자유형은 일부 상단 한정 생략 | A/diffevidence-selection-writer-sol-20261029 |
+| E28 · 10/29–30 | Luna 자유 report-summary 제품 연결, 실제 기존3출력의 화면/상세/Copy 확인 | 로컬 연결·호환·UI 확인. 운영 PR49 실제로는 유지 동작을 나열하고 fixture 범위까지 상단에 올림. 소수 재생을 일반 출력 품질로 확대 해석하면 안 됨 | A/diffevidence-luna-summary-product-sol-20261029, diffevidence-pr49-report-audit-sol-20261030 |
+| E29 · 10/29–30 | 8새PR+2회귀 고정10PR 전체 pipeline, 사실표 분리, 제품 SQL 격리 예산 | 첫 실행8/10완성. Flask 동반 수정 미독·Vitest 읽은 조건 누락·pytest 원문0 종료·Werk freshness 실패. 각각 수집/해석/실행 문제로 구분 | A/diffevidence-ten-pr-e2e-20261029, diffevidence-ten-pr-cause-astra-20261030 |
+| E30 · 10/30 | 최초 무읽기 종료 금지(대상 있으면 inspect1–4), typed source 오류 사유/HTTP 보존 | 같은10PR 10/10생성·9소스대조 통과, Flask 환경 복원 잘못 설명 잔존. 입력221,577→310,952·출력58,058→74,903·시간806.9→984.2초. **완성률 개선과 정확도/비용 개선은 별개** | A/diffevidence-first-read-diagnostics-sol-20261030, diffevidence-first-read-e2e-sol-20261030 |
+
+## C. 요약 지침·입력·출력 필드·표시
+
+| ID / 시기 | 이미 한 방식 | 결과·한계 / 이후 판단 | 근거 |
+|---|---|---|---|
+| E31a · 10/28–30 | 새 동작 먼저, 유지 동작 병합/제외, 보통2–3문장, 목적당 한 문장·조건별 문장 분리, caveat 보존, 저 verbosity | 다수 지침 반복. 10/30 3round·24회에서는 held-out14→13문장이나1,855→1,937자, 주어 병합·의도 사실화·표현 강화. 후보 미채택/시작 지침 복원. “짧게 쓰라” 추가의 성공 근거 아님 | W1477–1483, W1540; A/diffevidence-summary-quality-claude-20261030 |
+| E31b · 10/30 r2 | 변경 결과만 핵심, 유지 동작은 오해 방지에 필요한 때만, 새 결과의 분기만 분리; 의도 입력 숨기기는 별도1회 거절 | PR49 저장본4문장, 새 분석의 동일 입력 비교2→1문장. 신규 urllib3·Click 일부 개선. strict mode 의도 혼입·상위 조건 누락 잔존. 각1회·일반화 미확인 | A/diffevidence-summary-quality-claude-20261030/r2 |
+| E31c · 10/30 r3 | 주장 출처를 인용 statement로만 한정, intent/title은 증거 아님 | strict mode 제거. 다른 urllib3에서는 주효과 OverflowError 해결이 본문에서 사라짐, 빈 리스트 효과도 누락. **회귀로 철회**, r2로 복원 | A/diffevidence-summary-quality-claude-20261030/r3 |
+| E31d · 10/30 r4 | 근거가 지지하는 직접 결과를 쉬운 말로 허용, intent는 중요도 선택에만 사용 | 4회귀 중3통과·1부분, 새Click 정확. 일부 핵심 효과는 암시만 남음·private helper 선두. 해결 완료 아님 | A/diffevidence-summary-quality-claude-20261030/r4 |
+| E32 · 10/31 | 변경 설명+소스 기준 부합; 핵심/부가 요구/실행·환경 범위 분리, 3단계 표시 helper | 실제5PR완성, Werk 범위 문제 일부 개선. Click 조건 누락·부작용 미탐, 긍정5PR만으로 반례 판정 미검증. 색/라벨 변경은 의미 보정 아님 | A/diffevidence-source-scope-20261031, diffevidence-report-scope-astra-20261031 |
+| E33 · 11/01 | Luna 분석 고정→Terra/high+실제 참조 소스 요약. Click1건 뒤 기존10PR | 10/10형식·9내용통과/Flask 표현 보류. 모델+원문+지침의 묶음 비교라 순수 모델 효과 아님. 상위 상세 오류는 그대로 | A/diffevidence-terra-grounded-writer-20261101, diffevidence-terra-ten-summary-20261101 |
+| E34 · 11/02 | purpose당 rows(change+notes), 고정 목적/판정/주소→server refs; 처음엔 소스 없음, 이후 exact ref 원문 제공 | 무소스8형식/7내용, Flask 상위 오류 반복. 소스 제공7/8수락·수락7내용 통과, Flask 거짓 note 제거. 입력9,530→35,489, 작성62.8→96.4초+조회18.1초. **writer 원문 제공은 이미 시행** | A/diffevidence-purpose-rows-claude-20261102 및 같은 묶음의 `source/result.md` |
+| E35 · 11/02 | notes를 소스에 직접 있는 필수 한정으로 제한, 외부 library 추론/일반면책 금지; 고정 rejection 사유·주소 중복제거 | 8건 중7수락, notes에 모호/저가치 설명 남음. pydantic secret_pattern 오탐 원인 유형 확인. 입력23,057·출력4,864. 지침만으로 해결 아님 | A/diffevidence-purpose-rows-claude-20261102/fix |
+| E36 · 11/02 | 정상 설정을 막는 보안 검출 축소, 실제 형식 중심 검사; 원문 마스킹은 유지 | 실제 Terra2/2수락. 과거 최초 거절 원문 미보존이라 동일 오탐 해결 단정 불가. 후속 audit은 일반 identifier 오탐/과한 masking·짧은 비밀 미탐 등 한계 지적. 보안·의미 품질을 혼동하지 않음 | A/diffevidence-purpose-rows-claude-20261102/secret-fix; diffevidence-issue-audit-claude-20261102 |
+| E37 · 11/02 | KO “지정한다→지정”, EN changelog체; 공통 작성 지침·정보 우선순위 정리 | 실제6건8행 중6행 핵심 본문 더 길어짐. 문체는 바뀌었고 장문은 미해결. 문체·총분량·핵심칸 가독성은 다른 지표 | A/diffevidence-row-style-astra-20261102 |
+| E38 · 11/02 | 핵심/보충 두 칸의 정보 선택 지침 교체·중복 규칙 축소 | 3회 후보 핵심2/3 증가→미채택·지침 복원. 별도4건 정리에서는 Fastify186→92자, Vitest 본문↓/notes↑. 기존 사례만으로 부분 개선 | A/diffevidence-row-selection-20261102, diffevidence-rows-prompt-cleanup-astra-20261102 |
+| E39 · 10/14–11/04 | 목적/수정/판정 표·행별 펼침, readerRow를 UI/Copy에 연결, 짧은 title 우선↔실제 change 우선, 반복 원분석 분리, 모바일3열/compact shell, 첫 문장만 우선 표시 | 연결/넘침/중복 표시 문제를 수정. 첫 문장 표시13행 2,498→1,976자·모바일 높이↓이나 한 문장 장문과 뒤 문장 한정 위험 잔존. **표시 수정은 모델 출력 개선 시험이 아님** | W1230–1255; A의 purpose-table/reader-row-display/purpose-change-display/report-delivery/comparison-ui/mobile-workspace 기록 |
+| E40 · 11/03 | 핵심 결과 지침1회 교체, 같은 저장 분석으로 Terra↔Luna↔DeepSeek writer | Terra 부분 개선, Luna 조건 모호·마지막 일치 항목→디렉터리 일반화, DeepSeek PR49 377자로 핵심 간결성 실패. 단순 모델 교체 해법 미확인 | A/diffevidence-rows-core-live-sol-20261103, diffevidence-deepseek-rows-live-sol-20261103 |
+| E41 · 11/03 | 정확한 span 선택→Terra 작성 2단계 | 전부 refs/형식 수락. PR49 핵심171→273자,3건 시간15.9/7.1/16.9→35.6/19.7/43.2초. **NO_GO**. 선택 단계를 추가하는 방식도 이미 실패 | A/diffevidence-span-plan-live-sol-20261103 |
+| E42 · 11/04 | formal change-facts(operation/target/result/조건/예외)+코드 고정 셀 표시, 전후 근거 결속 | 3건1수락/2거절, PR49행328→421px·경로/함수 선두, 총비교46.9초 증가. **NO_GO·운영 미연결**. 필드 세분화/고정 조립을 새 해법으로 반복하지 않음 | A/diffevidence-formal-change-facts-sol-20261104 |
+| E43 · 11/04 | reader_rows_v2의 result/conditions≤2/details≤1, 결과 인용 제한·저장 투영; 제목/미인용소스/빈 의도/revision/excludedClaims 축소·짧은 ref키 | 3/3형식. result858→666자·전체1,228→1,201자이나 pytest 중요 호환성 경고 누락. 입력-7.4%·출력+92%·39.9→68.3초. **NO_GO**. 제외 입력의 범위 안내 손실 우려도 남음 | A/diffevidence-writer-contract-claude-20261104, diffevidence-writer-contract-live-claude-20261104 |
+| E44 · 11/04 | writer가 요청 각 부분에 답하도록 지침 교체, 새 aiohttp 분석과 비교 | candidate170자 수락, unknown 이유는 행에서 누락. baseline300초 timeout으로 전후 비교 불가. 생성자·공유 reader 등 근거 미제공 및 한 unit 묶음 문제가 후속 조사됨 | A/diffevidence-writer-answer-claude-20261104; 대화의 Claude 원인 조사 보고 |
+
+## D. 최근 단계별 정리·통합·진단
+
+| ID / 시기 | 이미 한 방식 | 결과·한계 / 이후 판단 | 근거 |
+|---|---|---|---|
+| E45 · 11/05 | 기존 readOutcomes/collection/diffCoverage/누락 기록을 활성 final에 전달, 메타정보를 구현 증거와 구분 | source 부족의 전달 손실 수정. purpose가 KO 지시에도 키릴 문자로 나와 비교 중단. 내부 언어 원인 미확정·언어 검사 코드 추가하지 않음. 다음 단계 효과 미입증 | W1698; A/diffevidence-coverage-stages-root-20261105 |
+| E46 · 11/05 | purpose/locate/final/rows 전체 의미 지침을 역할별로 교체·중복/충돌 축소, 조건 전부 한 문장 압박 제거 | 실제 PR49 writer 각2회: 핵심 평균183.5→171자지만 전체277.5→391자·시간19.35→19.59초. 경로·테스트 선두 재발. **목표 미달·추가 사례 중단** | A/diffevidence-prompt-output-ab-root-20261105 |
+| E47 · 11/04–05 | 작성자 요청표→서버 근거팩→판단/작성1회→서버 집계, 필요 시 보충 읽기; raw-source evidence bundle 통합 연구 | **설계/연구만**인 전체 구성과 실제 구현을 구분. 요청표·보존 영수증·자동 보충·서버 집계 전체를 구현/검증했다고 말하면 안 됨. E48은 이 중 다른 opt-in 경계의 부분 시험 | A/diffevidence-pipeline-redesign-claude-20261104; 대화의 Astra 근거/판정/보존 연구 보고 |
+| E48 · 11/05 | 원작성자 span+동일 선택 소스→Terra가 목적/판정/readerRow/직접 refs 함께 생성; 기존 분석문·목적/판정에 종속되지 않는 opt-in | 6고정 중5실행, direct5수락·split3완성/2count mismatch. 완성3쌍 뒷단 입력-44.9%·시간-47.2%, Luna 포함 입력-15.7%. 문구901→1,021자·Fastify 근거보다 강한 충돌 판정에서 중단. **NO_GO·기존 runtime 유지**. 대조 final도 Terra라 운영 Luna-final과 순수 비용 비교 아님 | A/diffevidence-direct-report-root-20261105 |
+| E49 · 11/05 | 동일 입력 재실행 vs 수동 연결 근거 보충, 고정 분석 writer replay로 수집/해석/재작성 원인 구분 | Terra7생성/8count(Click 기존입력 count timeout). Fastify 원래2회 core충돌/unknown·error-handler모두unknown; 보충2회 해당충돌없음·handler모두supports,500은unknown. writer2회 enumunknown 유지/설명은 확정. 입력9,427→12,906(+36.9%). **진단 성공·자동 수집 구현/가독성 해결 아님** | A/diffevidence-stage-diagnosis-root-20261105 |
+| E51 · 11/06 | E48 direct에 Next(report/read)·changed inspect/search·full JS/TS unique relative-import1hop/정의 연결, 초기 읽기·packet 예산 누적; 기본OFF | 국소97/type/build 통과. 고정3PR 실제 A=Luna final+Terra writer/B=고정 direct/C=보충 direct:9arm수락,21generation/count, I132185/O21150. C3건 모두 read0으로 보충 효능 미시험; Hono C입력49843 vs B4199, Click C테스트3개 별도목적. NO_GO(채택근거부족)·기본runtime 유지. Claude blind v1은1/9엄격통과지만 주탈락은 첫3칸에 범위밖 미확인까지 요구한 기준 영향, 일반 정확도 아님. 후속 감독자 source범위 조정 별도. 무손실 metadata grouping133204→75158B(-43.6%),31검사/type통과·새API0, token/의미효과 미검증. 후속 오프라인 메타정규화: 원input/schema/count-body 해시일치, 동일512위치/ID/액션 유지, 요청133204→75158B(-43.6%);31/type 통과, API/count0·새토큰/의미효과 미시험 | A/diffevidence-direct-read-sol-20261106 및 input-contract-20261106/ |
+| E52 · 11/06 | fixed Terra direct에 authored synthetic 완성2쌍 KO/EN opt-in, 기존지시·실제packet/schema/model 고정; C OFF | 새 Requests7066/Jinja2275/Vitest11516, 예시·사실표·rubric v2 사전동결. 22gen/count·I216344/O36562·로컬213.803원, 7/9arm수락. B/BP 완성2쌍 목적5→3/3→1행·본문384→242/179→132자; 입력9083→12623·출력4433→3507·시간58.62→50.87s(개별증감혼합). Jinja 누락검사 unknown/contradicts 차이·Vitest linked-issue only해석 판정 쟁점. Vitest A writer후 freshness 대기 마감초과·중단, B미시도; BP큰PR쌍 비교불가. **부분성과/채택보류**. Claude-blind 독립평가 완료:7수락의 핵심동작은 맞음, A Requests 기존함수→추가 오표현1건(고정rubric #2상 사실오류로 보존), Jinja 누락/충돌·Vitest issue-only/PR설계 판정 해석불확실. Jinja는 B3행 첫읽기를 BP1행보다 선호, few-shot 보편우위 없음. 기존37/type/build근거 유지·product/예시/기본runtime불변; 후속 freshness취소 일반계약 수정: 분석→runtime→GitHub HTTP에 기존마감/취소 전달·비협조대기 race; 신규14회귀·관련231통과/기존UI1실패 수정전재현·type/build 통과. API0·실제완성률/당시외부원인 미검증 | A/diffevidence-direct-examples-sol-20261106/live-result.md 및 diffevidence-examples-root-20261106/supervisor-assessment.md |
+| E53 · 11/06 | 공통 source-fit 계약·선택파일 completeFiles 입력메타의 구현/동일근거 split 비교 | 새HTTPX3748 KO/p-limit109 EN, baseline purpose/locate 공유→각 final+writer.14gen/count·I59684/O15386(R11705 부분집합)·local38.827KRW·unknown0/6runclosed. baseline2수락/candidate1수락1거절: HTTPX base-test ID누락으로 purpose_final_counter_reference·writer0. p-limit candidate40.844vs28.039s, 명확한 가독성/시간 이득없음. completeFiles 두건0으로 효과미시험. 관련121통과/기존Copy1실패 시작snapshot재현·type/build 통과의 구현 근거와 실출력 보존. **미채택·제품7파일/직접테스트4파일 E53 시작snapshot으로 복원**, candidate/end 및 before/start 해시 검증. freshness 취소수정·E52·타dirty·HEAD/index 불변. 복원 관련113검사 중112통과/기존Copy1실패·typecheck/diffcheck 통과, 근거는 rollback-20261106/result.md; 복원 유료/count/운영/배포0. 독립블라인드채점 미실행, 의미우위/일반 성능개선 주장없음 후속 별도 결정적 수정: E25 재분류가 아닌 수집집합 보존책임만 서버로 이전. 활성v2 raw검증→같은unit 중립refs stable union→기존한도검증; 문장/판정/counter·v1/v3 불변. 보존wire 참조3→4·의미동일의 메타 구간검사만 통과(원문없음·E53 소급합격 아님). 신규20회귀·관련137통과/기존v3기대1실패 시작snapshot재현·typecheck/diffcheck 통과; paid0·의미/가독성효과 미시험. | A/diffevidence-source-fit-contract-sol-20261106/live-result.md 및 rollback-20261106/; 설계=diffevidence-examples-eval-claude-20261106/design-astra.md |
+| E50 · 여러 시기 | timeout/출력 한도·예산 예약·count/settle·키/계정·저장/서명·실행 진단 수정, 생성과 저장/재열람·운영 연결 | 실행 안정성/보호 계약과 의미 품질은 별개. final의60초 제한→전체deadline, 출력상한 확대, 50원 서비스 호출 예약, provider 상태/수집 오류 분리 등을 시행. 가격 단가·예약액·실제 사용료를 혼동하지 않음. UI·배포 성공도 모델 정확도 증거가 아님 | W1320–1388, W1526–1539, W1603–1647; 아래 운영/진단 근거묶음 |
+
+## E. 연구했지만 효과를 시험하지 않은 후보
+
+| ID | 연구 방향 | 현재 근거 수준·중복 주의 |
+|---|---|---|
+| Q01 | 검증한 입출력 few-shot, 예시 최적화/MIPRO, 입력 순서·자료 구획, 전체 길이 예산 | full input→output 예시 좁은 비교는 E52 실행: 완성2쌍 목적묶음 개선·채택보류/큰PR대조미완. MIPRO최적화·입력순서·전체길이 예산은 별도 미시험. 평가 PR 정답을 예시에 재사용하지 않음 |
+| Q02 | AST/심볼/호출·정의 그래프 + 의미/코드 임베딩 검색 | 논문/서비스 조사. 제품 임베딩 인덱스나 새 검색 효과 미측정. **기존 E03–E14와 E49의 제한 원문·정의·참조 탐색과의 차이를 먼저 확인** |
+| Q03 | SFT/DPO·선호학습·통합 전용 보고 모델, 다른 공급자/오픈 모델 서빙 | 조사만. 검수 정답·지원 모델/계정·비공개 데이터·운영 비용 미해결. 당시 Luna/Terra fine-tuning 불가 보고는 당시 제공 상태이며 미래 상태로 재단정하지 않음. 학습·운영 효과 시험 없음 |
+| Q04 | MiniCheck/NLI·독립 checker·다중 agent 검증·CoVe | 논문/서비스 조사만인 후보와 **이미 시험한 E07/E09 checker**를 구분. 한국어 코드 조건·분산 근거에서 자동 판정/저장 차단 효과 미검증, 추가 호출 비용·오탐 우려 |
+| Q05 | 원문 구간을 먼저 묶고 생성(Attribute First), claim typing new/preserved/test/scope, formal extraction | 원문 span 묶음 연구는 분석문 복사 E27/E41·formal facts E42와 동일하지 않을 수 있으나 선택 누락 위험은 공통. 이름이 다르다는 이유로 새 방법이라고 단정하지 않음. 일부 typing/분리 구현은 E16/E34/E43에 이미 존재 |
+| Q06 | 독자 이해 순서, 결과→조건→예외·논문 기반 정보 설계, 렌더/표·접기 | 연구·예시와 실제 독자 이해도 측정을 구분. E37–E39의 실제 표시·문구 시험과 겹침. 독자 이해도 개선의 사람 평가 결과는 확보되지 않음 |
+
+관련 연구 보고서: 아래 근거 목록의 semantic-accuracy, residual-semantics, reader-comprehension, report-scope, summary-method-research, pipeline-redesign 및 대화의 11/05 Astra/Claude 조사. 논문 수치를 제품 개선율로 적용하지 않는다.
+
+## F. 평가에서 반복된 한계
+
+- 동일 PR·회귀 분석 재사용, 작성자의 자기 채점, 단회·소수 표본. `새 rows 형식에서 처음`과 `처음 보는 PR`을 구분한다.
+- API200/JSON/schema/ref/서명/Copy 통과와 의미 정확성·목적 완전성·독자 이해는 별도다. 7/7수락·10/10완성을 정확도100%로 쓰지 않는다.
+- 모델 변경+소스 추가+지침 변경을 섞은 비교, 원요청/해시가 없는 과거 baseline 재구성, 탐색 회차 변화, generation/count 전송·예산 경로 차이를 기록한다.
+- input/output·reasoning/cached 중복 합산 금지. 공통 Luna 탐색은 실제 비용에서 한 번만 합산. writer-only와 전체 pipeline, provider 구간과 E2E를 구분한다.
+- 실패·timeout·count mismatch·유효 출력 없는 사례를 제거/교체하거나 unknown 비용을0으로 만들지 않는다. 새 샘플로 바꾼 뒤 같은 평가라고 말하지 않는다.
+- 추가 context는 기존 근거를 밀어내거나 토큰을 늘릴 수 있음(E05–E07/E19/E34/E49). 입력 한도를 유지한 비교인지, 누락 자료를 사람이 채웠는지 확인한다.
+- 실험 미채택·종료 후 자동 후속 작업을 시작하지 않는다. 평가 사실표·정답·기존 오류 목록을 제품 모델이나 독립 평가자 입력에 보내지 않는다.
+
+## G. 다음 제안 전 확인·갱신
+
+1. 이 파일을 읽고 관련 E/Q ID를 찾는다. 관련 원보고서/코드의 **당시 실패 조건·실제로 바꾼 경계·미실행 범위**를 확인한다. 원문이 없으면 W의 보고만 확인한 상태라고 표시한다.
+2. 내부적으로 `기존과 동일한 원리 / 실제 차이 / 그 차이를 구분할 확인`을 정리한다. 사용자에게는 관련 항목과 달라진 점만 짧게 설명한다. 차이가 명확하지 않으면 새 해결책이라고 추천하지 않는다.
+3. 기존 실패 재현·원인 분리용 반복 시험은 가능하지만 **새 해결안 검증과 구분**한다. 새 이름·새 PR·새 모델·지침 한 문장만으로 새로운 원리가 되지 않는다.
+4. 승인된 시도 종료 후 기존 ID에 변형/결과를 덧붙인다. 다른 원리이면 다음 E ID를 추가한다. 날짜, 변경 경계, 비교 조건, 실출력 여부, 결과/한계, 보존 경로, runtime/배포 상태를 짧게 남긴다.
+5. 기록은 감독자가 읽는다. worker/독립 평가자에게 전체 대화·이력·정답 카탈로그를 넘기지 않는다. 작업에 필요한 관련 ID/근거만 전달하고 평가 누수를 피한다.
+
+## H. 보존 근거 목록
+
+초기 원기록: `docs/work-log.md` 및 위 `docs/verification/` 자료. 10/03–11의 여러 `/private/tmp/agentproof-*` 원보고서는 2026-11-05 조회 시 없었다. 해당 항목은 작업 로그의 당시 보고이며 원자료를 복원·재검증했다고 주장하지 않는다.
+
+아래는 2026-11-05 확인한 **A 하위 diffevidence 근거 디렉터리 전체**다. 목록에 있다는 사실은 실험 실행/성공을 뜻하지 않는다. 사전점검·연구·데이터 선정·운영·진단도 함께 포함하며, 하위 `r2/r3/r4`, `source/fix/secret-fix`, `live`, metrics는 필요할 때 읽는다. 원문 소스·비밀값·숨은 추론을 이 파일에 복사하지 않는다.
+
+```text
+diffevidence-analysis-output-audit-astra-20261029
+diffevidence-comparison-ui-production-20261103
+diffevidence-completion-contract-astra-20261029
+diffevidence-completion-contract-sol-20261029
+diffevidence-counter-role-live-sol-20261029
+diffevidence-counter-role-sol-20261029
+diffevidence-coverage-stages-root-20261105
+diffevidence-dedup-e2e-sol-20261029
+diffevidence-deepseek-rows-live-sol-20261103
+diffevidence-direct-report-root-20261105
+diffevidence-first-read-diagnostics-sol-20261030
+diffevidence-first-read-e2e-sol-20261030
+diffevidence-fixture-pr-budget-sol-20261030
+diffevidence-formal-change-facts-sol-20261104
+diffevidence-input-cause-astra-20261029
+diffevidence-issue-audit-claude-20261102
+diffevidence-luna-analysis-preflight-sol-20261029
+diffevidence-luna-e2e-sol-20261029
+diffevidence-luna-errors-astra-20261029
+diffevidence-luna-production-sol-20261030
+diffevidence-luna-runtime-sol-20261029
+diffevidence-luna-summary-e2e-sol-20261029
+diffevidence-luna-summary-product-sol-20261029
+diffevidence-mechanism-holdout-astra-20261029
+diffevidence-mobile-workspace-20261103
+diffevidence-natural-holdout-astra-20261029
+diffevidence-next-direction-astra-20261030
+diffevidence-pipeline-redesign-claude-20261104
+diffevidence-pr49-report-audit-sol-20261030
+diffevidence-prompt-output-ab-root-20261105
+diffevidence-purpose-change-display-sol-20261103
+diffevidence-purpose-overview-20261103
+diffevidence-purpose-rows-claude-20261102
+diffevidence-purpose-rows-runtime-astra-20261102
+diffevidence-purpose-table-claude-20261030
+diffevidence-purpose-table-new-pr-20261031
+diffevidence-reader-comprehension-astra-20261030
+diffevidence-reader-row-display-sol-20261102
+diffevidence-report-delivery-claude-20261104
+diffevidence-report-scope-astra-20261031
+diffevidence-residual-semantics-astra-20261029
+diffevidence-row-selection-20261102
+diffevidence-row-style-astra-20261102
+diffevidence-rows-core-live-sol-20261103
+diffevidence-rows-prompt-cleanup-astra-20261102
+diffevidence-selection-writer-sol-20261029
+diffevidence-selective-e2e-sol-20261029
+diffevidence-selective-input-sol-20261029
+diffevidence-semantic-accuracy-research-astra-20261029
+diffevidence-service-reservation-50-20261103
+diffevidence-shared-evidence-summary-sol-20261029
+diffevidence-source-scope-20261031
+diffevidence-span-plan-live-sol-20261103
+diffevidence-stage-diagnosis-root-20261105
+diffevidence-summary-adoption-audit-astra-20261029
+diffevidence-summary-method-research-20261103
+diffevidence-summary-quality-claude-20261030
+diffevidence-ten-pr-cause-astra-20261030
+diffevidence-ten-pr-e2e-20261029
+diffevidence-terra-grounded-writer-20261101
+diffevidence-terra-reserve-50-20261103
+diffevidence-terra-service-production-20261103
+diffevidence-terra-ten-summary-20261101
+diffevidence-test-notes-live-sol-20261029
+diffevidence-test-notes-sol-20261029
+diffevidence-three-pr-model-compare-sol-20261029
+diffevidence-writer-answer-claude-20261104
+diffevidence-writer-contract-claude-20261104
+diffevidence-writer-contract-live-claude-20261104
+```
+
+확인한 근거 디렉터리: 69개. 새 보존 묶음이 생기면 항목의 근거와 이 목록을 함께 갱신한다.
+
+## I. 2026-11-09 구현 전 준비 — 모델 시험 아님
+
+- 요청: 불필요 파일을 명확히 분류하고 문서·자료·평가 데이터를 준비. 제품 구현은 다른 세션이 담당.
+- 기존과의 차이: E29의 고정 사례, E46/E49의 반복, E42의 formal facts, E53의 지침/완전수집 메타 시도를 새 방법으로 주장하지 않음. 이번에는 PR 본문 우선 비교 기준·일부 미확정/실제 충돌 구분·출처 메모 계약을 먼저 고정하고 구현용 일반 예제와 평가용 실제 사실을 분리함.
+- 근거: [단일 구현 인계](superpowers/plans/2026-11-09-source-fit-preimplementation.md), `eval/preimplementation-20261109/`의 파일 정리·정책 예제·평가 사실·소스 영수증·빈 채점표.
+- 파일: 1,209개 Git 목록의 의존/참조 조사. 26개 제거 권고, 15개 연결 해제 후 제거. 제품 파일 삭제 0.
+- 자료: 기존 PR 15개 head/base 일치 확인, 정확한 revision의 소스 39개 구간/파일 직접 열람, 사실 24개 source check. 사람 독립 검수 0, 새 holdout 0. 원문 전체를 저장하지 않고 SHA·해시·줄 범위·짧은 excerpt 보존.
+- 정정: E52의 기존 함수 ‘추가’ 오표현은 A Requests sample-2이며 BP가 아님을 최신 요약에 명시.
+- 상태/한계: 문서·평가 준비 완료, 제품 구현·모델 생성/count·학습·배포 0. 판정/가독성 개선 효과, 일반화, 반복 안정성은 미시험. 평가 사실표는 구현·탐색 힌트·prompt 예시로 전달하지 않음.
+
+
+### 2026-11-09 — source-fit A 구현 상태
+확정 source-fit-preimplementation 인계서 A만 로컬 구현·오프라인 확인: comparisonBasis는 기존 권한과 분리, optional sourceNotes/서버 authorReferences·legacy/서명/privacy 경계, 3상태 label/tone과 UI/Copy 정합. 지정194검사 중193통과/기존 UI 문구1실패 시작상태 재현, typecheck/diffcheck 통과. B 수집·파일정리·실모델 호출/재평가·채택/배포는 실행하지 않음. 구조·출처 검사 통과를 모델 정확도/독해 개선으로 집계하지 않음. 근거: /Users/jeonggyuju/.codex/artifacts/diffevidence-source-notes-A-sol-20261109/.
+
+### E54 · 2026-11-09 — source-fit A 실제 비교
+- 사전 지정 Starlette3724 EN/Vitest11516 KO/p-limit109 EN, 공통 Luna purpose/locate 고정→A전후 final+Terra rows. 6arm 중4수락/2공통guard 미실행.19generation/20count·I238820/O23651(R17668 포함), 로컬103.255원·unknown예약50원 별도 유지; 실제19generation 사용량 미확인0.
+- 감독자 exact SHA 재대조16/16 range hash 및 작성자snapshot/양arm packet 일치. 수락4개 명백한 새 핵심 모순/필수조건손실 미발견이나 비블라인드 소수 source-check로 일반정확도 아님. Starlette 본문169→209자, Vitest 본문+reader notes445→533자에 sourceNote91자 추가; 모델문장 합614→833자. Vitestunknown/supports 전후동일·메모는 이름차이만 선택, 핵심전달/정책개선 미입증.
+- 한계: Starlette 공통탐색에 새 comparisonBasis 메타 포함, 초기 singleton 오류를 유료재호출없이 복구. p-limit는 실제누적238820+보수적64000예약>300000으로 차단(다음exact count5784); guard변경/자동재시도 없음, 실패전체wall UNKNOWN. 반복·B수집·재튜닝·제품/운영/배포0. 기능구현과 의미성공 구분, 자동확대 안 함. 근거: A-live-sol-20261109/result.md·metrics.json·readableoutputs.md 및 /Users/jeonggyuju/.codex/artifacts/diffevidence-source-notes-A-eval-root-20261109/assessment.md.
+
+### 2026-11-10 — 시드 후보 채택 보류·기본 OFF (새 모델 시험 아님)
+- 기존 판단 보고서 `eval/blind-eval-seed-judgment-20261110/report.md` 기준: Black·Vue는 off부터 중요한 사실 누락이 없어 누락 감소 효과 미시험, Uvicorn·Fastify는 입력 동일로 처리 효과 비교 제외. 효용 채택 보류와 장기 무용성은 구분한다. 기존 E03–E14·E49의 추가 읽기 계열이며, 이번 변경은 새 수집 방식이나 재실험이 아니라 후보의 기본 실행 중단이다.
+- 사용자 감독·자율 진행 요청과 대상 파일 확인 후 기존 구현솔(gpt-6.1-sol/high)이 `localizePurpose`의 보충 읽기를 기본 OFF로 변경. 내부 `seedUnreadChangedHunks: true`에서만 기존 후보를 실행하며, 모델 읽기·선택·deterministic 최초 읽기·후보 코드·언어 실패 처리·40개 내비게이션·타입 테스트 분류는 보존.
+- 직접 확인: 시드 검사 15/15(기존 9·신규 6), 관련 132개 중 128통과·변경 전에도 실패한 4개(coverage 기대 2·UI 문구 1·언어 guard 1), 신규 실패 0. typecheck 통과. 감독자 해시 대조에서 소스·스크립트·설정 719개 중 지정 2파일만 변경, 나머지 717개 및 판단 보고서 불변. 기록은 이 파일과 work-log만 갱신. 검사·시작 snapshot·이번 diff: `/private/tmp/agentproof-seed-default-off-20261110-at9jdoy7/`.
+- 경계: 로컬 코드 기본값만 변경. 정확도·가독성·실제 비용 개선 미시험, 제품 모델 생성/count·네트워크 재실험·Astra·커밋·배포 0. 다른 기존 실패 수정과 새 보충 규칙·추가 평가는 이번 범위 밖이다.
+- 같은 날 사용자 후속 요청으로 남은 기존 기록 대조 완료: 원 보고서 §7과 `offline-followup-20261110.json`에 근거 22개를 추가했다. Black 759–760행의 넓은 비밀정보 마스킹이 294→278B 및 두 영수증의 hash/ID를 정확히 재현함을 확인했다. 당시 경로는 보존 코드 6개·helper freeze와 일치하는 강한 추정이며, 당시 개별 trace·판정에 미친 인과 영향은 UNKNOWN. Fastify 8쌍의 common 요청 hash는 일치하고 count3708≠provider3843(+135)로 HTTP200/completed 뒤 usage 검증에서 거부됨을 확인했다. 공급자 내부 원인은 UNKNOWN이며 시드 input동일·실패1/의미N/A 유지. confirmed23.369원·provider참고32.681원·lab hold274.691원은 별개다. 감독자 별도 재현 결과 일치, 62/62 검사·원본문 prefix·3,006개 제품/스크립트/원자료 및 공개 봉인 hash5개·Git 상태 보존 확인. 효과·반대근거·독해·운영·청구·표본/판정 인과·시간 분해의 부족 근거도 명시. 이번 후속은 제품/테스트 수정·품질 재실험·모델/count·네트워크·Astra·커밋·배포 0이며 이전 제품 테스트4실패는 그대로다.
+- 이후 확인된 정상 Python 소스 가림 오탐을 Sol/high로 수정(보고서§8). E36의 저장문장용 좁은 detector는 그대로 두고, 정확 revision `.py/.pyi` collector3곳에만 전용 마스킹을 사용한다. 일반 문장·비Python은 넓은 보호 유지, 인접·멀티라인·walrus·LF/CRLF 검사. 중간안 보호 회귀는 직접/독립보안검토1회로 발견 후 수정, 최종 감독43/43. 관련132/132(신규77), 합성1344건 보호비교5376회 회귀0·typecheck/diffcheck 통과. 최종전체4623통과/105skip/57실패 중56은 시작snapshot재현·1은 양쪽단독통과한 시간제한 실패로 원인/변경기인여부 미확정(중간전체2회+최종1회). 수정전278B·과거receipt2/2와 수정후294B·7행·원문hash일치를 분리 재현. 근거=`/private/tmp/agentproof-source-redaction-fix-20261110-v7zf02ke/`. 이는 수집 코드의 보존성 수정이며 모델품질/독해/비용 효과의 새 시험이 아니다. 기본OFF·원자료·점수·Git·Fastify검증 보존, Astra/제품모델/count/네트워크/재채점/커밋/배포0. 보충선택의 새 설계와 공급자 원인 자료는 별도로 남는다.
+
+### E55 · 2026-11-11 — 승인된 출시 게이트 평가, 실행 도중 중단
+
+- 이전 소수·기존 PR 시험과 달리 과거 참조 저장소까지 제외한 공개 병합 User계정20PR(소8/중8/대4, KO10/EN10, 저장소≤2)과 본문 한 문장 반례6개를 source gold·7항목 기준과 함께 출력 전에 봉인했다. 같은 운영 기본 Luna→Terra, seed OFF, fresh2회·52회 전체분모, 재시도0·추정상한3000원. 독립 사람 gold나 완전 외부 미노출은 주장하지 않는다.
+- 사용자 승인 로컬 baseline커밋=`afd9e320795ca15e7ffceecdf37c345eb47b6e97`; 실행 전 전체4693통과/105skip·타입검사 통과. 제품·프롬프트 튜닝 없이 실제 실행. 작업2개 closed 알림 뒤 프로세스 부재: 보고서7완료/1작성실패/1도중중단/43미실행. 9번째 Terra 작성 요청 사용량 미확정이어서 유료 실행 정지, 재개·재시도 없음. 종료 직접 원인·signal UNKNOWN.
+- generation58/count60(preflight2 포함), 사용량 확인분 로컬추정184.296원·미확정1건 최대예약365.760원·보수적 노출550.056원, 실제 청구 UNKNOWN. 중간 metrics/result의 Batch complete 문구와 run09 미실행 표시는 stale이므로 최종 상태로 인용하지 않는다.
+- 7개 감독자 점수만 봉인: 틀린부합/핵심사실오류/핵심누락0, 독립 저장점수0. 52회 정확도 통과 근거가 아니다. 부수 테스트 gold5개의 잘못된 포인터 부분만 UNSCORABLE, 핵심게이트 제외0·원gold불변. 중단 확인 중 마지막2개 채점 전 회차연결 일부 노출, 의미로 원조건 추정 가능·감독자 gold작성 등 블라인드 한계 공개. 반례map/독립결과 미열람.
+- 실제12장 독해자료는 총7보고서뿐이라 구성불가, 사람응답0·독해 미시험. 남은 일은 미확정 사용량 처리와 실행 재개 정책·닫힌 독립채점 작업 복구·미실행분·12장 자료다. 표본축소/중복대체/출시통과로 처리하지 않는다.
+- 근거=`/Users/jeonggyuju/.codex/artifacts/launch-gate-20261111-live-sol/`, `launch-gate-20261111-supervisor/{interruption-reconciliation.json,primary-score-seal-interrupted.json,pre-execution-seal.json}`. 중단후757 runtime파일·HEAD/index·실행기/사전봉인 불변. Astra·추가작업생성·push·배포0, 중단후 제품수정·새모델호출0. 이번 결과는 seed 효과 시험도, 새로운 읽기 설계의 개선 증거도 아니다.
+- 재개 전 로컬 복구 대조: SQL이벤트58예약/57정산/1미정산이 runtime58요청/57사용량확인/1미확정과 일치. 52건 known snapshot은 run08 저장본이며 마지막 요청의 정산을 증명하지 않는다. 응답ID·HTTP·usage 영수증 미보존으로 로컬에서 확정 불가, 실제 공급자 완료/청구는 UNKNOWN 유지. 읽기전용 근거=`launch-gate-20261111-supervisor/recovery-read-only.json`; 재시작/새호출/DB변경0.
+- 이후 사용자가 평가 중단 의도가 아니었음을 명시해 같은 두 Sol/high 작업에 재개 인계. 원래52계획/정답/코드 그대로 미시작43개만 이어가며, 도중중단run09는 재시도0·unknown최대365.760원 예약유지로분모52에남긴다. 같은3000원 상한·새unknown/접근/할당량 시정지. 재개용driving/회계artifact만별도동결하며원래봉인불변. 새로운읽기/프롬프트개선이나별도표본의재실험이아님.
+- 재개결과: run10–16각1회 뒤run16의기존탐색90초마감으로Luna usage미확정추가→전체정지. 최종12완료/3실패/1기존중단/36미실행(52분모).99generation/101count,확인추정328.540원+unknown최대402.336원=노출730.876원/3000,실청구UNKNOWN. run04·15는HTTP200후writer cannot_write, run16은locate/transport timeout90006ms. 원본재실행0·두번째자동재개0·제품/모델/프롬프트변경0.
+- 확보12개primary·secondary각봉인 후unblind/대조: 두채점자틀린부합0/핵심사실오류0/같은핵심누락1(C17의unstable-index가용성경계), 범주판정12/12일치·중재필요0. primary평균12.83/14(9–14), 모델독해점수를사람독해로대체안함. 반례완료1은unknown,나머지실패1/미실행10으로반례12회성능미검증. 출처·블라인드노출·원gold포인터5개오류와stage_unknown한계보존. 근거=`launch-gate-20261111-supervisor/{assessment.md,terminal-assessment.json,primary-score-seal-final.json,secondary-scores/SECONDARY-SCORES-SEALED.json,unblinding.json}`.
+- 이번회차는계속해도최대48/52완성으로95%기준미달; 결과를통과로바꾸지않음. 현재독해첫회차후보실제9/반례1이라반례3장부족. 실제ReportTopSummary/CSS기능화면·60초가림·HTML10flow검사만완료,정식12장/사람응답미완료. 목표는미실행36과독해자료까지그대로남으며새usage-stop처리가결정되기전유료반복없음. 최종runtime757·원본33/과거ledger116entry/봉인/HEAD/index불변,복구8·최종감사14통과. 문서정리외튜닝/Astra/push/배포0.
+
+- 잔여36회 계속 진행 결정: 원래52회 승인·사용자의 명시 계속 진행 의사 안에서 run17–52만각1회 수행하도록 기존 Sol/high 두 작업에 인계. 이전16상태·12점수/index/봉인불변, known328.540원+unknown최대402.336원 이월·상한3000·재시도0. 사후 실행 규칙 변경은 기존90초 locate/transport 마감만 실패/unknown최대예약으로 다음사례진행, 그외unknown·접근/할당량/예산/무결성/개인정보는정지. 제품/프롬프트/입력/정답/마감변경0, 별도resume2 runner/정책/봉인·phase2 index 사용. 감독자가 앞선봉인후독립결과와일부미실행조건연결을보았으므로후속primary의조건블라인드한계를명시; 독립critical채점에는map/primary미제공. 완료율미달유지·정식12장/사람응답미완료. 근거=launch-gate-20261111-supervisor/continuation36-decision.json.
+
+- 잔여14 계속 진행: resume2는run17–38각1회, 전체30완료/7실패/1과거중단/14미시작. run26은90초예외1회,run38은기존provider_timeout60000 locate/transport(60003ms)로정지. 확인749.758+unknown4최대475.488=노출1225.246원/3000,실청구UNKNOWN. 복구16/16·최종감사17/17,757runtime/72원본/HEAD/index보존. 30primary별도봉인9d040d79…db75e,신규secondary미열람. 원래52승인범위에서run39–52만기존두Sol/high작업에인계;두번째사후규칙확장은동일locate/transport의기존60초provider마감도최대예약/실패보존하에다음미실행진행,다른global-stop유지. 별도resume3/phase3 index,기존30불변;재시도·제품튜닝0. source helper의PR base와diff merge base혼동도공개고정두SHA의GitHub compare증명으로만허용하도록수정(실제인용1+가드8검사·구문통과),제품/원gold/점수불변. 근거=launch-gate-20261111-supervisor/{continuation14-decision.json,citation-helper-merge-base-fix.json}.
+
+- 최종52처리·자료준비 완료(2026-11-12): run39–52각1회, 전체43정상/8실패/1과거중단/0미실행·재시도0.301generation/303count(preflight2포함), 확인1061.662+unknown4최대475.488=노출1537.150원/3000,실청구UNKNOWN. 마지막회귀19/19·최종감사16/16·runtime757/원본180/과거SQL220/HEAD/index보존.43primary봉인2a2f1733…f6ed91·43secondary봉인3cef74ea…f7078d후대조:틀린부합0/핵심사실오류0,핵심누락합의1/판단차이1(사용자판정대기),범주42/43일치;원점수불변.완성률43/52=82.7%로50/52미달.반례11/12수락·불일치4/확인필요7·오부합0.정상36개180초이내·P50 120.666/P90 195.575/최대287.716초.첫회차사전순서실제8+반례4의실제상단표12장/비공개정답봉인,실제HTML10/10흐름검사·Chrome시작화면확인·응답0/독해미시험.남음은사용자독해와판단차이1건이며제품후속작업시작안함.최종근거=launch-gate-20261111-supervisor/{final-assessment.md,final-assessment.json,READER-PACK-SEALED.json};초기중단기록과구분.
+
+- E55 후속 연구 대조(2026-11-12, 새 모델 시험 아님): 원 상태52·보고서43개 재집계와 현재 제품SSR/상세복사14/14검사. 자연PR 크기별 미완성0/16·5/16·3/8, 반복13쌍 중 판정종류 변화4, 대형8회 중 미완성3·전체unknown4·supports행1. 반례11회 중 상단충돌 미표시4회 확인; ‘상세에도 없는1회’는 출처메모/목적/변경 설명에서 재현하지 못했다. 원 집계의 ‘모두 요청 유지’는 원 채점이 누락으로 표시하지 않았다는 범위로 정정. C14는 사전 major 구현사실 기준으로 후속감독자가 누락 채택해2로 판단하되 원 합의1/불일치1·원 점수/gold/봉인은불변. E39의 표시경계와 E54의 sourceNotes가 겹친 문제이며 새 요약 알고리즘의 성과가 아니다. 사용자 요청90초 표보며 작성 조건 유지·사람응답미측정·원60초 통과로 소급안함. runtime721/원평가103/원보고서43/HEAD/index보존, 제품/API/재실험/Astra/커밋/배포0. 제품수정 범위선택·재시도/대형PR정책은 별도 미결정. 근거=`launch-gate-20261111-supervisor/audit-followup-20261112.json`과 정정된 `final-assessment.md`; 정정 전 문서/원 final JSON은 보존.
+
+- E39/E54 표시 경계 후속 수정(2026-11-12, 모델 시험 아님): 사용자 ‘상단 표 판정 이유 표시’ 선택에 따라, 표시 판정이 supports가 아닌 행의 저장 sourceNotes·unconfirmed/미충족 추가요구를 전체 문장 그대로 접힌 표 아래에 노출하고 main Copy/Markdown과 맞췄다. 기존 상세의 작성자/코드 provenance·저장 계약·판정은 보존한다. 요약 지침 재교체나 새 facts 조립이 아닌 기존 기록의 노출 수정이며, 이유가 없는 경우 추론하지 않는다. 합성/관련69/69·typecheck·diffcheck, Chrome390/1280 가로넘침 없음·상세 닫힌 상태의 메모 표시 확인. 기존CSS·12장 표/키/60초 및90초 봉인 보존; 제품3파일만 변경·유료/재채점/재시도/Astra/커밋/배포0. 모델품질·완성률·사람독해 개선은 미측정. 근거=`/Users/jeonggyuju/.codex/artifacts/purpose-verdict-notes-20261112-root/`.
+
+- E39/E54 표시 후속 정리·독해 화면갱신(2026-11-13, 모델 시험 아님): 사용자 승인으로 메모 크기/여백·상세 중복과 전체 복사 중복을 다듬고 표시4파일을 `a9e680af`로 별도 로컬 커밋했다. 상세의 provenance·메모별 상단 링크와 상세만 복사의 원문은 유지한다. 전용 사유필드가 없는23행에도 관련 문구가 독자용 참고11/변경4/원분석8에 남은 것으로 분류했으며, 감독자의 위치 주석·작성 원인 미확정으로 기록했다. 기존43보고서·점수·정답을 바꾸지 않고 같은12장 주행 내용/순서가 byte동일한 새 표보며90초 자료를 별도 봉인했다. 분석baseline `afd9e320`과 화면baseline을 구분하고 이전노출을 기록한다. 최종전체4698통과/0실패/105skip·typecheck/diffcheck, 합성390/1280 UI확인·실제HTML 기능12/12. 원래111평가파일과43원보고서·두독해봉인 보존, 당시CSS bytes는 별도 archive로 보존(liveCSS 변경을 옛 봉인과 동일하다고 주장하지 않음). 사람독해·모델품질·완성률 개선 미측정, 출시미달43/52 유지. 유료/생성/재채점/재시도/Astra/push/배포0. 근거=`/Users/jeonggyuju/.codex/artifacts/reader-refresh-20261113/{reason-location-classification.json,reader-protocol.json,READER-DISPLAY-V2-SEALED.json,final-checks.json}`.
+
+## 2026-11-13 닫힌 진단·파생 부모 참조 경계 검사 (로컬 수정·4회 관찰 완료)
+- E11/E24/E50의 계약·진단 계열 후속. 기존 절수/닫힌 enum 테스트와 달리 실제 buildPurposeSources ID, 한 목적·두 절·개별참조32/2 고정에서 합집합32/33만 분리했다. 두 입력의 request/wire/normalize/local 검증은 모두 통과,33만 compiler proposal_shape로 거절됨을 재현. 과거run-42 원인은 확인하지 못했으며 과거 사유 복구로 취급하지 않음.
+- 최소 수정: explore 입력을 검증한 뒤 서버가 만든 부모 합집합에 legacy 모델입력의32개 한도를 재적용하지 않음. 절별32·총절32·출처 closure·중복·legacy 한도와 모델/프롬프트/예산/판정 불변. 같은 두 입력 모두 참조보존 컴파일 통과. 실제 POST 실패 로그3종 닫힌 필드와 민감값 비노출 포함 관련218/218·typecheck·diffcheck 통과.
+- 커밋586e74c0 뒤 목록·코드880파일·공식가격·64k/32768/최대9생성·Luna분석/Terra작성/high/default·재시도0·보충읽기OFF·전체300초를 사전동결. 자연PR소1·중2·대1 각1회: Click3917 KO(1파일)48.555초완료, Vitest11955 EN(6파일)89.001초완료, Vitest11779 KO(4파일)129.981초완료, Click3920 EN(33파일)49.258초실패. 대형의 닫힌 사유=assess/projection/purpose_summary_invalid, summaryFailure=limitation_enum; language/spec/cannotWrite 세부값은 UNKNOWN. 실패 추가수정/재호출 없음.
+- 신규분모4=완료3·실패1·미시작0, 첫시도완료. 총316.795초·생성24/count24+사전2·사용확정기반추정60.526원·신규미확정예약0. 과거확정추정1061.662+미확정4건최대예약475.488을 유지한 합산1597.676/3000원, 잔여1402.324원; 실제청구UNKNOWN. 호출별 실제64000입력/32768출력 최대노출로 보호하며 서비스50원예약을 최대비용으로 쓰지 않음.
+- 보호12검사·타임스탬프 조정후취소2·격리SQL7·최종대조15 통과. 과거52회/봉인/원자료/SQL/점수 불변·재호출0, 새원응답/코드/credential 불필요보관0. 원43/52와 새3/4는 별도이며 정확도/95%/출시개선 증거 아님. 구현·로컬실제관찰만 완료, 배포0. 근거=purpose-diagnostic-pilot-20261113-sol/{result.md,final-audit.json,boundary-before.json,boundary-after.json,execution-freeze.json,ledger.json,results/}; 남은패키지작업없음, 새대형실패는 후속근거로만 보존.
+
+
+### E56 · 2026-11-13–14 — A 계약 수정·B 단계 재요청의 실제 8입력 평가
+
+- E24/E55의 계약·완성 제어 후속. A는 실제 방출 한계 코드의 저장 enum 누락과 파생 부모 참조33개 재검증을 수정했고, B는 정산 증거가 있는 Luna purpose/assess 언어·일부 문자열 길이 오류만 같은 입력으로 단계별 추가1회 허용했다. C 탐색 마감·cannot-write 집계·판정/탐색/프롬프트·모델은 유지했다. 과거 원응답 부재로 당시 실패의 복구 원인을 재현한 시험은 아니다.
+- 사용자의 실제 평가 요청으로 기존 자연PR4개의 원 title/body/SHA/언어를 그대로 고정한 회귀군4와 새 자연PR소1·중2·대1을 분리했다. 생성 전에8입력·881런타임파일·가격·모델 주석 체크리스트·하네스27파일을 동결했다. HEAD586e74c0+미커밋A/B이며 같은 Luna/high 분석→Terra/high rows·default·보충읽기OFF·300초·총9회. 분석은 입력별1회, B 내부 재요청 외 수동 재실행0·원52회 재호출0이다.
+- 실제 결과: 회귀군4=첫시도3+복구1, 신규군4=첫시도4, 총8/8완료·실패/미시도0. Click3917 assess의 text/cyrillic 언어 거부 뒤 동일 wire·설정의 추가1회로 완료했다. 첫 탈락1.094원과 재요청1.254원은 서로 다른 SQL call ID로 정산됐고 최초 닫힌 오류도 보존됐다. purpose/문자열 길이 재요청은 발생하지 않아 효과 UNKNOWN. 이전 limitation_enum으로 실패한 Click3920은 metadata 누락26개를 명시한 limited 보고서로 반환됐다. 새 대형 Vitest11612도 실제 후보42/노출40/누락2의 한계를 보존했으며 두 행 모두 unknown·전체unclear였다. 형식 완성을 판정 성공으로 세지 않는다.
+- 시간/회계: 각46.678–149.067초, pipeline합712.549초·배치713.616초. generation45/count45+무료사전2, 입력273133·출력45445(탈락 시도 포함), 신규 확정사용량 추정137.921원·신규unknown예약0. 기존1597.676원(과거unknown최대475.488원 포함)을 그대로 이월한 누적노출1735.597/3000원·잔여1264.403원, 실청구UNKNOWN. 입력/출력 최대비용과 캐시 가산을 매 호출 전에 검사했으며 제품50원 예약을 최대값으로 쓰지 않았다.
+- 검증/한계: 하네스14·격리SQL7·최종불변20 통과. 감독자가 별도 정수 계산으로45비용·합계, SQL45개 정산/8scope종료·중복없는call ID·동일payload와두비용·보고서hash·과거장부·881런타임/27동결파일 보존을 대조했다. 소스는30참조 중15범위를 제한적으로 다시 읽은 모델 주석이며 사람gold/정확도 점수가 아니다. 생성 전 체크리스트의 explicit/generated HEAD 혼동1개를 원본 보존 후 별도 공개했다. 보조GitHub요청4건의HTTP/시간은UNKNOWN이다. 이들을PR신선도 실패로 묶었던 초기감사도 원본을 보존하고,32건의고정PR메타데이터HTTP200검사와구분했다. 일반95%·출시합격·사람독해 개선은 미입증이다.
+- 감독자 표시 대조: 저장 보고서4개의 실제Markdown을 확인했다. 신규대형의 두unknown행과 소스 한계가 유지됐다. Click3917은 원문activate에 대응한 상세 intentMembers의‘활성화’와 상단의‘비활성화/catch_exceptions=False’가 함께 남는다. 원문·소스 표현 차이의 표시 적정성은 이번 제한 점검으로 판정하지 않았고 오류0으로 집계하지 않는다.
+- 근거=`/Users/jeonggyuju/.codex/artifacts/purpose-contract-retry-pilot-20261113-sol/{result.md,final-audit.json,final-audit-initial.json,ledger.json,quality-checklist.json,quality-findings.json,post-source-checks.json,reports/,results/}`. 실행 중 제품/문서/Git·원자료 변경0, 종료 후 감독자가 이 이력과work-log만 갱신했다. 추가 모델 실행·튜닝·커밋·push·배포 없이 이번8입력 평가를 완료했다.
+
+
+### E57 · 2026-11-14 — Astra 대형PR unknown 경계 진단 (제품 수정 없음)
+
+- 사용자 요청: 새 대형 보고서의 두unknown 원인을 Astra로 조사하고 일반 결함이 확인되면 최소 수정·검증까지 진행. 기존 Astra/max/priority 작업 재사용, 별도 작업자/리뷰체인 없이 수행했다. E56의 fresh-04 한 건과 exact SHA 자료만 사용했고 평가 gold/체크리스트의 결론은 근거로 쓰지 않았다.
+- 확인한 첫 공백: locate가 원문4구간을 확보한 뒤2번째 호출에서 종료했다. purpose1/locate2/assess1/writer1=5호출, selectionSources4개/7196B, raw blob47864B. 설정 mode→enabled 해석의 resolveConfig.ts와 lazy import의 orchestrator.ts는 노출된 변경 파일이지만 unread였다. runner.ts는85–100행만선택돼 같은다운로드blob의117–133행종료처리가evidence밖이었다. metadata40개 제한으로 빠진2개base테스트파일이 해당 미수집의 원인은 아니었다. 24읽기/16evidence/48KB packet/9호출·시간 상한 소진에 의한 종료 증거는 없었다.
+- 전달/판단 구분: Astra의 exact-tree·기록된4범위 오프라인 재구성에서 실제 repository→execute→select→purposeProviderInput의 evidence4개 ID/content/hash와collectionFacts가일치했다고 보고했다. 일반 전송 유실 결함은 재현되지 않아 제품/테스트수정0. assess selectionSlots=0 로그는 localization.selectionSources만세는하네스계측으로, 실제q.evidence가빈것이라는증거가아니다. 선택종료stopReason/원요청본문/모델raw응답이 없어 정확한 판단 귀속은UNKNOWN이다.
+- 범위/한계: 원문printed timeline을기존UI보존으로강화한경로도미확정이다. 원래출력timeline consumer2파일은base/head같고변경목록밖이므로현재changed-only정책으로읽을수없다. E03–E14/E54의과거추가읽기·기본OFF시도와구분해, 이번에는수집누락진단까지만했다. 두unknown이반드시supports여야한다거나추가읽기정책의효과를입증한것이아니다.
+- 검증/상태: Astra보고=기존2파일13PASS·src/lib diffcheckPASS, 제품/테스트·유료생성/count·Git조작0. 감독자는당시5호출/4evidence·핵심파일unread·정상no-action선택의break코드와pilot대비purpose런타임23파일hash일치를직접대조했다. 기존A+B와원자료·점수보존. 종료정책/프롬프트변경또는범위밖consumer읽기는아직미구현이며구체적제품정책선택이남는다. 조사결과를새알고리즘/해결완료로부르지않는다.
+- 근거=`/Users/jeonggyuju/.codex/artifacts/astra-large-unknown-20261114/result.md`, E56의`reports/fresh-04.json`·`results/fresh-04.json`·baseline hash. 감독자종료기록외제품/추가평가작업은시작하지않았다.
+
+### E58 · 2026-11-14 — 기존 예산 안의 탐색 종료 지시문 보강 (구현·모의 계약 검사)
+
+- 사용자 승인: Astra 설계→Sol 구현. 기존 Astra/max와 Sol6.1/high 작업을 순서대로 재사용했다. E03–E14의 추가 읽기 구조나 E54의 보충 읽기를 재도입한 것이 아니라, 현재 changed-file-only locate의 기존 선택/읽기 분기에 주는 지시문만 보강했다.
+- 구현: `purpose-provider.ts`의 explore_final_v1/locate prefix 한 곳. 판정·근거 설명을 바꿀 중요한 미확인 질문과 구체적인 허용 target/range, 읽기 여유가 남으면 해당 구간을 요청하도록 안내한다. 근거가 충분하면 selected, 읽을 대상이 없으면 unresolved, 구체적 후속 읽기가 알려진 한도에 막히면 budget을 사용한다. 반대 근거도 충분한 근거일 수 있고 특정 판정을 유도하지 않으며, 이미 제공된 구간을 다른 절에 연결하려고 다시 읽지 않는다.
+- 경계: Protocol suffix·다른 단계 지시문·기존 A+B 제품 바이트를 시작 dirty 상태와 대조해 보존했다. 서버 루프/JSON/권한/정산/취소/freshness·changed-only 범위·4 locate/총9호출·기존 읽기/시간/비용 상한은 변경하지 않았다. 새 필드·최소 라운드 강제·범위 밖 파일 읽기·판정 변경은 없다. 지시문 길이와 조건부 후속 읽기로 실제 시간·비용이 늘 수 있으며 상한 유지와 실제 사용량 동일은 구분한다.
+- 검증 VERIFIED: 실제 mock provider count/generate 각1회의 지시문·입력·schema 일치와 요청 불변, 기존 wire 검증. 일반 공유 소스 fixture에서 조기 선택2호출/후속 읽기 후 선택3호출, 두 경우 blob 다운로드2회·누적 evidence 보존 확인. 감독자 diff 검토로 빠진 기존 두 clauseId의 동일 구간 중복 요청 회귀를 같은 조기 선택 분기에 복원했다. 최종5파일208/208·typecheck·diffcheck 통과 원출력을 대조했고, 보완 직전/직후1288파일 중 해당 테스트만 변경된 해시 검사도 확인했다. 전체 suite는 prompt 한 곳 변경이라 반복하지 않았다.
+- 한계/상태: 모의 응답은 기존 경로 호환성을 확인할 뿐 모델의 공백 발견·종료 판단 능력을 입증하지 않는다. 서버가 의미적 충분성을 강제하지 않으며 실제 unknown 감소·정확도·완성률·비용 효과는 UNKNOWN. 새 유료 generation/count·평가 재실행·Git 조작·배포0, 미커밋·남은 구현 blocker 없음. E56의8/8은 이번 지시문 변경 전 결과로 유지한다.
+- 근거: 설계=`/Users/jeonggyuju/.codex/artifacts/astra-large-unknown-20261114/termination-design.md`; 구현=`src/lib/purpose-provider.ts:188`, 직접검사=`purpose-provider.test.ts:81`, `purpose-diff-first.test.ts:156`. 실행 원출력은 기존 Sol session `01a1d4cc-8c19-79a1-bf5b-e0492e5ffe63`의 2026-11-14 최종 검사 기록이다. 별도 하네스/보고서 파일은 만들지 않았다.
+- 후속 로컬 고정: 사용자 커밋 요청으로 `80a604dc`에 탐색 지시문 prefix·직접 테스트2파일·이번 work-log 항목만 포함했다. 기존 A+B와 다른 미커밋 자료는 제외·보존했고 push/배포는 하지 않았다. 208검사는 A+B가 포함된 활성 worktree 결과이며 이 분리 커밋만 별도 체크아웃해 재검사한 결과는 아니다.
+
+### E59 · 2026-11-14 — 최신 실제8보고서의 사용자 독해 페이지 (응시 전)
+- 사용자 요청으로 E56의 저장 보고서8개를 현재 ReportTopSummary의 접힌 상단 표 그대로 다시 렌더했다. E39/E54의 표시·기존 보면서90초 작성 방식을 재사용한 자료 제공이며, 새 모델 실험이나 E58 종료 안내의 실제 품질 검증이 아니다. 시작 화면과 응답 JSON에 E58 적용 전 생성물임을 명시했다.
+- 8장9행·읽기/작성 합계90초·표 계속 표시·이전 노출 체크·응답JSON 다운로드. 정답키·사전 품질 주석을 페이지에 넣지 않고 자동 채점하지 않는다. 기존12장·원보고서·원점수는 그대로 보존한다.
+- 기능12/12 통과(실제HTML 스크립트, 가상시계/DOM)·native Chrome의 시작 화면 직접 확인. 사용자 타이머 미시작·응답0, 독해/정확도/개선 효과 미측정. 제품 편집·유료 generation/count·Git 조작0. 근거=`/Users/jeonggyuju/.codex/artifacts/reader-latest-8-20261114/{reading-evaluation.html,reader-visible-90s-flow-checks.json}`. 브라우저에 http://127.0.0.1:8768/reading-evaluation.html 을 열어 제공했다.
+- E59 모바일 제공 후속: 사용자가 다른 Wi-Fi의 휴대폰 접속을 명시해 기존 HTML만 임시 HTTPS 터널로 제공했다. iPhone UA 외부200·원HTML bytes 동일, gzip·타 경로404 확인. 자료/문항·제품·모델 변경0이며 새 평가 결과로 집계하지 않는다. 연결 근거=`reader-latest-8-20261114/mobile-share-check.json`; 링크는 터널 실행 중에만 유효하다.
+
+### E60 · 2026-11-14 — 최신8보고서의 요청·소스 정확성 대조
+- 요청/범위: 사용자가 화면의 내용이 잘 읽힌다는 의견을 주고 정확도를 조사해 표로 요청했다. E56의8보고서9행을 원 요청·고정 head/base 소스와 대조했다. 비정형 가독성 피드백이며 정식90초 응답/독해 점수가 제공된 것은 아니다. E58 적용 후 새 생성/품질 개선 시험과 구분한다.
+- 직접 확인: GitHub 현재 PR8개의 title/body/head가 동결 입력과 모두 일치. 인용30범위/27파일을 정확 리비전에서 읽고 범위 유효30/30 확인, 누락 질문에 대응하는 추가7파일 조회. 실제 renderer의 상단6부합/3확인필요와 내부 core7supports/2unknown을 구분했다. 인용 위치의 존재나 확정 판정 비율은 정확도율이 아니다.
+- 정적 대조 결과:5보고서의 검토한 핵심 사실 일치. Click3917은 구현 설명의 False가 소스와 맞지만 원문 activate를 최종 목적의 비활성화로 조용히 바꾼 차이를 확인했다. 자동으로 오부합1건으로 집계하지 않고 원문 충실성 위험으로 남긴다. pytest15374는 raw ID 설명이 맞고, 실제 추가된 changelog를 unread라 유보한다. Vitest11612도 mode→enabled 변환과 lazy load 소스가 존재하며 당시 미수집이었다. 원문의 printed timeline을 상세에서 UI 질문으로 다룬 범위 차이도 표시했다. 이 확인이 모든 유보를 supports로 소급 변경하는 근거는 아니다.
+- 한계: 이번 검토 문장에 소스와 반대인 구현 설명을 발견하지 못했으나 전체 정확도100% 주장은 하지 않는다. 모델 보조 정적 대조이며 독립 사람gold·반례·새버전 반복 비교·대상 실행/성능 검증이 없다. 원점수/보고서/사용자 페이지·제품 변경0·유료generation/count·테스트 반복·Git 조작0. 새 수정은 시작하지 않았다.
+- 근거=`/Users/jeonggyuju/.codex/artifacts/latest-8-source-accuracy-20261114/audit.json`(판정별 이유·고정 소스 URL·인용범위·원보고서hash, 원문 코드 비보관).
