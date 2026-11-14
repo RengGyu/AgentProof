@@ -1,4 +1,5 @@
 import {assertPurposeLanguage} from './purpose-language';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {purposeDeadline} from './purpose-timeout';
 import Ajv from 'ajv';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
@@ -30,6 +31,22 @@ export interface PurposeProviderRequest {
     inventory?: string[];
 }
 export type PurposeProvider = (request: PurposeProviderRequest, signal: AbortSignal) => Promise<unknown>;
+/** Process-private proof for this exact invocation, never a response/request JSON field. */
+export type PurposeProviderCompletion = {usageKnown:true;settlementConfirmed:true;requestHash:string;payloadHash:string;raw?:unknown;valueHash?:string;failure?:unknown};
+type CompletionContext={active:boolean;expectedPayloadHash?:string;completion?:PurposeProviderCompletion};
+const completionScope=new AsyncLocalStorage<CompletionContext>();
+/** Cloning a request cannot drop a retry guard; parallel invocations own separate contexts. */
+export function createPurposeProviderInvocation(expectedPayloadHash?:string) {
+    const context:CompletionContext={active:true,expectedPayloadHash};
+    return {
+        run<T>(work:()=>Promise<T>):Promise<T> {
+            return completionScope.run(context,async()=>{
+                try{return await work();}finally{context.active=false;}
+            });
+        },
+        completion:()=>context.completion,
+    };
+}
 /** Explicit per-stage assignment. No fallback, checker or model-selected routing. */
 export function createStagedPurposeProvider(providers: {
     purpose: PurposeProvider;
@@ -202,12 +219,14 @@ export function createPurposeProvider(options: {
         payloadHash: string;
     }) => void;
 }): PurposeProvider {
+    options={...options};
     const fetchFn = options.fetchFn ?? fetch;
     return async (request, parentSignal) => {
         const diagnosticCall=nextAnalysisDiagnosticCall();
         let deadline:ReturnType<typeof purposeDeadline>|undefined;
         let phase:PurposeFailurePhase='setup', providerHTTPStatus:number|null=null, failureCode:string|undefined;
         let providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
+        let completion:PurposeProviderCompletion|undefined;
         try {
         if (!options.contractConfirmed)
             throw new Error('purpose_account_contract_unconfirmed');
@@ -225,6 +244,8 @@ export function createPurposeProvider(options: {
         const maxOutputTokens = fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
         const countBody = JSON.stringify(common), generateBody = JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
+        const requestHash=purposeHash(request),payloadHash=purposeHash(generateBody),observation=completionScope.getStore();
+        if(observation&&(!observation.active||observation.expectedPayloadHash&&observation.expectedPayloadHash!==payloadHash))throw new Error('purpose_provider_assignment_conflict');
         const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` };
         // Match the existing operational analysis: purpose/final share its remaining 300s;
         // exploration still has its 60s call and 90s locate deadlines.
@@ -288,6 +309,11 @@ export function createPurposeProvider(options: {
         analysisDiagnostic('provider_budget','success',()=>({purposeStage:request.stage,usageKnown:known,counts:{call:diagnosticCall,budgetedCallMs:performance.now()-start,inputTokens:usage?.input??null,outputTokens:usage?.output??null}}));
         if (!known)
             throw new PaidBudgetError('purpose_usage_unconfirmed');
+        // paidProviderCall has returned through successful app settlement, and
+        // known excludes null-charge usage. Unsupported adapters cannot mint this proof.
+        if(observation?.active&&options.model===LUNA_PURPOSE_PROFILE.model&&!request.directReport&&(request.stage==='purpose'||request.stage==='assess')){
+            completion={usageKnown:true,settlementConfirmed:true,requestHash,payloadHash};observation.completion=completion;
+        }
         await authorize();
         phase='parse';
         return timeLocateSync('provider_parse',()=>{
@@ -299,13 +325,17 @@ export function createPurposeProvider(options: {
         try { parsed = JSON.parse(textOutput); }
         catch { throw new Error('purpose_provider_schema'); }
         if(request.stage==='purpose'&&request.flow==='explore_final_v1')parsed=normalizePurposeExploreWire(parsed);
+        if(completion)completion.raw=structuredClone(parsed);
         if (!final && request.flow === 'explore_final_v1' && !new Ajv().compile(schema)(parsed)) throw new Error('purpose_provider_schema');
         const languageCheck = (value: unknown) => assertPurposeLanguage(value, resolveReportLanguage(request.reportLanguage), {sources: request.sources, evidence: request.evidence});
         if (request.stage === 'purpose' && (request.flow === 'explore_final_v1' || new Ajv().compile(schema)(parsed))) languageCheck(parsed);
         signal.throwIfAborted();
-        return request.directReport ? request.directRead ? parseDirectReportNext(parsed,request.directReport,request.directRead) : projectDirectReport(parsed,request.directReport) : final ? request.finalFormat ? parsePurposeUnitsWire(parsed, request.finalFormat, languageCheck) : parsePurposeFinalWire(parsed, languageCheck) : parsed;
+        const proposal=request.directReport ? request.directRead ? parseDirectReportNext(parsed,request.directReport,request.directRead) : projectDirectReport(parsed,request.directReport) : final ? request.finalFormat ? parsePurposeUnitsWire(parsed, request.finalFormat, languageCheck) : parsePurposeFinalWire(parsed, languageCheck) : parsed;
+        if(completion)completion.valueHash=purposeHash(proposal);
+        return proposal;
         });
         } catch(error) {
+            if(completion)completion.failure=error;
             // Budget admission/settlement errors take precedence over a provider usage discriminator.
             if(error instanceof PaidBudgetError && error.code!=='purpose_usage_unconfirmed') {
                 failureCode=undefined; if(error.code!=='budget_call_timeout')phase='budget';

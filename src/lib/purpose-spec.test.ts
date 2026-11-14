@@ -4,11 +4,16 @@ import {annotatePurposeFailure,logPurposeFailure,purposeFailureDiagnostic} from 
 import type {PullRequestInput} from './types';
 import Ajv from 'ajv';
 import {purposeRequestSchema,purposeWireSchema} from './purpose-provider';
-import {normalizePurposeExploreWire,isPurposeExploreProposal,isPurposeProposal} from './purpose-contract';
+import {normalizePurposeExploreWire,isPurposeExploreProposal,isPurposeProposal,purposeHash} from './purpose-contract';
+import {assessPurpose} from './purpose-assessment';
+import {generateVerificationReportV2FromInput} from './verifier';
+import {createHash} from 'node:crypto';
+import {capturePurposeDiffIndex} from './purpose-github';
 
 const input:PullRequestInput={title:'Preserve work',description:'Keep pending work.',taskText:'',changedFiles:[],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:'a'.repeat(40),baseSha:'b'.repeat(40),evidenceCapturedAt:'2026-11-13T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
-it.each([32,33])('preserves a server-derived parent union of %s valid refs through the actual explore contracts',union=>{
- const current={...input,description:Array.from({length:33},(_,i)=>`- Preserve independently specified behavior number ${i+1}.`).join('\n\n')};
+it.each([32,33])('preserves a server-derived parent union of %s valid refs through compile and assess revalidation',async union=>{
+ const current={...input,repositoryPrivate:false,url:'https://github.com/acme/work/pull/8',changedFiles:[{path:'work.ts',status:'modified' as const,patch:'@@ -1 +1 @@\n-old\n+new'}],description:Array.from({length:33},(_,i)=>`- Preserve independently specified behavior number ${i+1}.`).join('\n\n')};
+ capturePurposeDiffIndex(current,current.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:current.sourceProvenance!.baseSha!,diffBaseSha:current.sourceProvenance!.baseSha!,headSha:current.sourceProvenance!.headSha!});
  const sources=buildPurposeSources(current),ids=sources.spans.map(s=>s.id),ajv=new Ajv();
  expect(sources.complete).toBe(true);expect(ids.length).toBeGreaterThanOrEqual(33);
  const clause=(sourceRefs:string[],expectedObservable:string)=>({sourceRefs,expectedObservable,conditions:[],exceptions:[],obligation:'required' as const,evidenceNeed:'static' as const});
@@ -21,11 +26,39 @@ it.each([32,33])('preserves a server-derived parent union of %s valid refs throu
  expect(spec.goals[0].clauses.map(c=>c.sourceRefs)).toEqual(value.goals[0].clauses.map(c=>c.sourceRefs));expect(value).toEqual(before);
  const legacy={goals:[{sourceRefs:ids.slice(0,union),clauses:value.goals[0].clauses}],contextRefs:sources.spans.slice(union).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]};
  expect(isPurposeProposal(legacy)).toBe(union===32);
+ if(union===32)expect(compilePurposeSpec(current,legacy).goals[0].sourceRefs).toHaveLength(32);
  if(union===33)expect(()=>compilePurposeSpec(current,legacy)).toThrow('purpose_spec_invalid');
  const overflow=structuredClone(value);overflow.goals[0].clauses[0].sourceRefs=ids.slice(0,33);
  expect(isPurposeExploreProposal(overflow)).toBe(false);expect(()=>compilePurposeSpec(current,overflow,'explore_final_v1')).toThrow('purpose_spec_invalid');
  const unknown=structuredClone(value);unknown.goals[0].clauses[0].sourceRefs[0]='unknown_ref';
  expect(()=>compilePurposeSpec(current,unknown,'explore_final_v1')).toThrow('purpose_source_closure');
+ const content='export const work = true;',blobSha=createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex');
+ const backend={manifest:async(_side:unknown,revision:string)=>({repository:'acme/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'work.ts',blobSha,size:Buffer.byteLength(content),mode:'100644' as const}]}),readBlob:async(e:{path:string},revision:string)=>({path:e.path,revision,blobSha,content,bytesRead:Buffer.byteLength(content),complete:true})};
+ const provider=vi.fn(async(q:any)=>q.stage==='purpose'?value:{clauses:q.spec.goals.flatMap((g:any)=>g.clauses.map((c:any)=>({clauseId:c.id,implementation:'unknown',testRelation:'unknown',evidenceRefs:q.evidence.map((e:any)=>e.id),counterEvidenceRefs:[],changeObservations:[{basis:'model_interpretation',text:'The changed source preserves work.',evidenceRefs:q.evidence.map((e:any)=>e.id)}],testObservations:[],remainingQuestions:[]})))});
+ const run=(frozenSpec?:typeof spec)=>assessPurpose(current,generateVerificationReportV2FromInput(current),{mode:'advisory',flow:'explore_final_v1',reportLanguage:'en',provider,frozenSpec,readCurrentInput:async()=>current,localization:{mode:'hunk',backend}});
+ for(const frozen of [false,true]){
+  const result=await run(frozen?spec:undefined);
+  expect(purposeHash(result.spec)).toBe(purposeHash(spec));expect(result.spec!.goals[0].sourceRefs).toHaveLength(union);
+  expect(result.report.purposeAssessmentSummary?.flow).toBe('explore_final_v1');
+ }
+ for(const tamper of [
+  (s:typeof spec)=>{s.goals[0].sourceRefs[0]='unknown_ref';},
+  (s:typeof spec)=>{s.goals[0].clauses[0].sourceRefs[0]='unknown_ref';},
+  (s:typeof spec)=>{s.goals[0].sourceRefs.reverse();},
+  (s:typeof spec)=>{s.goals[0].clauses[0].id='pc_'+'0'.repeat(24);},
+  (s:typeof spec)=>{s.sourceBundleHash='0'.repeat(64);},
+ ]){
+  const forged=structuredClone(spec);tamper(forged);provider.mockClear();
+  await expect(run(forged)).rejects.toThrow(/purpose_(source_closure|frozen_spec_mismatch)/);expect(provider).not.toHaveBeenCalled();
+ }
+});
+it.each([32,33])('keeps the total clause boundary at32 across multiple explore goals (%s clauses)',count=>{
+ const sources=buildPurposeSources(input),sourceRefs=[sources.spans[0].id];
+ const clauses=Array.from({length:count},(_,i)=>({sourceRefs,expectedObservable:`Preserve independently observable behavior ${i}.`,conditions:[],exceptions:[],obligation:'required',evidenceNeed:'static'}));
+ const value={goals:[{clauses:clauses.slice(0,16)},{clauses:clauses.slice(16)}],ambiguities:[]};
+ expect(isPurposeExploreProposal(value)).toBe(true);
+ if(count===32)expect(compilePurposeSpec(input,value,'explore_final_v1').goals.flatMap(g=>g.clauses)).toHaveLength(32);
+ else expect(()=>compilePurposeSpec(input,value,'explore_final_v1')).toThrow('purpose_spec_invalid');
 });
 function proposal() {
  const sources=buildPurposeSources(input),ref=sources.spans[0].id;

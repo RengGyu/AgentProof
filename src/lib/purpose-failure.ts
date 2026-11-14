@@ -70,6 +70,15 @@ export function logPurposeFailure(error:unknown, correlation?:string|null, ancho
  console.warn('agentproof_purpose_failure',JSON.stringify({...purposeFailureDiagnostic(error,correlation),...safeAnchor}));
 }
 
+/** A consumed, settled attempt failed; this is not a terminal request failure. */
+export function logPurposeAttemptFailure(error:unknown, context:{stage:'purpose'|'assess';callsUsed:number;reason:'language'|'purpose_prose_shape'|'assess_prose_shape';requestHash:string;payloadHash:string}) {
+ const record={event:'attempt_failed' as const,stage:context.stage,attempt:1 as const,decision:'retry' as const,
+  retryReason:context.reason,origin:'model_output' as const,usageKnown:true,settlementConfirmed:true,
+  callsUsed:context.callsUsed,requestHash:context.requestHash,payloadHash:context.payloadHash,failure:purposeFailureDiagnostic(error)};
+ console.warn('agentproof_purpose_attempt_failure',JSON.stringify(record));
+ return record;
+}
+
 /** Only fixed provider discriminators, never arbitrary message/type/param or body. */
 export function closedProviderFailure(body:unknown):string|undefined {
  const code=(body as {error?:{code?:unknown}}|null)?.error?.code;

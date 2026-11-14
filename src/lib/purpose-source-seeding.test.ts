@@ -1,19 +1,63 @@
 import {it,expect,vi} from 'vitest';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
 import {createPurposeRepository} from './purpose-repository';
 import {capturePurposeDiffIndex} from './purpose-github';
 import {localizePurpose} from './purpose-localization';
 import {buildPurposeSources,compilePurposeSpec} from './purpose-spec';
 import type {PullRequestInput} from './types';
+import {assessPurpose} from './purpose-assessment';
+import {generateVerificationReportV2FromInput} from './verifier';
+import {isPurposeSummary,purposeSummaryFailure,PURPOSE_DIFF_LIMITATIONS} from './purpose-summary';
+import {projectPurposeSummary} from './purpose-contract';
+import {prepareTenantDetailReportForStorage} from './server-report-store';
+import {projectTenantPersistedReport,validateTenantPersistedReport} from './tenant-report-validation';
 const head='a'.repeat(40),base='b'.repeat(40),signal=()=>new AbortController().signal;
 async function setup(count=17,extras:Record<string,string>={},maxReads=24,patches:Record<string,string>={}){
  const data:Record<string,string>=Object.fromEntries(Array.from({length:count},(_,i)=>[`src/unit-${String(i).padStart(2,'0')}.ts`,Array.from({length:120},(_,n)=>`export const item${n} = ${n};`).join('\n')]));Object.assign(data,extras);
  const input={title:'Retain pending work',description:'Preserve work until complete.',taskText:'',url:'https://github.com/acme/queue/pull/1',repositoryPrivate:false,changedFiles:Object.keys(data).map(path=>({path,status:'modified',patch:patches[path]??'@@ -1,2 +1,2 @@\n-old\n-old\n+new\n+new'})),checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:'2026-11-09T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}} as PullRequestInput;
  capturePurposeDiffIndex(input,input.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:base,diffBaseSha:base,headSha:head});const sources=buildPurposeSources(input),spec=compilePurposeSpec(input,{goals:[{sourceRefs:[sources.spans[0].id],clauses:[{sourceRefs:[sources.spans[0].id],expectedObservable:'Retain pending work',conditions:[],exceptions:[],obligation:'required',evidenceNeed:'behavioral'}]}],contextRefs:sources.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]});
  const entries=Object.entries(data).map(([path,content])=>({path,blobSha:createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex'),size:Buffer.byteLength(content),mode:'100644' as const}));
- const readBlob=vi.fn(async(e:any,revision:string)=>({path:e.path,revision,blobSha:e.blobSha,content:data[e.path],bytesRead:Buffer.byteLength(data[e.path]),complete:true}));const repo=await createPurposeRepository(input,{manifest:async(_s,revision)=>({repository:'acme/queue',revision,treeSha:'d'.repeat(40),complete:true,entries}),readBlob},{signal:signal(),maxReads});return {input,spec,repo,readBlob,clauseId:spec.goals[0].clauses[0].id};
+ const readBlob=vi.fn(async(e:any,revision:string)=>({path:e.path,revision,blobSha:e.blobSha,content:data[e.path],bytesRead:Buffer.byteLength(data[e.path]),complete:true}));const backend={manifest:async(_s:unknown,revision:string)=>({repository:'acme/queue',revision,treeSha:'d'.repeat(40),complete:true,entries}),readBlob};const repo=await createPurposeRepository(input,backend,{signal:signal(),maxReads});return {input,spec,repo,backend,readBlob,clauseId:spec.goals[0].clauses[0].id};
 }
 const select=(id:string,refs:string[])=>({actions:[],clauses:[{clauseId:id,evidenceRefs:refs,counterEvidenceRefs:[]}],stopReason:'selected'});
+it('keeps statically emitted limitation codes compatible with stored summaries across the current producer chain',()=>{
+ // Inspect emission expressions, not every string/comment or a copied code catalog.
+ // Dynamic forwarding (limit(reason), ...collector.limitations) is covered at its
+ // producers below; arbitrary runtime strings/new modules or sink names are outside this static check.
+ const producers=['purpose-repository','purpose-localization','purpose-evidence','purpose-github','purpose-test-evidence','purpose-assessment'];
+ const allCodes=new Set<string>();
+ for(const producer of producers){
+  const file=ts.createSourceFile(producer+'.ts',readFileSync(new URL('./'+producer+'.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
+  const codes=new Set<string>();
+  const collect=(node:ts.Node):void=>{
+   if(ts.isStringLiteral(node))codes.add(node.text);
+   else if(ts.isArrayLiteralExpression(node))node.elements.forEach(collect);
+   else if(ts.isConditionalExpression(node)){collect(node.whenTrue);collect(node.whenFalse);}
+   else if(ts.isSpreadElement(node)||ts.isParenthesizedExpression(node)||ts.isAsExpression(node))collect(node.expression);
+   else if(ts.isPropertyAccessExpression(node)&&ts.isIdentifier(node.expression)&&node.expression.text==='PURPOSE_DIFF_LIMITATIONS'){
+    expect(Object.hasOwn(PURPOSE_DIFF_LIMITATIONS,node.name.text)).toBe(true);
+    codes.add(PURPOSE_DIFF_LIMITATIONS[node.name.text as keyof typeof PURPOSE_DIFF_LIMITATIONS]);
+   }
+  };
+  const visit=(node:ts.Node):void=>{
+   if(ts.isCallExpression(node)){
+    const target=node.expression;
+    if(ts.isIdentifier(target)&&target.text==='limit'||ts.isPropertyAccessExpression(target)&&target.name.text==='push'&&(ts.isIdentifier(target.expression)&&target.expression.text==='limitations'||ts.isPropertyAccessExpression(target.expression)&&target.expression.name.text==='limitations'))node.arguments.forEach(collect);
+   }
+   if(ts.isPropertyAssignment(node)&&node.name.getText(file)==='limitations')collect(node.initializer);
+   if(ts.isVariableDeclaration(node)&&/^(limitations|uniqueLimitations|closedLimitations)$/.test(node.name.getText(file))&&node.initializer)collect(node.initializer);
+   ts.forEachChild(node,visit);
+  };
+  visit(file);expect(codes.size,producer+' must expose actual emission sites').toBeGreaterThan(0);
+  for(const code of codes){
+   allCodes.add(code);
+   expect(purposeSummaryFailure({version:1,scope:'stated_purpose_at_snapshot',state:'limited',overall:'unclear',goals:[],limitations:[code]}),producer+': '+code).toBeNull();
+  }
+ }
+ console.info('limitation compatibility: '+producers.length+' producer modules, '+allCodes.size+' distinct emitted codes');
+});
 it('seeds by total changed lines then path, choosing the largest hunk with earlier ties and retaining acquired reads',async()=>{
  const f=await setup(5);try{
   const hunk=(start:number,changes:number,context=0)=>`@@ -${start},${changes+context} +${start},${changes+context} @@\n`+Array.from({length:context},()=> ' context').concat(Array.from({length:changes},()=>'-old\n+new')).join('\n');
@@ -85,6 +129,15 @@ it('offers all26 changed heads before the14 highest-change base entries and reco
   expect(changed.slice(26).map(x=>x.path)).toEqual(['src/unit-25.ts',...Array.from({length:13},(_,i)=>`src/unit-${String(i).padStart(2,'0')}.ts`)]);
   expect(f.repo.collectionFacts().readStops?.filter(x=>x.reason==='localization_metadata_budget')).toHaveLength(12);
   expect(f.repo.limitations).toContain('localization_metadata_budget');
+  const result=await assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),{mode:'advisory',flow:'explore_final_v1',reportLanguage:'en',frozenSpec:f.spec,readCurrentInput:async()=>f.input,localization:{mode:'ai',backend:f.backend},provider:async(q:any)=>q.stage==='locate'?q.localization.round===0?{actions:[{targetId:q.localization.initial.changed.find((x:any)=>x.side==='head').id,startLine:1,endLine:2,clauseId:f.clauseId}],clauses:[],stopReason:'continue'}:select(f.clauseId,q.localization.selectionSources.map((e:any)=>e.id)):{clauses:[{clauseId:f.clauseId,implementation:'unknown',testRelation:'unknown',evidenceRefs:q.evidence.map((e:any)=>e.id),counterEvidenceRefs:[],changeObservations:[{basis:'model_interpretation',text:'The changed source retains pending work.',evidenceRefs:q.evidence.map((e:any)=>e.id)}],testObservations:[],remainingQuestions:[]}]}});
+  const summary=result.report.purposeAssessmentSummary!;
+  expect(result.assessment!.limitations).toContain('localization_metadata_budget');expect(summary.state).toBe('limited');expect(summary.limitations).toContain('localization_metadata_budget');expect(isPurposeSummary(summary)).toBe(true);
+  const secret='fixture-signing-secret',saved=prepareTenantDetailReportForStorage(result.report,'verified_agentproof',secret),stored=projectTenantPersistedReport(saved,secret);
+  expect(validateTenantPersistedReport(stored,secret).valid).toBe(true);expect(stored.purposeAssessmentSummary).toEqual(summary);
+  for(const code of ['arbitrary_limitation','localization_metadata_budget_raw_detail']){
+   const forged={...summary,limitations:[...summary.limitations,code]};expect(isPurposeSummary(forged)).toBe(false);expect(purposeSummaryFailure(forged)).toBe('limitation_enum');
+   expect(()=>projectPurposeSummary({...result.assessment!,limitations:[...result.assessment!.limitations,code]})).toThrow('purpose_summary_invalid');
+  }
  }finally{f.repo.dispose();}
 });
 it('excludes type tests and root test conventions while retaining public declaration source',async()=>{

@@ -46,7 +46,7 @@ it('keeps the patch for incomplete hunks, one-sided, other revision/side/path, p
 });
 it('says to start from core hunks and extend only for needed conditions, exceptions, definitions or test setup',()=>{
  const text=String(purposeProviderInput(request([hunk()],[]))[0].content);
- for(const rule of ['Start by inspecting the core changed hunk ranges','extend a read only when a needed condition, exception, definition or test setup lies outside them','patchOmitted=inspect_source','patchOmitted=covered_by_selection_sources','Do not read every hunk or both sides by default'])expect(text).toContain(rule);
+ for(const rule of ['Start by inspecting the core changed hunk ranges','extend a read only when needed material lies outside them, within an allowed changed file','patchOmitted=inspect_source','patchOmitted=covered_by_selection_sources','Do not read every hunk or both sides by default'])expect(text).toContain(rule);
 });
 
 // Actual locate path: after reading the hunk ranges, the next round sends coordinates and changed lines instead of the duplicate patch.

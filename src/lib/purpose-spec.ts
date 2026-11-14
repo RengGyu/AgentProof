@@ -1,10 +1,11 @@
 import { selectCanonicalSelectedSourceBundle } from "./extractors";
 import { createHash } from "node:crypto";
+import Ajv from 'ajv';
 import { buildGeneralPrObservationSeedV2 } from './general-pr-observation-source';
-import { redactSecrets } from './redact';
+import { redactSecrets, containsSecretPattern } from './redact';
 import type { PullRequestInput } from './types';
 import {annotatePurposeValidationFailure} from './purpose-failure';
-import { isPurposeProposal, isPurposeExploreProposal, purposeHash, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
+import { isPurposeProposal, isPurposeExploreProposal, purposeProposalSchema, purposeExploreRequestSchema, purposeHash, type PurposeExploreProposal, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
 /** Comparison priority is independent of canonical/receipt authority. */
 export function comparisonBasisForInput(input:PullRequestInput):PurposeComparisonBasis {
  const primaryKind=input.taskText.trim()&&input.taskSource!=='issue'?'provided_requirement':input.description.trim()?'pr_body':input.taskText.trim()&&input.taskSource==='issue'?'linked_issue':input.title.trim()?'pr_title':null;
@@ -38,13 +39,32 @@ export function compilePurposeSpec(input: PullRequestInput, value: unknown, flow
         if (!isPurposeExploreProposal(value)) {
             const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:'explore_shape'});throw error;
         }
-        const available = new Set(source.spans.map(s => s.id));
-        const used = new Set(value.goals.flatMap(g => g.clauses.flatMap(c => c.sourceRefs)));
-        if ([...used].some(id => !available.has(id))) throw new Error('purpose_source_closure');
-        proposal = {goals: value.goals.map(g => ({sourceRefs: [...new Set(g.clauses.flatMap(c => c.sourceRefs))], clauses: g.clauses})), contextRefs: [], unprocessedSourceRefs: source.spans.filter(s => !used.has(s.id)).map(s => s.id), ambiguities: value.ambiguities};
+        proposal = exploreProposal(source,value);
     } else if (!isPurposeProposal(value)) {
         const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:'proposal_shape'});throw error;
     } else proposal = value;
+    return compileSourceProposal(source,proposal);
+}
+function exploreProposal(source:ReturnType<typeof buildPurposeSources>,value:PurposeExploreProposal):PurposeProposal {
+    const available = new Set(source.spans.map(s => s.id));
+    const used = new Set(value.goals.flatMap(g => g.clauses.flatMap(c => c.sourceRefs)));
+    if ([...used].some(id => !available.has(id))) throw new Error('purpose_source_closure');
+    return {goals: value.goals.map(g => ({sourceRefs: [...new Set(g.clauses.flatMap(c => c.sourceRefs))], clauses: g.clauses})), contextRefs: [], unprocessedSourceRefs: source.spans.filter(s => !used.has(s.id)).map(s => s.id), ambiguities: value.ambiguities};
+}
+/** Classification only: never repair prose or return a spec accepted through a relaxed schema. */
+export function purposeProseShapeFailure(input:PullRequestInput,value:unknown,flow?:'explore_final_v1'):boolean {
+    const source=buildPurposeSources(input),check=new Ajv({allErrors:true}).compile(flow?purposeExploreRequestSchema(source):purposeProposalSchema);
+    if(check(value)||!check.errors?.length||containsSecretPattern(JSON.stringify(value)))return false;
+    if(!check.errors.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&/^\.goals\[\d+\]\.clauses\[\d+\]\.expectedObservable$/.test(e.dataPath)))return false;
+    try{
+        const proposal=flow?exploreProposal(source,value as PurposeExploreProposal):value as PurposeProposal;
+        // Reuse every snapshot/closure/total-limit/duplicate check on untouched data;
+        // this result is discarded and can never enter assessment state.
+        const candidate=compileSourceProposal(source,proposal);
+        return candidate.goals.some(g=>g.clauses.length>0);
+    }catch{return false;}
+}
+function compileSourceProposal(source:ReturnType<typeof buildPurposeSources>,proposal:PurposeProposal):PurposeSpec {
     // Explore parents are server-derived unions of validated clause refs, bounded by
     // the source bundle. The legacy model-supplied parent limit does not apply.
     if (!source.headSha || !source.baseSha || proposal.goals.reduce((n, g) => n + g.clauses.length, 0) > 32) {

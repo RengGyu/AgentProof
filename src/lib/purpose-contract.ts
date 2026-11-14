@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import Ajv from 'ajv';
 import { containsSecretPattern } from './redact';
 import { str, strings, enumeration, object, array, contract } from './purpose-schema';
 export { str, strings, enumeration, object, array, contract } from './purpose-schema';
@@ -284,6 +285,12 @@ type WireUnitV3 = {candidateClauseIds: string[]; implementation: PurposeClauseRe
 const validUnitV3Wire = contract<{units: WireUnitV3[]; contextClauseIds: string[]}>(unitV3WireSchema);
 const parsedObservation = (o: WireObservation): PurposeObservation => 'evidenceId' in o
     ? {basis: 'source_text', text: o.text, evidenceRefs: [o.evidenceId]} : o;
+function parseUnitV2(value:{units:WireUnitV2[];contextClauseIds:string[]}):PurposeUnitProposal {
+    return {units: value.units.map(({changeSummary, readerPoints, evidenceNotes, sourceAssessment, ...u}) => ({...u, ...(sourceAssessment?{sourceAssessment:{version:1 as const,scope:'collected_source_at_snapshot' as const,...sourceAssessment}}:{}), ...(changeSummary ? {changeSummary} : {}), testRelation: 'unknown', remainingQuestions: [],
+        changeObservations: readerPoints.map(p => ({basis: 'model_interpretation' as const, text: p.text, evidenceRefs: [...p.evidenceRefs]})), testObservations: [],
+        evidenceNotes: evidenceNotes.map(n => ({kind: n.kind, explainsPointIndexes: [...n.explainsPointIndexes], text: n.text, evidenceRefs: [...n.evidenceRefs]})),
+        ...(readerPoints.some(p => p.memberRefs) ? {readerPointMemberRefs: readerPoints.map(p => (p.memberRefs ?? []).map(m => ({...m})))} : {})})), contextClauseIds: [...value.contextClauseIds]};
+}
 export function parsePurposeUnitsWire(value: unknown, format: PurposeFinalFormat = 'purpose_units_v1', validateLanguage?: (value: unknown) => void): PurposeUnitProposal {
     if (format === 'purpose_units_v3') {
         if (!validUnitV3Wire(value)) throw new Error('purpose_final_wire_schema');
@@ -299,10 +306,7 @@ export function parsePurposeUnitsWire(value: unknown, format: PurposeFinalFormat
         if (!validUnitV2Wire(value)) throw new Error('purpose_final_wire_schema');
         validateLanguage?.(value);
         // Reader points occupy the existing interpretation slot; no test observation is promoted to the main body.
-        return {units: value.units.map(({changeSummary, readerPoints, evidenceNotes, sourceAssessment, ...u}) => ({...u, ...(sourceAssessment?{sourceAssessment:{version:1 as const,scope:'collected_source_at_snapshot' as const,...sourceAssessment}}:{}), ...(changeSummary ? {changeSummary} : {}), testRelation: 'unknown', remainingQuestions: [],
-            changeObservations: readerPoints.map(p => ({basis: 'model_interpretation' as const, text: p.text, evidenceRefs: [...p.evidenceRefs]})), testObservations: [],
-            evidenceNotes: evidenceNotes.map(n => ({kind: n.kind, explainsPointIndexes: [...n.explainsPointIndexes], text: n.text, evidenceRefs: [...n.evidenceRefs]})),
-            ...(readerPoints.some(p => p.memberRefs) ? {readerPointMemberRefs: readerPoints.map(p => (p.memberRefs ?? []).map(m => ({...m})))} : {})})), contextClauseIds: [...value.contextClauseIds]};
+        return parseUnitV2(value);
     }
     if (!validUnitWire(value)) throw new Error('purpose_final_wire_schema');
     validateLanguage?.(value);
@@ -376,9 +380,14 @@ function validateFinalReferences(clauses: PurposeFinalProposal['clauses'], evide
     }
 }
 const {clauseId: _unitInternalClauseId, ...unitInternalFields} = finalClauseProperties;
-const unitProposalShape = contract<PurposeUnitProposal>(object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8)}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},16),contextClauseIds:strings(32)}));
+const unitProposalSchema = object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8)}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},16),contextClauseIds:strings(32)});
+const unitProposalShape = contract<PurposeUnitProposal>(unitProposalSchema);
 export function validatePurposeUnits(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], counterByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources): PurposeUnitProposal {
     if (!unitProposalShape(value)) throw new Error('purpose_final_schema');
+    validatePurposeUnitIntegrity(value,spec,evidence,counterByCandidate,sources);
+    return value;
+}
+function validatePurposeUnitIntegrity(value:PurposeUnitProposal,spec:PurposeSpec,evidence:PurposeEvidence[],counterByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>,sources?:AuthorSources):void {
     const expected = new Set(spec.goals.flatMap(g=>g.clauses.map(c=>c.id)));
     const assigned = [...value.units.flatMap(u=>u.candidateClauseIds),...value.contextClauseIds];
     if (assigned.length!==expected.size || new Set(assigned).size!==expected.size || assigned.some(id=>!expected.has(id))) throw new Error('purpose_final_clause_reference');
@@ -406,13 +415,17 @@ export function validatePurposeUnits(value: unknown, spec: PurposeSpec, evidence
         const refs=new Set([...unit.evidenceRefs,...unit.counterEvidenceRefs,...[...unit.changeObservations,...unit.testObservations].flatMap(o=>o.evidenceRefs),...(unit.evidenceNotes??[]).flatMap(n=>n.evidenceRefs),...(unit.changeSummary?.evidenceRefs??[]),...(unit.scopeNotes??[]).flatMap(n=>n.evidenceRefs),...(unit.unconfirmed??[]).flatMap(n=>n.evidenceRefs)]);
         if(link.counterEvidenceRefs.some(id=>!issued.has(id)||!refs.has(id)))throw new Error('purpose_final_counter_reference');
     }
-    return value;
 }
 
 /** Active v2 only: retain acquired candidate sources as neutral unit refs, never as claim citations or counters. */
 export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources): PurposeUnitProposal {
     // Validate the untouched proposal first, including every supplied ID, quote, assignment, note and member.
     const proposal = structuredClone(validatePurposeUnits(value, spec, evidence, [], sources));
+    retainPurposeUnitSources(proposal,spec,evidence,acquiredByCandidate);
+    // Recheck existing bounds and same-unit retention after the union; never truncate to fit.
+    return validatePurposeUnits(proposal, spec, evidence, acquiredByCandidate, sources);
+}
+function retainPurposeUnitSources(proposal:PurposeUnitProposal,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>):void {
     if(proposal.units.some(u=>u.implementation==='contradicts'&&!u.counterEvidenceRefs.length))throw new Error('purpose_final_counter_reference');
     const candidates = new Set(spec.goals.flatMap(g => g.clauses.map(c => c.id)));
     const issued = new Set(evidence.map(e => e.id));
@@ -423,8 +436,24 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
         if (!unit || link.counterEvidenceRefs.some(id => !issued.has(id))) throw new Error('purpose_final_counter_reference');
         unit.evidenceRefs = [...new Set([...unit.evidenceRefs, ...link.counterEvidenceRefs])];
     }
-    // Recheck existing bounds and same-unit retention after the union; never truncate to fit.
-    return validatePurposeUnits(proposal, spec, evidence, acquiredByCandidate, sources);
+}
+
+/** v2 classification only. All non-prose shape and provenance checks stay strict. */
+export function purposeUnitsProseShapeFailure(value:unknown,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>,sources?:AuthorSources):PurposeUnitProposal|undefined {
+    const onlyPurposeLength=(schema:object,candidate:unknown)=>{
+        const check=new Ajv({allErrors:true}).compile(schema);
+        return !check(candidate)&&Boolean(check.errors?.length)&&check.errors!.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&/^\.units\[\d+\]\.purpose$/.test(e.dataPath))&&!containsSecretPattern(JSON.stringify(candidate));
+    };
+    if(!onlyPurposeLength(unitV2ReadSchema,value))return;
+    try{
+        const proposal=parseUnitV2(value as {units:WireUnitV2[];contextClauseIds:string[]});
+        validatePurposeUnitIntegrity(proposal,spec,evidence,[],sources);
+        retainPurposeUnitSources(proposal,spec,evidence,acquiredByCandidate);
+        // A union/ref-bound failure is not an original model prose defect.
+        if(!onlyPurposeLength(unitProposalSchema,proposal))return;
+        validatePurposeUnitIntegrity(proposal,spec,evidence,acquiredByCandidate,sources);
+        return proposal;
+    }catch{return;}
 }
 
 export const checkerSchema = object({ disputes: array(object({ clauseId: str, evidenceRefs: strings(16), reason: enumeration('condition_missing', 'unsupported_relation', 'possible_counterexample') }), 32) });
