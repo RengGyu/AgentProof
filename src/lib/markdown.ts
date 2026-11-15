@@ -296,7 +296,7 @@ function reportToReviewMarkdown(
     return neutralizeGitHubMentions([
       '# DiffEvidence evidence report', '',
       `**PR:** ${safeInlineText(report.source.title)}`, '',
-      formatPurposeReview(review.purposeReview, {format: 'markdown', part:'main', referenceUrl: ref => purposeReferenceUrl(review, ref)}), '',
+      formatPurposeReview(review.purposeReview, {format: 'markdown', part:'main', limitations:review.purpose?.limitations, referenceUrl: ref => purposeReferenceUrl(review, ref)}), '',
       '### ' + t.executionRecords, '',
       ...checks.map(item => `- ${item.label} ${t.checkState[item.status]}`),
       ...executionEvidence.map(item => formatExecutionEvidenceLine(item, {locationLimit: 6})),

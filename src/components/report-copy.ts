@@ -6,6 +6,7 @@ import type { ReportLanguage } from "@/lib/tenant-report-language";
  */
 const copy = {
   en: {
+    localizationInvalid: "Source location response limited", localizationInvalidNote: "Some source location responses were invalid. Judgments use only source already read.",
     writerLimited: "Writing stage limited", writerLimitedNote: "Showing the existing assessment and evidence; reader wording could not be completed.",
     unreadChanges: "Unread changes", unreadChangesNote: "No acquired source overlaps a changed hunk in these implementation files.", unreadRangesUnavailable: "Changed ranges unavailable", unreadMore: "{n} more files",
     viewCode: "View code", backToReport: "Back to report", materials: "Collected material & export", selectedDescription: "Selected description",
@@ -38,6 +39,7 @@ const copy = {
     freshnessHelp: "What this status means", freshnessExplained: "Freshness of this saved report, based on its analysis job state. It is not a fresh GitHub check, a latest-revision guarantee or a correctness guarantee.",
   },
   ko: {
+    localizationInvalid: "위치 찾기 응답 제한", localizationInvalidNote: "위치 찾기 응답 일부가 무효여서 이미 읽은 소스로만 판단했습니다.",
     writerLimited: "작성 단계 제한", writerLimitedNote: "독자용 문장을 완성하지 못해 기존 분석과 근거를 표시합니다.",
     unreadChanges: "확인하지 않은 변경", unreadChangesNote: "취득한 원본 소스가 변경 hunk와 겹치지 않는 구현 파일입니다.", unreadRangesUnavailable: "변경 줄 범위 없음", unreadMore: "외 {n}개",
     viewCode: "근거 코드", backToReport: "설명으로", materials: "수집된 자료·내보내기", selectedDescription: "선택한 설명",

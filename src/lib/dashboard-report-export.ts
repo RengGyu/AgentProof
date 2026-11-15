@@ -1,6 +1,6 @@
 import { reportCopy } from '@/components/report-copy';
 import { formatPurposeReview } from './shared-report-copy';
-import {isPurposeReview} from './purpose-summary';
+import {isPurposeReview,isPurposeReviewForSummary} from './purpose-summary';
 import {purposeReferenceUrl} from './pr-evidence-review';
 import { buildDashboardPrEvidenceReview } from "./pr-evidence-review";
 import { redactSecrets } from "./redact";
@@ -142,7 +142,7 @@ export function selectedReportToText(detail: DashboardExportDetail, summaryText 
     ...(!isPurposeReview(report?.purposeReview) && summaryText.trim() ? [summaryText.trim()] : [])
   ];
   if (purpose?.clauses.length) {
-    lines.push('', formatPurposeReview(purpose, {format, part:'main', referenceUrl: ref => review ? purposeReferenceUrl(review, ref) : undefined}), '');
+    lines.push('', formatPurposeReview(purpose, {format, part:'main', limitations:report?.purposeAssessmentSummary?.limitations, referenceUrl: ref => review ? purposeReferenceUrl(review, ref) : undefined}), '');
   } else if (review?.purpose?.flow === "explore_final_v1") {
     lines.push("Only the saved summary is available. Detailed observations and source quotations were not retained.");
   }
@@ -240,6 +240,7 @@ function toDashboardReportExport(detail: DashboardExportDetail) {
   return {
     schema_version: EXPORT_SCHEMA_VERSION,
     ...(isPurposeReview(report?.purposeReview)?{purposeReview:structuredClone(report.purposeReview)}:{}),
+    ...(isPurposeReviewForSummary(report?.purposeReview,report?.purposeAssessmentSummary)?{purposeLimitations:[...report!.purposeAssessmentSummary!.limitations]}:{}),
     ...(report?.reviewCandidates ? { review_candidates: structuredClone(report.reviewCandidates) } : {}),
     repository: safeText(detail.repositoryFullName) ?? "Unavailable",
     pull_request: {

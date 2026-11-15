@@ -2,7 +2,7 @@ import {it,expect,vi,afterEach} from 'vitest';
 import {annotatePurposeFailure,annotatePurposeValidationFailure,purposeFailureDiagnostic,logPurposeFailure} from './purpose-failure';
 import {PurposeAnalysisError,createRuntimePurposeOptions} from './purpose-runtime';
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError} from './github';
-afterEach(()=>vi.restoreAllMocks());
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();});
 it('copies only closed validation categories while preserving stage, usage and Error identity without inventing a timeout',()=>{
  const cause=new Error('PRIVATE_CAUSE_CANARY'),error=new Error('purpose_language_mismatch',{cause});
  const detail={languageFailure:{fieldCategory:'text',scriptCategory:'cyrillic',raw:'PRIVATE_TEXT_CANARY'},raw:'PRIVATE_BODY_CANARY'};
@@ -59,11 +59,11 @@ it('keeps inner transport stage over outer wrapping and restricts correlation to
  const e=new Error('purpose_token_count_unavailable');annotatePurposeFailure(e,{stage:'purpose',phase:'count',providerHTTPStatus:400});annotatePurposeFailure(e,{stage:'runtime',phase:'validation'});
  expect(purposeFailureDiagnostic(new PurposeAnalysisError(e),'p87dg-1791872898005-1e3d54e4fb97')).toEqual({stage:'purpose',phase:'count',code:'purpose_token_count_unavailable',providerHTTPStatus:400,requestCorrelation:'p87dg-1791872898005-1e3d54e4fb97'});
 });
-it('retains localization invalid reason without retaining raw proposal and identifies missing key separately',()=>{
+it('does not throw or log a recoverable rejection with diagnostics off; missing key still fails',()=>{
+ vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','0');const info=vi.spyOn(console,'info').mockImplementation(()=>{});
  const input={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'} as any;
  const o=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>null});
- let e:unknown;try{o.localization!.onInvalid!({reason:'localization_clause_reference',proposal:'secret code',hash:'raw'});}catch(x){e=x;}
- expect(purposeFailureDiagnostic(e)).toMatchObject({stage:'locate',phase:'validation',code:'localization_clause_reference'});
+ expect(()=>o.localization!.onInvalid!({reason:'localization_clause_reference',proposal:'secret code',hash:'a'.repeat(64)})).not.toThrow();expect(info).not.toHaveBeenCalled();
  try{createRuntimePurposeOptions(input,{env:{},readCurrentInput:async()=>null});}catch(x){expect(purposeFailureDiagnostic(x)).toMatchObject({code:'purpose_key_missing'});}
 });
 it('keeps projection diagnostics limited to closed code and bounded numeric counts',()=>{

@@ -43,3 +43,17 @@ it('binds owner hashes from the authorized server context and isolates concurren
  await withAnalysisDiagnostics(request(),async()=>{bindAnalysisDiagnosticTenant('owner-B');analysisDiagnostic('input','success');return Response.json({ok:true});});finish();await first;
  const owners=events(info).filter(e=>e.stage==='input').map(e=>e.hashes.tenant);expect(owners).toEqual([analysisHash('owner-B'),analysisHash('owner-A')]);expect(owners).not.toContain(analysisHash('forged'));
 });
+
+it('keeps only bounded, redacted rejected-localization bodies at their private diagnostic boundary',async()=>{
+ vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','1');const info=vi.spyOn(console,'info').mockImplementation(()=>{}),h=analysisHash('original proposal');
+ const proposal='PRIVATE_REJECTED_BODY sk-secret-fixture-123456\n'+ '한'.repeat(24000);
+ await withAnalysisDiagnostics(request(),async()=>{
+  analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',localizationInvalid:{reason:'localization_schema',hash:h,proposal}}));
+  analysisDiagnostic('purpose','failure',()=>({purposeStage:'locate',localizationInvalid:{reason:'localization_schema',hash:h,proposal}}));
+  analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',localizationInvalid:{reason:'purpose_private_consent_required',hash:h,proposal}}));
+  analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',localizationInvalid:{reason:'localization_scope_expansion',hash:'not-a-hash',proposal}}));
+  return Response.json({ok:true});
+ });
+ const bodies=events(info).filter(e=>e.localizationInvalid);expect(bodies).toHaveLength(1);expect(bodies[0].localizationInvalid).toMatchObject({reason:'localization_schema',hash:h});
+ expect(bodies[0].localizationInvalid.proposal).toContain('PRIVATE_REJECTED_BODY');expect(bodies[0].localizationInvalid.proposal).toContain('[redacted]');expect(Buffer.byteLength(bodies[0].localizationInvalid.proposal)).toBeLessThanOrEqual(65536);expect(JSON.stringify(events(info))).not.toContain('sk-secret-fixture-123456');
+});

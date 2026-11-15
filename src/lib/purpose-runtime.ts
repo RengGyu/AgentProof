@@ -5,12 +5,12 @@ import {resolveReportLanguage,type ReportLanguage} from './tenant-report-languag
 import {isPrivateAnalysisGrantCurrent} from './github-analysis-access';
 import {readGitHubRepositoryPrivate} from './github-repository-visibility';
 import {isPurposeReviewForSummary} from './purpose-summary';
-import {annotatePurposeFailure} from './purpose-failure';
+import {analysisDiagnostic} from './analysis-diagnostics';
 import {createPurposeProvider,LUNA_PURPOSE_PROFILE} from './purpose-provider';
 import {createGitHubPurposeRepositoryBackend} from './purpose-repository-github';
 import type {PurposeAssessmentOptions} from './purpose-assessment';
 import type {PullRequestInput,VerificationReportV2} from './types';
-/** Closed failure, safe to return to a tenant. Provider proposals stay request-local. */
+/** Closed failure, safe to return to a tenant. Rejected proposals belong only to opt-in private diagnostics. */
 export class PurposeAnalysisError extends Error {
  readonly code='purpose_unavailable';
  constructor(cause?:unknown){super('Core purpose analysis could not be completed. No report was saved.',{cause});this.name='PurposeAnalysisError';}
@@ -41,7 +41,7 @@ export function createRuntimePurposeOptions(input:PullRequestInput,options:{env:
    active?.throwIfAborted();
    if(authorizePrivate&&!await authorizePrivate(active))throw new Error('purpose_private_consent_required');
    return current;
-  },localization:{mode:'ai',timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:({reason})=>{const cause=new Error(reason);annotatePurposeFailure(cause,{stage:'locate',phase:'validation'});throw new PurposeAnalysisError(cause);}}};
+  },localization:{mode:'ai',timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:event=>analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',reason:'rejected',localizationInvalid:event}))}};
 }
 export function requireCompletedPurpose(report:VerificationReportV2):void {
  if(!report.purposeAssessment||!isPurposeReviewForSummary(report.purposeReview,report.purposeAssessmentSummary))throw new PurposeAnalysisError(new Error('purpose_core_unavailable'));

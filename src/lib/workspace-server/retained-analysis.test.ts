@@ -174,7 +174,8 @@ it.each(['model','quote','usage','sha','locate'] as const)('does not persist a b
  const event=JSON.parse(diagnostic.mock.calls.find(x=>x[0]==='agentproof_purpose_failure')![1] as string);
  expect(Object.keys(event).filter(k=>k!=='counts').sort()).toEqual(['code','phase','providerHTTPStatus','pullRequestNumber','repositoryHash','requestCorrelation','stage']);expect(event.code).not.toBe('unknown');expect(event.repositoryHash).toMatch(/^[a-f0-9]{64}$/);expect(event.pullRequestNumber).toBe(7);
  expect(JSON.stringify(event)).not.toMatch(/fixture-model-secret|queue.py|pending = retain|cookie/);
- if(failure==='locate')expect(event).toMatchObject({stage:'locate',phase:'validation',code:'localization_scope_expansion'});
+ // A rejected round-zero action now reaches the existing empty-evidence gate.
+ if(failure==='locate'){expect(event).toMatchObject({stage:'assess',phase:'source',code:'purpose_no_citable_material'});expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate']);}
  // purpose_units_v2 has no quote field; this case now fabricates a note for a reader point that does not exist.
  if(failure==='quote')expect(event).toMatchObject({stage:'assess',phase:'validation',code:'purpose_final_note_reference'});
  expect(body).not.toHaveProperty('cause');expect(body).not.toHaveProperty('diagnostic');

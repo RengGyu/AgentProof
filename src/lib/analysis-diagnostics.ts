@@ -1,14 +1,17 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash, randomUUID} from 'node:crypto';
 import {purposeFailureDiagnostic} from './purpose-failure';
+import {redactSecretsPreservingLines} from './redact';
 
-/** Private, opt-in metadata. No request/proposal bodies or exception strings reach the sink. */
+/** Private, opt-in metadata; the sole body exception is a redacted, bounded rejected localization proposal. */
 const stages = ['request','input','settings','purpose','read','cache','selection','final','projection','store','response','provider_count','provider_generate','provider_budget'] as const;
 type Stage = typeof stages[number];
 type Outcome = 'start'|'success'|'failure'|'abort'|'reused';
 const hashKeys = ['input','source','schema','prompt','common','spec','packet','final','projection','profile','head','base','path','content','client','report','job','responseModel','request','localSchema','tenant'] as const;
 const countKeys = ['status','clauses','conditions','exceptions','changes','tests','refs','counterRefs','sources','bytes','startLine','endLine','returnedStart','returnedEnd','candidates','selected','omitted','reads','cacheHits','round','inputTokens','outputTokens','reasoningTokens','elapsedMs','countMs','transportMs','budgetedCallMs','droppedEvents','droppedParts','call','changeQuotes','changeInterpretations','testQuotes','testInterpretations','projectedDescriptions','projectedRefs','droppedRefs'] as const;
 export interface AnalysisDiagnosticData {
+ /** Already bounded by localizePurpose; never attached to a report or response. */
+ localizationInvalid?: {reason:string;hash:string;proposal:string};
  hashes?: Partial<Record<typeof hashKeys[number],string>>;
  counts?: Partial<Record<typeof countKeys[number],number|null>>;
  locale?: 'en'|'ko'; model?: 'gpt-6-luna'|'gpt-6.1-sol'|'gpt-6.1-terra'|'deepseek-flash'; effort?: 'medium'|'high';
@@ -45,6 +48,13 @@ export function analysisDiagnostic(stage:Stage,outcome:Outcome,build:()=>Analysi
   if(['continue','selected','budget','unresolved','available','unavailable','rejected','metadata_only','complete','partial','unknown'].includes(data.reason!))clean.reason=data.reason;
   if(typeof data.reportCreatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(data.reportCreatedAt)&&Number.isFinite(Date.parse(data.reportCreatedAt)))clean.reportCreatedAt=data.reportCreatedAt;
   if(typeof data.usageKnown==='boolean')clean.usageKnown=data.usageKnown;
+  const invalid=data.localizationInvalid;
+  if(stage==='selection'&&outcome==='failure'&&data.purposeStage==='locate'&&invalid&&hash(invalid.hash)
+    &&/^localization_(schema|action_budget|clause_reference|selection_reference|tool_reference|scope_expansion|diff_base_unconfirmed)$/.test(invalid.reason)&&typeof invalid.proposal==='string'){
+   let proposal=Buffer.from(redactSecretsPreservingLines(invalid.proposal)).subarray(0,65536).toString('utf8');
+   while(Buffer.byteLength(proposal)>65536)proposal=proposal.slice(0,-1);
+   clean.localizationInvalid={reason:invalid.reason,hash:invalid.hash,proposal};
+  }
   if(data.failure){
    const f=data.failure;const code=purposeFailureDiagnostic(new Error(typeof f.code==='string'?f.code:'unknown')).code;
    if(f.counts)for(const k of countKeys){const n=(f.counts as Record<string,unknown>)[k];if(numeric(n))counts[k]=n;}

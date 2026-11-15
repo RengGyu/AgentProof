@@ -56,6 +56,7 @@ it('keeps statically emitted limitation codes compatible with stored summaries a
    expect(purposeSummaryFailure({version:1,scope:'stated_purpose_at_snapshot',state:'limited',overall:'unclear',goals:[],limitations:[code]}),producer+': '+code).toBeNull();
   }
  }
+ expect(allCodes.has('localization_invalid')).toBe(true);
  console.info('limitation compatibility: '+producers.length+' producer modules, '+allCodes.size+' distinct emitted codes');
 });
 it('seeds by total changed lines then path, choosing the largest hunk with earlier ties and retaining acquired reads',async()=>{
