@@ -1,16 +1,44 @@
 import {expect,it,vi} from 'vitest';
-import {buildPurposeSources,compilePurposeSpec} from './purpose-spec';
+import {buildPurposeSources,compilePurposeSpec,compilePurposeUnitSpec} from './purpose-spec';
 import {annotatePurposeFailure,logPurposeFailure,purposeFailureDiagnostic} from './purpose-failure';
 import type {PullRequestInput} from './types';
 import Ajv from 'ajv';
-import {purposeRequestSchema,purposeWireSchema} from './purpose-provider';
-import {normalizePurposeExploreWire,isPurposeExploreProposal,isPurposeProposal,purposeHash} from './purpose-contract';
+import {purposeRequestSchema,purposeWireSchema,purposeProviderInput} from './purpose-provider';
+import {normalizePurposeExploreWire,isPurposeExploreProposal,isPurposeProposal,purposeHash,parsePurposeUnitsWire,normalizePurposeUnitsV2} from './purpose-contract';
 import {assessPurpose} from './purpose-assessment';
 import {generateVerificationReportV2FromInput} from './verifier';
 import {createHash} from 'node:crypto';
 import {capturePurposeDiffIndex} from './purpose-github';
 
 const input:PullRequestInput={title:'Preserve work',description:'Keep pending work.',taskText:'',changedFiles:[],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:'a'.repeat(40),baseSha:'b'.repeat(40),evidenceCapturedAt:'2026-11-13T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+it.each([32,33,64,256])('preserves all %s issued author refs when final units merge validated candidates',async union=>{
+ const current={...input,repositoryPrivate:false,url:'https://github.com/acme/work/pull/8',description:Array.from({length:255},(_,i)=>`- Preserve independently specified behavior number ${i+1}.`).join('\n\n'),changedFiles:[{path:'work.ts',status:'modified' as const,patch:'@@ -1 +1 @@\n-old\n+new'}]};
+ capturePurposeDiffIndex(current,current.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:current.sourceProvenance!.baseSha!,diffBaseSha:current.sourceProvenance!.baseSha!,headSha:current.sourceProvenance!.headSha!});
+ const sources=buildPurposeSources(current),ids=sources.spans.slice(0,union).map(s=>s.id);
+ expect(sources.complete).toBe(true);expect(sources.spans).toHaveLength(256);
+ const proposal={goals:[{clauses:Array.from({length:Math.ceil(union/32)},(_,i)=>({sourceRefs:ids.slice(i*32,(i+1)*32),expectedObservable:`Preserve specified behavior group ${i+1}`,conditions:[],exceptions:[],obligation:'required',evidenceNeed:'static'}))}],ambiguities:[]};
+ expect(isPurposeExploreProposal(proposal)).toBe(true);
+ const spec=compilePurposeSpec(current,proposal,'explore_final_v1'),candidateIds=spec.goals[0].clauses.map(c=>c.id);
+ const content='export const work = true;',blobSha=createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex');
+ const backend={manifest:async(_side:unknown,revision:string)=>({repository:'acme/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'work.ts',blobSha,size:Buffer.byteLength(content),mode:'100644' as const}]}),readBlob:async(e:{path:string},revision:string)=>({path:e.path,revision,blobSha,content,bytesRead:Buffer.byteLength(content),complete:true})};
+ const provider=vi.fn(async(q:any)=>{
+  const sent=JSON.parse(String(purposeProviderInput(q)[1].content));
+  expect(sent.sources.documents.flatMap((d:any)=>d.spans.map((s:any)=>s.id))).toEqual(sources.spans.map(s=>s.id));
+  const refs=q.evidence.map((e:any)=>e.id),raw={units:[{candidateClauseIds:candidateIds,purpose:'Preserve specified work',implementation:'unknown',evidenceRefs:refs,counterEvidenceRefs:[],changeSummary:null,scopeNotes:[],readerPoints:[{text:'The source contains a work declaration.',evidenceRefs:refs}],evidenceNotes:[],sourceNotes:[{text:'The author specifies the work behavior.',sourceRefs:[ids.at(-1)!],evidenceRefs:[]}],sourceAssessment:{additionalRequirements:[],excludedClaims:[]}}],contextClauseIds:[]};
+  expect(new Ajv().validate(purposeRequestSchema(q),raw)).toBe(true);
+  const parsed=parsePurposeUnitsWire(raw,'purpose_units_v2'),normalized=normalizePurposeUnitsV2(parsed,spec,q.evidence,[],sources),before=structuredClone(normalized);
+  expect(compilePurposeUnitSpec(spec,normalized,sources).spec.goals[0].sourceRefs).toEqual(ids);expect(normalized).toEqual(before);
+  const forged=structuredClone(normalized);forged.units[0].sourceNotes![0].sourceRefs=['unissued_author'];
+  expect(()=>normalizePurposeUnitsV2(forged,spec,q.evidence,[],sources)).toThrow('purpose_source_closure');
+  const unissued=structuredClone(spec);unissued.goals[0].clauses[0].sourceRefs[0]='unissued_author';
+  expect(()=>compilePurposeUnitSpec(unissued,normalized,sources)).toThrow('purpose_source_closure');
+  return parsed;
+ });
+ const result=await assessPurpose(current,generateVerificationReportV2FromInput(current),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',reportLanguage:'en',provider,frozenSpec:spec,readCurrentInput:async()=>current,localization:{mode:'hunk',backend}});
+ expect(result.report.purposeReview!.clauses[0].intentMembers).toHaveLength(candidateIds.length);
+ expect(result.report.purposeReview!.authorReferences?.map(r=>r.id)).toEqual([ids.at(-1)]);
+ expect(provider).toHaveBeenCalledTimes(1);
+});
 it.each([32,33])('preserves a server-derived parent union of %s valid refs through compile and assess revalidation',async union=>{
  const current={...input,repositoryPrivate:false,url:'https://github.com/acme/work/pull/8',changedFiles:[{path:'work.ts',status:'modified' as const,patch:'@@ -1 +1 @@\n-old\n+new'}],description:Array.from({length:33},(_,i)=>`- Preserve independently specified behavior number ${i+1}.`).join('\n\n')};
  capturePurposeDiffIndex(current,current.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:current.sourceProvenance!.baseSha!,diffBaseSha:current.sourceProvenance!.baseSha!,headSha:current.sourceProvenance!.headSha!});

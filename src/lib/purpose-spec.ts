@@ -94,7 +94,9 @@ export function compilePurposeUnitSpec(original: PurposeSpec, proposal: import('
     const goals=proposal.units.map(unit=>{
         const members=unit.candidateClauseIds.map(id=>candidates.get(id)!);
         const sourceRefs=[...new Set(members.flatMap(c=>c.sourceRefs))];
-        if(sourceRefs.length>32 || sourceRefs.some(id=>!spans.has(id)))throw new Error('purpose_source_closure');
+        // Candidate refs are already validated at 32 each. This server-derived
+        // union is bounded by the issued source inventory, not one candidate.
+        if(sourceRefs.some(id=>!spans.has(id)))throw new Error('purpose_source_closure');
         const identity=[original.sourceBundleHash,[...unit.candidateClauseIds].sort(),unit.purpose];
         const clauseId='pc_'+purposeHash(identity).slice(0,24), goalId='pg_'+purposeHash(identity).slice(0,24);
         const exact=members.length===1&&members[0].expectedObservable===unit.purpose;

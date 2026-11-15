@@ -132,16 +132,14 @@ it('preserves the original error and disposes invocation timers when a wrapper t
  expect({original:error===failure,timers:vi.getTimerCount(),counts:f.requests.filter(r=>r.count).length,generations:f.generations.length,retries:f.attempts().length}).toEqual({original:true,timers:0,counts:1,generations:1,retries:0});
  assertIndependentCharges(f);expect(f.fresh).not.toHaveBeenCalled();
 });
-it('never retries a v2 source union failure, including when a prose length failure masks it',async()=>{
+it('never retries an unissued v2 author source, including when a prose length failure masks it',async()=>{
  for(const badProse of [false,true]){
   const f=fixture({mutate:(q,_n,w)=>{
-   if(q.stage==='purpose'){
-    const ids=q.sources.documents.flatMap((d:any)=>d.spans.map((s:any)=>s.id)),c=w.goals[0].clauses[0];c.sourceRefs=ids.slice(0,32);w.goals[0].clauses.push({...c,sourceRefs:ids.slice(31,33),expectedObservable:'Keep the remaining work'});
-   }else if(q.stage==='assess'){
-    w.units[0].candidateClauseIds.push(...w.units[1].candidateClauseIds);w.units.pop();if(badProse)w.units[0].purpose='x'.repeat(601);
+   if(q.stage==='assess'){
+    w.units[0].sourceNotes=[{text:'The author specifies the work behavior.',sourceRefs:['unissued_author'],evidenceRefs:[]}];
+    if(badProse)w.units[0].purpose='x'.repeat(601);
    }
   }});
-  f.input.description=Array.from({length:33},(_,i)=>`- Keep separately specified behavior ${i}.`).join('\n\n');
   await expect(f.run()).rejects.toThrow(badProse?'purpose_final_wire_schema':'purpose_source_closure');expect(f.generations.filter(g=>g.q.stage==='assess')).toHaveLength(1);expect(f.attempts()).toHaveLength(0);
  }
 });
