@@ -11,11 +11,13 @@ export class PaidBudgetError extends Error {
 export interface PaidUsage { input: number; output: number }
 interface Price { inputUsdPerMillion: string; outputUsdPerMillion: string; callReserveKrw: string; source: string }
 interface BudgetConfig { timeZone: string; krwPerUsd: string; validUntil: string; prices: Record<string, Price> }
-interface Scope { key: string; owner: string; config?: BudgetConfig; failure?: PaidBudgetError; started: boolean; closed: boolean; measurements?:ReviewMeasurementContext }
+interface Scope { key: string; owner: string; config?: BudgetConfig; failure?: PaidBudgetError; started: boolean; closed: boolean; measurements?:ReviewMeasurementContext; checkDiagnostics:PaidBudgetCheckDiagnostics }
+export interface PaidBudgetCheckDiagnostics { transientFailures:number; toleratedFailures:number }
 const scopes = new AsyncLocalStorage<Scope>();
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const CALL_TIMEOUT_MS=60_000;
 const PAUSE_POLL_MS=1_000;
+const MAX_CONSECUTIVE_CHECK_FAILURES=3;
 /** Combined reasoning and visible output; shared by the DeepSeek request and admission guard. */
 export const DEEPSEEK_MAX_OUTPUT_TOKENS=32_768;
 
@@ -32,9 +34,15 @@ export function assertPaidAnalysisScope():void {
   if(scope.failure)throw scope.failure;
 }
 
+/** Active analysis only; bounded counters contain no request, credential or error text. */
+export function paidBudgetCheckDiagnostics():PaidBudgetCheckDiagnostics|undefined {
+  const diagnostics=scopes.getStore()?.checkDiagnostics;
+  return diagnostics?{...diagnostics}:undefined;
+}
+
 /** Scope carries no prompt or credential to the durable ledger. Admission is lazy. */
 export async function withPaidAnalysis<T>(key: string, work: () => Promise<T>, measurements?:ReviewMeasurementContext): Promise<T> {
-  const scope: Scope={key:hash(key),owner:randomUUID(),started:false,closed:false,measurements};
+  const scope: Scope={key:hash(key),owner:randomUUID(),started:false,closed:false,measurements,checkDiagnostics:{transientFailures:0,toleratedFailures:0}};
   return scopes.run(scope, async()=>{
     try {
       const result=await work();
@@ -59,8 +67,8 @@ async function rpc(body: Record<string,unknown>): Promise<Record<string,unknown>
       body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(5000)
     });
     const result=await response.json();
-    if(!response.ok || !result || typeof result!=='object' || typeof result.allowed!=='boolean')throw new Error();
-    if(!result.allowed)throw new PaidBudgetError(['soft_stop','hard_pause','duplicate','unsupported_background'].includes(result.reason)?result.reason:'budget_unavailable');
+    if(result && typeof result==='object' && result.allowed===false)throw new PaidBudgetError(['soft_stop','hard_pause','duplicate','unsupported_background'].includes(result.reason)?result.reason:'budget_unavailable');
+    if(!response.ok || !result || typeof result!=='object' || result.allowed!==true)throw new Error();
     return result;
   } catch(error) {
     if(error instanceof PaidBudgetError)throw error;
@@ -149,9 +157,21 @@ export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'t
   const deadlineSignal=options.deadlineSignal,onDeadline=()=>controller.abort(deadlineSignal!.reason);
   const timeout=deadlineSignal?undefined:setTimeout(()=>controller.abort(recordPurposeTimeout(new PaidBudgetError('budget_call_timeout'),'budget_call_timeout',CALL_TIMEOUT_MS,timeoutStarted)),CALL_TIMEOUT_MS);
   if(deadlineSignal?.aborted)onDeadline();else deadlineSignal?.addEventListener('abort',onDeadline,{once:true});
+  let consecutiveCheckFailures=0;
   const poll=async()=>{
-    try { await rpc({p_action:'check',p_run:scope.key,p_owner:scope.owner,p_call:callId}); }
-    catch(error) { if(!done){scope.failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');controller.abort(scope.failure);} }
+    if(done||controller.signal.aborted)return;
+    try { await rpc({p_action:'check',p_run:scope.key,p_owner:scope.owner,p_call:callId});consecutiveCheckFailures=0; }
+    catch(error) {
+      if(done||controller.signal.aborted)return;
+      const failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');
+      if(failure.code==='budget_store_unavailable'){
+        consecutiveCheckFailures++;
+        scope.checkDiagnostics.transientFailures=Math.min(Number.MAX_SAFE_INTEGER,scope.checkDiagnostics.transientFailures+1);
+        if(consecutiveCheckFailures<MAX_CONSECUTIVE_CHECK_FAILURES){
+          scope.checkDiagnostics.toleratedFailures=Math.min(Number.MAX_SAFE_INTEGER,scope.checkDiagnostics.toleratedFailures+1);
+        }else{scope.failure=failure;controller.abort(failure);}
+      }else{scope.failure=failure;controller.abort(failure);}
+    }
     if(!done&&!controller.signal.aborted)timer=setTimeout(poll,PAUSE_POLL_MS);
   };
   timer=setTimeout(poll,PAUSE_POLL_MS);
