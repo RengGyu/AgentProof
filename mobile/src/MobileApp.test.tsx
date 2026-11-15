@@ -14,7 +14,7 @@ import {Browser} from '@capacitor/browser';
 import {CapacitorHttp} from '@capacitor/core';
 let tree:any;
 function nodes(value:any=tree):any[]{return Array.isArray(value)?value.flatMap(nodes):value?.props?[value,...nodes(value.props.children??null)]:[];}
-function render(){hooks.index=0;tree=MobileApp({apiOrigin:'https://agentproof-pearl.vercel.app'});hooks.effects.splice(0).forEach(fn=>fn());return tree;}
+function render(options:Partial<Parameters<typeof MobileApp>[0]>={}){hooks.index=0;tree=MobileApp({apiOrigin:'https://agentproof-pearl.vercel.app',...options});hooks.effects.splice(0).forEach(fn=>fn());return tree;}
 async function settle(){await new Promise(r=>setTimeout(r,0));render();}
 function screen(name:string){return nodes().find(n=>typeof n.type==='function'&&n.type.name===name);}
 beforeEach(()=>{hooks.slots=[];hooks.index=0;hooks.effects=[];hooks.listeners={};hooks.requests=[];vi.clearAllMocks();vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});render();});
@@ -61,5 +61,21 @@ it('keeps a cold push target opaque through login and passes it to the authentic
 });
 
 it('uses a language-neutral report back action for native back navigation',()=>{
- const click=vi.fn(),querySelector=vi.fn(()=>({click}));vi.stubGlobal('document',{querySelector});hooks.listeners.backButton();expect(querySelector).toHaveBeenCalledWith('[data-report-action="back"]');expect(click).toHaveBeenCalledTimes(1);
+ const click=vi.fn(),querySelector=vi.fn(()=>({click}));vi.stubGlobal('document',{querySelector});hooks.listeners.backButton({});expect(querySelector).toHaveBeenCalledWith('[data-report-action="back"]');expect(click).toHaveBeenCalledTimes(1);
+});
+
+it('opens bundled privacy and pre-login deletion without a browser or service request',async()=>{
+ screen('WorkspaceSignIn').props.onPrivacy();render();expect(screen('PrivacyPolicy')).toBeDefined();
+ const back=nodes().find(n=>n.type==='button'&&n.props.children==='Back to sign in');back.props.onClick();render();
+ const root=tree;root.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});render();
+ expect(await screen('default').props.request()).toEqual({status:'unauthorized'});
+ expect(CapacitorHttp.request).not.toHaveBeenCalled();expect(CapacitorHttp.post).not.toHaveBeenCalled();expect(Browser.open).not.toHaveBeenCalled();
+});
+
+it('opens deletion from privacy with the existing signed-in runtime instead of a synthetic signed-out panel',async()=>{
+ await screen('WorkspaceSignIn').props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ render({openDeletion:1});render({openDeletion:1});
+ const panel=nodes().find(n=>n.props.request&&n.props.signIn);expect(panel).toBeDefined();
+ expect(await panel.props.request(false)).toEqual({status:'ready'});
+ expect(CapacitorHttp.request).toHaveBeenLastCalledWith(expect.objectContaining({url:'https://agentproof-pearl.vercel.app/api/mobile/account/deletion',method:'GET'}));
 });

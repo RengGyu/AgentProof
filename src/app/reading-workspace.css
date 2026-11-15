@@ -994,3 +994,10 @@
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip > .dashboard-repository-menu { left: 0; right: auto; width: min(520px, 100%); max-height: min(70svh, 520px); overflow-y: auto; box-shadow: 0 8px 24px rgb(20 24 30 / 10%); }
 .github-dashboard .dashboard-repository-menu > .dashboard-section-heading { margin: 0 0 12px; padding: 0; }
 .github-dashboard .dashboard-repository-menu > .repository-tabs { margin: 0; }
+.store-information { max-width: 900px; margin: 0 auto; padding: 24px; overflow-wrap: anywhere; }
+.store-information h1 { font-size: 28px; line-height: 1.25; }
+.store-information h2 { margin-top: 24px; }
+.store-information p, .store-information aside { line-height: 1.6; }
+.store-information-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.store-information-links > :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; }
+.store-information .dashboard-demo-banner { display: block; padding: 16px; }

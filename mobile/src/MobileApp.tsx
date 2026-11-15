@@ -9,12 +9,13 @@ import { AnalyzeWorkspace } from '../../src/components/AnalyzeWorkspace';
 import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/AccountDeletionPanel';
 import { createLoginAttempt } from './auth-flow';
 import { createNativeWorkspaceClient } from './workspace-client';
+import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
 function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
-export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
+export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
   const [message, setMessage] = useState('');
@@ -30,6 +31,7 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
   const route=useRef(path);route.current=path;
   const epoch = useRef(0);
   const login = useRef(createLoginAttempt());
+  const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
 
   const clearLocal = useCallback(() => {
     epoch.current++;
@@ -131,6 +133,13 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     return ()=>{registration.dispose();if(push.current===registration)push.current=null;};
   },[client]);
 
+  useEffect(() => { if (autoSignIn) void signIn(); }, []);
+  useEffect(() => {
+    if (!openDeletion) return;
+    if (client) { setPublicPage(null); setPath('/account/delete'); }
+    else setPublicPage('deletion');
+  }, [openDeletion]);
+
   const deletionRequest = useCallback(async (remove: boolean) => {
     if (!client) return { status: 'unauthorized' as const };
     const response = await client.runtime.request('/api/mobile/account/deletion', { method: remove ? 'POST' : 'GET', ...(remove ? { body: JSON.stringify({ confirmation: 'DELETE' }) } : {}) });
@@ -145,23 +154,28 @@ export function MobileApp({ apiOrigin }: { apiOrigin: string }) {
     if (!href || href.startsWith('#')) return;
     event.preventDefault();
     const url = new URL(href, apiOrigin);
+    if (url.origin === apiOrigin && url.pathname === '/privacy') { if (onPrivacy) onPrivacy(); else setPublicPage('privacy'); return; }
+    if (url.origin === apiOrigin && url.pathname === '/account/delete' && !client) { setPublicPage('deletion'); return; }
     if (url.origin === apiOrigin && ['/', '/dashboard', '/analyze', '/account/delete'].includes(url.pathname)) {
       if (!deletionPending) setPath(url.pathname === '/' ? '/dashboard' : `${url.pathname}${url.search}`);
     } else if (url.protocol === 'https:') void Browser.open({ url: url.toString() }).catch(() => setMessage('Could not open the link.'));
   }
   const analyzing = path.split('?')[0] === '/analyze';
   return <div className="native-shell" onClickCapture={openLink}>
+    {publicPage ? <><nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPublicPage(null)}>Back to sign in</button></nav>{publicPage === 'privacy' ? <PrivacyPolicy onBack={() => setPublicPage(null)} /> : <AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} />}</> : <>
     {client&&!checking&&!deletionPending&&<section className="native-push-settings" aria-label="Device notifications">
       <span>Report notifications · {pushState==='on'?'On':pushState==='denied'?'Off in system settings':pushState==='unavailable'?'Could not update. Try again.':'Off'}</span>
       <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>
     </section>}
     {message && <p className="native-message" role="status">{message}</p>}
-    {!client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
+    {!client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
       <nav className="native-navigation">{!deletionPending && <button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
       <AccountDeletionPanel request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>
       <nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
     </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} />}
+    {client ? <nav className="native-navigation" aria-label="Privacy"><button className="dashboard-secondary-action" onClick={onPrivacy ?? (() => setPublicPage('privacy'))}>Privacy policy</button></nav> : null}
+    </>}
   </div>;
 }

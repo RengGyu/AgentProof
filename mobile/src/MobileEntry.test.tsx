@@ -1,0 +1,36 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+const hooks = vi.hoisted(() => ({ slots: [] as any[], index: 0 }));
+vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useState(initial: any) { const i = hooks.index++; if (!(i in hooks.slots)) hooks.slots[i] = initial; return [hooks.slots[i], (v: any) => hooks.slots[i] = v]; } }));
+vi.mock('./MobileApp', () => ({ MobileApp: vi.fn(() => null) }));
+import { MobileEntry } from './MobileEntry';
+import { MobileApp } from './MobileApp';
+import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
+import { StoreReviewDemo } from '../../src/components/StoreReviewDemo';
+import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
+import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
+function nodes(n: any): any[] { return Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : []; }
+function render(enabled = true) { hooks.index = 0; return MobileEntry({ apiOrigin: 'https://example.invalid', reviewDemoEnabled: enabled }); }
+function find(tree: any, type: any) { return nodes(tree).find(n => n.type === type); }
+beforeEach(() => { hooks.slots = []; hooks.index = 0; vi.clearAllMocks(); });
+it('keeps default native auth behavior and offers no sample when the build flag is off', () => {
+  const tree = render(false); expect(find(tree, MobileApp)).toBeDefined(); expect(find(tree, StoreReviewDemo)).toBeUndefined();
+});
+it('never mounts the bridge/auth/push shell during sample, privacy and pre-login deletion navigation', async () => {
+  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+  let tree = render(); expect(find(tree, MobileApp)).toBeUndefined();
+  find(tree, WorkspaceSignIn).props.onReviewDemo(); tree = render(); expect(find(tree, StoreReviewDemo)).toBeDefined(); expect(find(tree, MobileApp)).toBeUndefined();
+  find(tree, StoreReviewDemo).props.onPrivacy(); tree = render(); expect(find(tree, PrivacyPolicy)).toBeDefined();
+  tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => '/account/delete' }) }, preventDefault: vi.fn() });
+  tree = render(); expect(await find(tree, AccountDeletionPanel).props.request()).toEqual({ status: 'unauthorized' });
+  expect(find(tree, MobileApp)).toBeUndefined(); expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals();
+});
+it('mounts native auth only after an explicit sign-in action', async () => {
+  const tree = render(); await find(tree, WorkspaceSignIn).props.onSignIn(); const next = render();
+  expect(find(next, MobileApp)?.props.autoSignIn).toBe(true);
+});
+
+it('routes a privacy deletion link back to an already mounted native session',()=>{
+ let tree=render(false);find(tree,MobileApp).props.onPrivacy();tree=render(false);
+ tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});tree=render(false);
+ expect(find(tree,MobileApp).props.openDeletion).toBe(1);expect(find(tree,AccountDeletionPanel)).toBeUndefined();
+});

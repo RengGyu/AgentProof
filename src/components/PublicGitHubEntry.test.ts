@@ -8,6 +8,11 @@ import { PublicGitHubEntry } from "./PublicGitHubEntry";
 const source = readFileSync(new URL("./PublicGitHubEntry.tsx", import.meta.url), "utf8");
 
 describe("PublicGitHubEntry", () => {
+  it("links the isolated sample only when its own explicit configuration is enabled", () => {
+    expect(renderToStaticMarkup(createElement(PublicGitHubEntry))).not.toContain('href="/review-demo"');
+    const html = renderToStaticMarkup(createElement(PublicGitHubEntry, { storeReviewDemoAvailable: true }));
+    expect(html).toContain('href="/review-demo"'); expect(html).not.toContain('/dashboard?demo=1');
+  });
   it("starts the one GitHub sign-in, offers no signed-out PR analysis, and sends signed-in visitors to the dashboard", () => {
     expect(source).toContain('"/api/auth/github/start"');
     expect(source).not.toContain("/analyze");
@@ -77,7 +82,7 @@ describe("front door and first connection", () => {
     // The long scope/limits section is not on the home page.
     for (const removed of ["What a report covers", "Does not", "How it connects"]) expect(html).not.toContain(removed);
     expect(html).not.toMatch(/\/analyze|Analyze a public PR|customers|trusted by/i);
-    expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/"]);
+    expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/", "/privacy"]);
     expect(html.match(/aria-busy="false"/g)?.length).toBe(3);
   });
   it("shows only the real action for each first-connection stage", async () => {

@@ -1069,7 +1069,7 @@ function SettingsPanel({ onBack, repositories, repository, onSelectRepository, p
       <ReportLanguageSetting copy={c} value={repository.reportLanguage ?? "en"} pending={pending === "reportLanguage"} onChange={(value) => { void onUpdate("reportLanguage", value); }} />
       {repository.repositoryPrivate === true && repository.llmAnalysisMode === "enhanced" ? <SettingToggle label={c.enhancedConsent} detail={c.enhancedConsentDetail} checked={repository.hybridPlannerConsentVersion === "2026-08-12.v1"} pending={pending === "hybridPlannerConsent"} onChange={(value) => { void onUpdate("hybridPlannerConsent", value); }} /> : null}
     </> : <p className="dashboard-empty">{c.selectRepository}</p>}
-    <div className="dashboard-section-heading dashboard-account-settings"><h3>{c.account}</h3><a href="/account/delete">{c.deleteAccount}</a><button className="dashboard-secondary-action" disabled={logoutPending} onClick={() => { void onLogout(); }}>{logoutPending ? c.signingOut : c.logOut}</button></div>
+    <div className="dashboard-section-heading dashboard-account-settings"><h3>{c.account}</h3><a href="/privacy">Privacy policy</a><a href="/account/delete">{c.deleteAccount}</a><button className="dashboard-secondary-action" disabled={logoutPending} onClick={() => { void onLogout(); }}>{logoutPending ? c.signingOut : c.logOut}</button></div>
   </section>;
 }
 
