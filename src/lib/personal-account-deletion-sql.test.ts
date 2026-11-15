@@ -147,58 +147,128 @@ describe.skipIf(!modulePath)("personal account deletion database boundary", () =
 });
 
 describe.skipIf(!modulePath)("personal deletion with repository schemas", () => {
-  it("applies the migration to the documented stores and real migration chain, then purges FK-linked data", async () => {
+  let actual: DB;
+  let tenantTables: string[];
+  beforeAll(async () => {
     const { PGlite } = await import(/* @vite-ignore */ modulePath!);
     const { pgcrypto } = await import(/* @vite-ignore */ modulePath!.replace(/index\.js$/, "contrib/pgcrypto.js"));
-    const actual: DB = new PGlite({ extensions: { pgcrypto } });
-    try {
-      await actual.exec("create role anon; create role authenticated; create role service_role; create schema extensions;");
-      await actual.exec(readFileSync("supabase/migrations/202608030001_public_github_oauth_beta.sql", "utf8"));
-      for (const [file, table] of [
-        ["docs/github-app-onboarding.md", "agentproof_github_installations"],
-        ["docs/github-app-onboarding.md", "agentproof_github_onboarding_states"],
-        ["docs/github-app-webhook.md", "agentproof_analysis_jobs"],
-        ["docs/github-app-webhook.md", "agentproof_usage_records"],
-        ["docs/github-app-webhook.md", "agentproof_github_webhook_deliveries"],
-        ["docs/saved-report-storage.md", "agentproof_saved_reports"]
-      ]) {
-        const block = [...readFileSync(file, "utf8").matchAll(/```sql\n([\s\S]*?)```/g)].map(match=>match[1]).find(sql=>sql.includes(`create table if not exists ${table} (`));
-        if (!block) throw new Error(`Missing documented schema: ${table}`);
-        await actual.exec(block);
+    actual = new PGlite({ extensions: { pgcrypto } });
+    await actual.exec("create role anon; create role authenticated; create role service_role; create schema extensions;");
+    await actual.exec(readFileSync("supabase/migrations/202608030001_public_github_oauth_beta.sql", "utf8"));
+    for (const [file, table] of [
+      ["docs/github-app-onboarding.md", "agentproof_github_installations"],
+      ["docs/github-app-onboarding.md", "agentproof_github_onboarding_states"],
+      ["docs/github-app-webhook.md", "agentproof_analysis_jobs"],
+      ["docs/github-app-webhook.md", "agentproof_usage_records"],
+      ["docs/github-app-webhook.md", "agentproof_github_webhook_deliveries"],
+      ["docs/saved-report-storage.md", "agentproof_saved_reports"]
+    ]) {
+      const block = [...readFileSync(file, "utf8").matchAll(/```sql\n([\s\S]*?)```/g)].map(match=>match[1]).find(sql=>sql.includes(`create table if not exists ${table} (`));
+      if (!block) throw new Error(`Missing documented schema: ${table}`);
+      await actual.exec(block);
+    }
+    for (const migration of readdirSync("supabase/migrations").filter(name=>name.endsWith(".sql")).sort()) {
+      let sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
+      if (migration === "202609300001_self_service_account_deletion.sql") {
+        // Older deployments can have the service-store configuration without
+        // these two documented tables; the deletion migration must add them.
+        await actual.exec("drop table agentproof_usage_records, agentproof_audit_events");
       }
-      for (const migration of readdirSync("supabase/migrations").filter(name=>name.endsWith(".sql")).sort()) {
-        let sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
-        if (migration === "202609300001_self_service_account_deletion.sql") {
-          // Older deployments can have the service-store configuration without
-          // these two documented tables; the deletion migration must add them.
-          await actual.exec("drop table agentproof_usage_records, agentproof_audit_events");
-        }
-        // PGlite exercises data schemas/functions, not Supabase's managed
-        // network scheduler or Vault. Leave the new deletion migration intact.
-        if (migration === "202608110001_analysis_jobs_canonical_recovery.sql") {
-          sql = sql.replace(/^create extension if not exists (pg_net|pg_cron).*$/gm, "");
-          sql = sql.slice(0, sql.indexOf("\ndo $$\nbegin\n  if exists (select 1 from vault.decrypted_secrets"));
-        }
-        await actual.exec(sql);
+      // PGlite exercises data schemas/functions, not Supabase's managed
+      // network scheduler or Vault. Leave the new deletion migration intact.
+      if (migration === "202608110001_analysis_jobs_canonical_recovery.sql") {
+        sql = sql.replace(/^create extension if not exists (pg_net|pg_cron).*$/gm, "");
+        sql = sql.slice(0, sql.indexOf("\ndo $$\nbegin\n  if exists (select 1 from vault.decrypted_secrets"));
       }
-      expect((await actual.query("select to_regclass('public.agentproof_usage_records') as usage, to_regclass('public.agentproof_audit_events') as audit")).rows[0])
-        .toEqual({usage:"agentproof_usage_records",audit:"agentproof_audit_events"});
-      const owner=(await actual.query("select * from agentproof_github_personal_account('987')")).rows[0];
-      await actual.query("insert into agentproof_tenant_auth_sessions(id,token_hash,tenant_id,member_id,created_at,expires_at,auth_source) values ('live-schema-session',repeat('c',64),$1,$2,now(),now()+interval '1 day','github')",[owner.tenant_id,owner.member_id]);
-      await actual.query("insert into agentproof_github_installations(tenant_id,installation_id,status,created_at,updated_at) values($1,987,'active',now(),now())",[owner.tenant_id]);
-      await actual.query("insert into agentproof_tenant_repository_grants(tenant_id,installation_id,repository_id,repository_full_name) values($1,987,123,'fixture/repo')",[owner.tenant_id]);
-      await actual.query("insert into agentproof_concierge_analysis_runs(request_key,tenant_id,installation_id,repository_id,status,bounded_reason) values(repeat('d',64),$1,987,123,'completed','fixture')",[owner.tenant_id]);
-      // The nullable-expiry migration must retain both generations and still
-      // participate in the existing transactional account deletion.
-      for (const id of ["retained-first", "retained-second"]) {
-        await actual.query("select * from agentproof_store_tenant_report($1,now(),null,'{}'::jsonb,$2,987,123,7,repeat('a',40))", [id, owner.tenant_id]);
-      }
-      expect((await actual.query("select count(*)::int n from agentproof_saved_reports where expires_at is null")).rows[0].n).toBe(2);
-      const result=(await actual.query("select agentproof_delete_personal_account(repeat('c',64),'github','delete') result")).rows[0].result;
-      expect(result).toEqual({status:"completed"});
-      expect((await actual.query("select count(*)::int n from agentproof_concierge_analysis_runs")).rows[0].n).toBe(0);
-      expect((await actual.query("select count(*)::int n from agentproof_tenants")).rows[0].n).toBe(0);
-      expect((await actual.query("select count(*)::int n from agentproof_saved_reports")).rows[0].n).toBe(0);
-    } finally { await actual.close(); }
+      await actual.exec(sql);
+    }
+    tenantTables = (await actual.query("select table_name from information_schema.columns where table_schema='public' and column_name='tenant_id' and table_name like 'agentproof_%' order by table_name")).rows.map(row=>row.table_name);
   }, 20000);
+  afterAll(async () => actual?.close());
+
+  it("covers catalog-derived tenant stores and FK-owned data without copying the deletion allowlist", async () => {
+    const tables=(await actual.query(`select t.table_name, array_agg(c.column_name order by c.ordinal_position) as columns
+      from information_schema.tables t join information_schema.columns c using(table_schema,table_name)
+      where t.table_schema='public' and t.table_type='BASE TABLE' and t.table_name like 'agentproof_%'
+      group by t.table_name order by t.table_name`)).rows;
+    const fks=(await actual.query(`select child.relname as child, parent.relname as parent, k.confdeltype as delete_action
+      from pg_constraint k join pg_class child on child.oid=k.conrelid join pg_namespace cn on cn.oid=child.relnamespace
+      join pg_class parent on parent.oid=k.confrelid join pg_namespace pn on pn.oid=parent.relnamespace
+      where k.contype='f' and cn.nspname='public' and pn.nspname='public' order by child.relname,parent.relname`)).rows;
+    // Discover ownership from the installed schema, independently of the purge function.
+    const owned=new Set(tenantTables);
+    for(let size=-1;size!==owned.size;){size=owned.size;for(const fk of fks)if(owned.has(fk.parent))owned.add(fk.child);}
+    const targets=new Set<string>((await actual.query("select agentproof_personal_deletion_tables() as tables")).rows[0].tables);
+    targets.add("agentproof_tenants");targets.add("agentproof_tenant_deletion_state");
+    const purged=new Set(targets);
+    for(let size=-1;size!==purged.size;){size=purged.size;for(const fk of fks)if(fk.delete_action==='c'&&purged.has(fk.parent))purged.add(fk.child);}
+    const guardTables=(await actual.query(`select c.relname as name from pg_trigger t join pg_class c on c.oid=t.tgrelid
+      where t.tgname='agentproof_personal_write_guard' and t.tgenabled='O'
+      and t.tgfoid='public.agentproof_guard_personal_data_write()'::regprocedure`)).rows.map(row=>row.name);
+    console.info("ACCOUNT_DELETION_SCHEMA_AUDIT",JSON.stringify({tables:tables.map(row=>({...row,ownership:owned.has(row.table_name)?"tenant_or_fk_owned":"unlinked_service_state",purge:targets.has(row.table_name)?"explicit":purged.has(row.table_name)?"cascade":owned.has(row.table_name)?"unhandled_owned":"not_tenant_owned",guard:guardTables.includes(row.table_name)})),foreignKeys:fks}));
+    expect(tenantTables.filter(table=>!targets.has(table))).toEqual([]);
+    expect([...owned].filter(table=>!purged.has(table))).toEqual([]);
+    expect(tables.filter(row=>row.columns.some((c:string)=>['member_id','github_user_id','user_id','session_hash'].includes(c))&&!owned.has(row.table_name))).toEqual([]);
+    expect(tenantTables.filter(table=>!['agentproof_tenants','agentproof_tenant_deletion_state'].includes(table)&&!guardTables.includes(table))).toEqual([]);
+    expect((await actual.query("select agentproof_personal_deletion_ready() as ready")).rows[0].ready).toBe(true);
+  });
+
+  it("purges all populated catalog-owned stores and push deliveries while preserving another account and blocking late writes", async () => {
+    expect((await actual.query("select to_regclass('public.agentproof_usage_records') as usage, to_regclass('public.agentproof_audit_events') as audit")).rows[0])
+      .toEqual({usage:"agentproof_usage_records",audit:"agentproof_audit_events"});
+    const accounts=[];
+    for(const [id,web,mobile,push] of [['987','c','d','e'],['654','f','9','8']]){
+      const owner=(await actual.query("select * from agentproof_github_personal_account($1)",[id])).rows[0];
+      const tenant=owner.tenant_id,member=owner.member_id,device=`00000000-0000-0000-0000-${id.padStart(12,'0')}`,run=id.padStart(64,'0');
+      accounts.push({tenant,member,device,web:web.repeat(64),mobile:mobile.repeat(64),push:push.repeat(64)});
+      for(const [source,token] of [['github',web],['mobile',mobile]])await actual.query("insert into agentproof_tenant_auth_sessions(id,token_hash,tenant_id,member_id,created_at,expires_at,auth_source) values ($1,$2,$3,$4,now(),now()+interval '1 day',$5)",[`${id}-${source}`,token.repeat(64),tenant,member,source]);
+      await actual.query("insert into agentproof_github_installations(tenant_id,installation_id,status,created_at,updated_at) values($1,$2,'active',now(),now())",[tenant,Number(id)]);
+      await actual.query("insert into agentproof_tenant_repository_grants(tenant_id,installation_id,repository_id,repository_full_name) values($1,$2,123,'fixture/repo')",[tenant,Number(id)]);
+      await actual.query("insert into agentproof_concierge_analysis_runs(request_key,tenant_id,installation_id,repository_id,status,bounded_reason) values($1,$2,$3,123,'completed','fixture')",[run,tenant,Number(id)]);
+      await actual.query(`insert into agentproof_concierge_feedback(tenant_id,schema_version,partner_id,session_ordinal,case_id_or_hash,task_source_quality,pr_size_bucket,pre_report_gap_category,found_top_gap_within_30s,top_gap_agreement,first_inspection_action,reprompt_action,usefulness,operator_assisted,operator_minutes_bucket,actual_repeat_use_ordinal,bounded_reason_category)
+        values($1,'concierge-feedback.v2','partner_12345678',1,$2,'explicit_task','small','none',true,'agree','file','not_used',3,false,'0',1,'other')`,[tenant,run]);
+      for(const version of ['first','second'])await actual.query("select * from agentproof_store_tenant_report($1,now(),null,'{}'::jsonb,$2,$3,123,7,repeat('a',40))",[`${id}-${version}`,tenant,Number(id)]);
+      await actual.query("insert into agentproof_github_installation_claims(id,browser_token_hash,operator_code_hash,tenant_id,installation_id,status,expires_at,created_at) values($1,$2,$2,$3,$4,'pending',now()+interval '1 day',now())",[id,run,tenant,Number(id)]);
+      await actual.query("insert into agentproof_github_onboarding_states(id,kind,token_hash,tenant_id,expires_at,created_at) values($1,'install',$2,$3,now()+interval '1 day',now())",[id,run,tenant]);
+      await actual.query("insert into agentproof_github_webhook_deliveries(id,tenant_id,status,event,delivery_id,installation_id,repository_full_name,pull_request_number,head_sha,action,created_at,updated_at,expires_at) values($1,$2,'completed','pull_request',$1,$3,'fixture/repo',7,repeat('a',40),'opened',now(),now(),now()+interval '1 day')",[id,tenant,Number(id)]);
+      await actual.query("insert into agentproof_usage_records(id,tenant_id,period,feature,idempotency_key_hash,created_at) values($1,$2,'2026-11','github_app_analysis',$3,now())",[id,tenant,run]);
+      await actual.query("insert into agentproof_audit_events(id,created_at,actor,action,result,tenant_id) values($1,now(),'system','fixture','completed',$2)",[id,tenant]);
+      await actual.query("insert into agentproof_mobile_handoff_codes(code_hash,tenant_id,member_id,verifier_hash,expires_at) values($1,$2,$3,$1,now()+interval '1 day')",[run,tenant,member]);
+      await actual.query("insert into agentproof_analysis_jobs(id,tenant_id,status,idempotency_key_hash,canonical_key_hash,event,installation_id,repository_full_name,pull_request_number,pull_request_url,head_sha) values($1,$2,'completed',$3,$3,'pull_request',$4,'fixture/repo',7,'https://github.com/fixture/repo/pull/7',repeat('a',40))",[id,tenant,run,Number(id)]);
+      await actual.query("select agentproof_mobile_push_device($1,$2,'register','ios',$3,'synthetic-encrypted-token')",[mobile.repeat(64),device,push.repeat(64)]);
+      await actual.query("insert into agentproof_mobile_push_deliveries(event_key,device_id,token_hash,state) values($1,$2,$3,'sent')",[run,device,push.repeat(64)]);
+    }
+    const [owner,other]=accounts;
+    const snapshot=async(tenant:string)=>Object.fromEntries(await Promise.all(tenantTables.map(async table=>[table,(await actual.query(`select to_jsonb(t) as row from public.${table} t where tenant_id=$1 order by to_jsonb(t)::text`,[tenant])).rows])));
+    const before=await snapshot(owner.tenant),otherBefore=await snapshot(other.tenant);
+    for(const table of tenantTables.filter(t=>t!=='agentproof_tenant_deletion_state')){expect(before[table].length,table).toBeGreaterThan(0);expect(otherBefore[table].length,table).toBeGreaterThan(0);}
+    // Both retained report generations keep the existing nullable-expiry contract.
+    for(const rows of [before.agentproof_saved_reports,otherBefore.agentproof_saved_reports])expect(rows.map((entry:any)=>entry.row.expires_at)).toEqual([null,null]);
+    const otherDeliveries=(await actual.query("select * from agentproof_mobile_push_deliveries where device_id=$1",[other.device])).rows;
+    // A real accepted deletion first drains a worker, retaining data and blocking
+    // writes. Keep the completed job so the final purge must still erase it.
+    await actual.query(`insert into agentproof_analysis_jobs(id,tenant_id,status,idempotency_key_hash,canonical_key_hash,event,installation_id,repository_full_name,pull_request_number,pull_request_url,head_sha,locked_at,running_revision)
+      select 'draining-job',tenant_id,'processing',repeat('7',64),repeat('7',64),event,installation_id,repository_full_name,pull_request_number,pull_request_url,head_sha,now(),desired_revision
+      from agentproof_analysis_jobs where tenant_id=$1`,[owner.tenant]);
+    await actual.exec("set role service_role");
+    try {expect((await actual.query("select agentproof_delete_personal_account($1,'github','delete') result",[owner.web])).rows[0].result).toEqual({status:'pending',reason:'work_draining'});}
+    finally {await actual.exec("reset role");}
+    await expect(actual.query("update agentproof_mobile_push_devices set enabled=false where tenant_id=$1",[owner.tenant])).rejects.toThrow('personal account deletion is in progress');
+    await expect(actual.query("select agentproof_mobile_push_device($1,$2,'register','ios',$3,'synthetic-encrypted-token')",[owner.mobile,owner.device,owner.push])).rejects.toThrow('push_session_invalid');
+    expect((await actual.query("select count(*)::int n from agentproof_tenant_deletion_state where tenant_id=$1",[owner.tenant])).rows[0].n).toBe(1);
+    await actual.query("delete from agentproof_analysis_jobs where id='draining-job' and tenant_id=$1",[owner.tenant]);
+    expect((await actual.query("select count(*)::int n from agentproof_analysis_jobs where tenant_id=$1",[owner.tenant])).rows[0].n).toBe(1);
+    await actual.exec("set role service_role");
+    let result;
+    try {result=(await actual.query("select agentproof_delete_personal_account($1,'github','delete') result",[owner.web])).rows[0].result;expect(result).toEqual({status:'completed'});}
+    finally {await actual.exec("reset role");}
+    const after=await snapshot(owner.tenant);
+    for(const table of tenantTables)expect(after[table],table).toEqual([]);
+    expect((await actual.query("select * from agentproof_mobile_push_deliveries where device_id=$1",[owner.device])).rows).toEqual([]);
+    expect(await snapshot(other.tenant)).toEqual(otherBefore);
+    expect((await actual.query("select * from agentproof_mobile_push_deliveries where device_id=$1",[other.device])).rows).toEqual(otherDeliveries);
+    await expect(actual.query("select agentproof_mobile_push_device($1,$2,'register','ios',$3,'synthetic-encrypted-token')",[owner.mobile,owner.device,owner.push])).rejects.toThrow('push_session_invalid');
+    await expect(actual.query("insert into agentproof_mobile_push_devices(device_id,tenant_id,member_id,session_hash,platform,token_hash,token_ciphertext) values($1,$2,$3,$4,'ios',$5,'synthetic')",[owner.device,owner.tenant,owner.member,owner.mobile,owner.push])).rejects.toThrow('personal account is unavailable');
+    console.info('ACCOUNT_DELETION_E2E',JSON.stringify({result,tenantRows:tenantTables.map(table=>({table,before:before[table].length,after:after[table].length,other:otherBefore[table].length})),pushDeliveryRows:{before:1,after:0,otherPreserved:otherDeliveries.length},pendingAndPostDeletionWritesBlocked:true,otherAccountUnchanged:true,workerJobDrainedBeforePurge:true}));
+  },20000);
 });
