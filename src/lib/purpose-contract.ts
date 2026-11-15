@@ -139,6 +139,8 @@ export type PurposeReaderBlock={text:string;from:string[];evidenceRefs:string[]}
 /** Report-level reader summary block: original statement addresses may come from several clauses; refs are server-derived from them. */
 export type PurposeSummaryBlock={text:string;from:{clauseId:string;address:string}[];evidenceRefs:string[]};
 export interface PurposeReview {
+    /** Server-derived collection notices; never model input or an implementation judgment. */
+    unreadChanges?: PurposeUnreadChange[];
  comparisonBasis?:PurposeComparisonBasis;
  authorReferences?:PurposeAuthorReference[];
  readerSummary?:{version:1;blocks:PurposeSummaryBlock[]};
@@ -155,6 +157,14 @@ export interface PurposeReview {
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
  readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
+}
+export interface PurposeUnreadChange {
+    path: string;
+    source: 'diff_and_source_collection';
+    reason: 'no_acquired_hunk_overlap';
+    confidence: 'high';
+    /** Empty when diff ranges were unavailable; the file must still be visible. */
+    hunks: {id: string; before: {startLine: number; endLine: number} | null; after: {startLine: number; endLine: number} | null; context?: string}[];
 }
 /** Portable summary deliberately excludes tenant reviewer prose and locations. */
 export interface PurposeAssessmentSummary {

@@ -1,3 +1,4 @@
+import {deriveUnreadChanges} from './purpose-unread-changes';
 import {assertPurposeLanguage,PurposeLanguageMismatchError} from './purpose-language';
 import {attachReaderWriting,type PurposeReaderWriter} from './purpose-reader-writing';
 import type {LocateTimingAnchor} from './purpose-locate-timing';
@@ -341,6 +342,12 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal);signal.throwIfAborted();
       if(!current||freshnessHash(current,finalOnly)!==freshnessHash(input,finalOnly))throw new Error('purpose_stale');
       await authorizePrivate();signal.throwIfAborted();failurePhase='projection';
+    }
+    if (purposeReview) {
+        const unreadChanges = deriveUnreadChanges(input.changedFiles, getPurposeDiffIndex(input), purposeReview.headSha, purposeReview.baseSha, assessment.facts?.coverage.collection, assessment.evidenceIndex);
+        if (unreadChanges.length) purposeReview = {...purposeReview, unreadChanges};
+        const rejected = purposeReviewFailure(purposeReview);
+        if (rejected) throw new Error(rejected);
     }
     const next = { ...report, purposeAssessment: assessment, purposeAssessmentSummary: summary, ...(purposeReview ? {purposeReview} : {}) };
     contexts.set(assessment, { inputHash, reportHash: purposeHash(report), assessmentHash: purposeHash(assessment), summaryHash: purposeHash(summary), reviewHash: purposeHash(purposeReview ?? null) });

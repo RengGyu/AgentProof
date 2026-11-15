@@ -166,6 +166,15 @@ export function formatPurposeReview(review: PurposeReview, options: {
       for(const r of rows){lines.push(r.number+'. '+[purposeCell(r),r.change,r.verdict[1]].join(' | '));for(const n of r.verdictNotes)lines.push('  '+n.label+': '+n.text);}
     }
     lines.push('');
+    if(review.unreadChanges?.length){
+      lines.push(heading(t.unreadChanges,3),'',t.unreadChangesNote,'');
+      for(const change of review.unreadChanges){
+        lines.push((markdown?'- ':'')+escape(change.path));
+        if(!change.hunks.length)lines.push('  '+t.unreadRangesUnavailable);
+        for(const h of change.hunks)lines.push('  '+escape([h.before?`${t.beforeChange}: ${h.before.startLine}-${h.before.endLine}`:'',h.after?`${t.afterChange}: ${h.after.startLine}-${h.after.endLine}`:'',h.context??''].filter(Boolean).join(' · ')));
+      }
+      lines.push('');
+    }
     // Report-level supporting summary: may span several purposes, so it is never assigned to one row.
     if(review.readerSummary){lines.push(heading(t.reportSummary,3),'');review.readerSummary.blocks.forEach(description);}
     if(review.readerWriting)lines.push(t.writingTime.replace('{writer}',(review.readerWriting.wallMs/1000).toFixed(1)).replace('{total}',(review.readerWriting.totalMs/1000).toFixed(1)),'');

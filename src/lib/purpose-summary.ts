@@ -47,7 +47,10 @@ const unconfirmed=object({text:prose,evidenceRefs:array(id('pe'),16)});
 const clauseShape=object({sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
 const authorReference=object({id:str,sourceUnitId:str,kind:enumeration('provided_requirement','pr_body','linked_issue','pr_title'),start:{type:'integer',minimum:0},end:{type:'integer',minimum:1},textHash:{type:'string',pattern:'^[a-f0-9]{64}$'},excerpt:{type:'string',minLength:1,maxLength:160},url:{type:'string',maxLength:600}});
 const authorReferenceRead={...authorReference,required:Object.keys(authorReference.properties).filter(k=>k!=='url')};
-const reviewSchema = object({comparisonBasis:purposeComparisonBasisSchema,authorReferences:array(authorReferenceRead,256),readerSummary,readerWriting,version:{const:1},flow:{const:'explore_final_v1'},locale:enumeration('en','ko'),headSha:sha,baseSha:sha,clauses:array({...clauseShape,required:['clauseId','goalId','purpose','implementation','changeDescriptions','testDescriptions']},32),references:array(object({id:id('pe'),path:{type:'string',minLength:1,maxLength:600},side:enumeration('head','base'),revision:sha,startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),16)});
+const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
+const unreadHunk = object({id:id('ph'),before:unreadRange,after:unreadRange,context:prose});
+const unreadChanges = {type:'array',minItems:1,items:object({path:prose,source:{const:'diff_and_source_collection'},reason:{const:'no_acquired_hunk_overlap'},confidence:{const:'high'},hunks:{type:'array',items:{...unreadHunk,required:['id','before','after']}}})};
+const reviewSchema = object({unreadChanges,comparisonBasis:purposeComparisonBasisSchema,authorReferences:array(authorReferenceRead,256),readerSummary,readerWriting,version:{const:1},flow:{const:'explore_final_v1'},locale:enumeration('en','ko'),headSha:sha,baseSha:sha,clauses:array({...clauseShape,required:['clauseId','goalId','purpose','implementation','changeDescriptions','testDescriptions']},32),references:array(object({id:id('pe'),path:{type:'string',minLength:1,maxLength:600},side:enumeration('head','base'),revision:sha,startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),16)});
 const reviewShape = contract<PurposeReview>({...reviewSchema,required:['version','flow','headSha','baseSha','clauses','references']});
 /** Original statement addresses only; reader prose cannot issue source IDs or cross unit boundaries. */
 export function purposeReaderSources(c:PurposeReview['clauses'][number]):Record<string,string[]> {
@@ -61,6 +64,13 @@ export function safePurposeReviewPath(path:string):boolean {return path.length>0
 /** Closed discriminator; no text, paths or validator error body leaves this boundary. */
 export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'purpose_no_citable_material'|'purpose_projection_text'|'purpose_projection_refs'|'purpose_projection_source'|null {
  if(!reviewShape(value)||!value.clauses.length||new Set(value.clauses.map(c=>c.clauseId)).size!==value.clauses.length||new Set(value.references.map(e=>e.id)).size!==value.references.length)return 'purpose_projection_shape';
+ if(value.unreadChanges){
+  if(new Set(value.unreadChanges.map(c=>c.path)).size!==value.unreadChanges.length)return 'purpose_projection_shape';
+  for(const c of value.unreadChanges){
+   if(!safePurposeReviewPath(c.path)||c.hunks.some(h=>!h.before&&!h.after||[h.before,h.after].some(r=>r&&r.endLine<r.startLine)||h.context!==undefined&&!safePurposeReviewText(h.context)))return 'purpose_projection_source';
+   if(new Set(c.hunks.map(h=>h.id)).size!==c.hunks.length)return 'purpose_projection_shape';
+  }
+ }
  const ids=new Set(value.references.map(e=>e.id));
  const authorRefs=value.authorReferences??[],noteIds=value.clauses.flatMap(c=>(c.sourceNotes??[]).flatMap(n=>n.sourceRefs));
  if(new Set(authorRefs.map(r=>r.id)).size!==authorRefs.length||noteIds.some(id=>!authorRefs.some(r=>r.id===id))||authorRefs.some(r=>!noteIds.includes(r.id)))return 'purpose_projection_refs';

@@ -1,0 +1,2 @@
+/** Shared implementation role used by changed-source collection and unread notices. */
+export const isPurposeImplementationPath = (p: string) => !/(^|\/)(docs?|documentation|tests?|__tests__|fixtures?|__fixtures__|testdata|snapshots?|benchmarks?|benches|generated|__generated__|dist|build|vendor)(\/|$)|[._-](test(?:-d)?|spec|generated|gen)\.|(^|\/)(test[._]|conftest\.)|_test\./i.test(p) && /\.(py|[cm]?[jt]sx?|go|rs|c|cc|cpp|h|hpp|java|kt|cs|rb|php|vue|svelte|sh)$/i.test(p);

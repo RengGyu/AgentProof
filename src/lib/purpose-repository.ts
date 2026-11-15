@@ -1,3 +1,4 @@
+import {isPurposeImplementationPath} from './purpose-file-role';
 import {purposeDeadline} from './purpose-timeout';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import ts from 'typescript';
@@ -80,7 +81,6 @@ type Occurrence = {
 };
 const js = (p: string) => /\.[cm]?[jt]sx?$/.test(p);
 // Navigation category only; neither a relevance judgment nor a test-execution claim.
-const implementationPath = (p: string) => !/(^|\/)(docs?|documentation|tests?|__tests__|fixtures?|__fixtures__|testdata|snapshots?|benchmarks?|benches|generated|__generated__|dist|build|vendor)(\/|$)|[._-](test(?:-d)?|spec|generated|gen)\.|(^|\/)(test[._]|conftest\.)|_test\./i.test(p) && /\.(py|[cm]?[jt]sx?|go|rs|c|cc|cpp|h|hpp|java|kt|cs|rb|php|vue|svelte|sh)$/i.test(p);
 const hunkChangedLines = (h: PurposeDiffHunk) => h.patch.split('\n').slice(1).filter(line => line.startsWith('+') || line.startsWith('-')).length;
 const gitHash = (s: string) => createHash('sha1').update('blob ' + Buffer.byteLength(s) + '\0').update(s).digest('hex');
 const ordered = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -543,7 +543,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
     async function seedUnreadChangedHunks(clauseIds: readonly string[], active: AbortSignal) {
         const clauseId = clauseIds[0], index = getPurposeDiffIndex(input);
         const hunks = index.hunks.map(hunk => ({hunk, changedLines: hunkChangedLines(hunk)}));
-        const changes = index.files.filter(change => implementationPath(change.path)).map(change => {
+        const changes = index.files.filter(change => isPurposeImplementationPath(change.path)).map(change => {
             const fileHunks = hunks.filter(h => h.hunk.path === change.path && (h.hunk.after || index.comparison && h.hunk.before));
             return {...change, hunks: fileHunks, changedLines: fileHunks.reduce((sum, h) => sum + h.changedLines, 0)};
         });
