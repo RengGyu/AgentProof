@@ -138,7 +138,10 @@ export interface PurposeAssessment {
 export type PurposeReaderBlock={text:string;from:string[];evidenceRefs:string[]};
 /** Report-level reader summary block: original statement addresses may come from several clauses; refs are server-derived from them. */
 export type PurposeSummaryBlock={text:string;from:{clauseId:string;address:string}[];evidenceRefs:string[]};
+/** Server-owned completion provenance, never model input. Localization includes the selection reserve and native timer fallback. */
+export type PurposeCompletionFallback = {origin:'writer_cannot_write';reason:'analysis_ambiguous'|'insufficient_description'} | {origin:'localization_time_budget'};
 export interface PurposeReview {
+    completionFallbacks?: PurposeCompletionFallback[];
     /** Server-derived collection notices; never model input or an implementation judgment. */
     unreadChanges?: PurposeUnreadChange[];
  comparisonBasis?:PurposeComparisonBasis;

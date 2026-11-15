@@ -36,7 +36,7 @@ it('stops requesting another read round when its observed latency would consume 
  expect(seen.map(q=>q.localization.actionsRemaining)).toEqual([4,0]);
  expect(seen[1].localization.round).toBe(1);expect(seen[1].localization.roundsRemaining).toBe(0);
  expect(contract(purposeRequestSchema(seen[1]))(action(seen[1]))).toBe(false);
- expect(out.evidence).toHaveLength(1);expect(out.limitations).toContain('localization_partial');r.dispose();
+ expect(out.evidence).toHaveLength(1);expect(out.limitations).toContain('localization_partial');expect(out.timeBudgetLimited).toBe(true);r.dispose();
 });
 
 it('finishes bounded acquired selection when the native locate deadline expires, without attaching unread clauses',async()=>{
@@ -55,6 +55,7 @@ it('keeps an uncollected requirement unknown through the existing assessment ins
  await vi.advanceTimersByTimeAsync(90001);const result=await pending;expect(result).toHaveProperty('value');const out=(result as any).value;
  expect(out.assessment.state).toBe('limited');expect(out.report.purposeReview.clauses.map((c:any)=>c.implementation)).toEqual(['unknown','unknown']);
  expect(out.report.purposeReview.clauses[1].evidenceRefs).toEqual([]);
+ expect(out.report.purposeReview.completionFallbacks).toEqual([{origin:'localization_time_budget'}]);
 });
 
 it.each(['cancel','analysis','budget','access','integrity','forged'] as const)('does not turn %s interruption into a limited success',async kind=>{
@@ -73,7 +74,7 @@ it.each([{firstRoundMs:0,settlementDenied:false},{firstRoundMs:40000,settlementD
  const pending=withPaidAnalysis('locate-limited-native',()=>assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),opts)).then(value=>({value}),error=>({error}));
  await vi.advanceTimersByTimeAsync(90001);const result=await pending;
  if(settlementDenied){expect(result).toHaveProperty('error');expect((result as any).error).toBeInstanceOf(PaidBudgetError);expect((result as any).error.code).toBe('hard_pause');expect(generations).toEqual(['purpose','locate','locate']);}
- else{expect(result).toHaveProperty('value');const out=(result as any).value;requireCompletedPurpose(out.report);expect(out.assessment.state).toBe('limited');expect(out.report.purposeReview.readerWriting.model).toBe('gpt-6.1-terra');expect(generations).toEqual(['purpose','locate','locate','assess','write']);}
+ else{expect(result).toHaveProperty('value');const out=(result as any).value;requireCompletedPurpose(out.report);expect(out.assessment.state).toBe('limited');expect(out.report.purposeReview.readerWriting.model).toBe('gpt-6.1-terra');expect(out.report.purposeReview.completionFallbacks).toEqual([{origin:'localization_time_budget'}]);expect(generations).toEqual(['purpose','locate','locate','assess','write']);}
  const reservation=actions.find(b=>b.p_action==='reserve'&&b.p_call===unknownCall);expect(reservation.p_reserve).toBe(50000);expect(reservation.p_reserve).toBeGreaterThanOrEqual(36576);
  expect(actions.filter(b=>b.p_action==='settle'&&b.p_call===unknownCall).map(b=>b.p_charge)).toEqual([null]);
  late(Response.json({usage:{input_tokens:1,output_tokens:1}}));await vi.advanceTimersByTimeAsync(1);

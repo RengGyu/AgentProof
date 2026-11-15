@@ -156,6 +156,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
   if(options.part!=='details'){
     // Table first: every assessed purpose with its own change title and verdict.
     lines.push(heading(t.changeSummary+' · '+t.fitLabel,2),'',t.sourceScope,'');
+    if(review.completionFallbacks?.some(f=>f.origin==='writer_cannot_write'))lines.push(heading(t.writerLimited,3),'',t.writerLimitedNote,'');
     if(markdown){
       lines.push('| # | '+[t.purposeColumn,t.changeColumn,t.verdictColumn].map(cell).join(' | ')+' |','|---|---|---|---|',...rows.map(r=>{
         const change=[cell(r.change),...r.verdictNotes.map(n=>cell(n.label+': '+n.text))].join(' · ');

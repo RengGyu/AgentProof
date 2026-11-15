@@ -50,7 +50,8 @@ const authorReferenceRead={...authorReference,required:Object.keys(authorReferen
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
 const unreadHunk = object({id:id('ph'),before:unreadRange,after:unreadRange,context:prose});
 const unreadChanges = {type:'array',minItems:1,items:object({path:prose,source:{const:'diff_and_source_collection'},reason:{const:'no_acquired_hunk_overlap'},confidence:{const:'high'},hunks:{type:'array',items:{...unreadHunk,required:['id','before','after']}}})};
-const reviewSchema = object({unreadChanges,comparisonBasis:purposeComparisonBasisSchema,authorReferences:array(authorReferenceRead,256),readerSummary,readerWriting,version:{const:1},flow:{const:'explore_final_v1'},locale:enumeration('en','ko'),headSha:sha,baseSha:sha,clauses:array({...clauseShape,required:['clauseId','goalId','purpose','implementation','changeDescriptions','testDescriptions']},32),references:array(object({id:id('pe'),path:{type:'string',minLength:1,maxLength:600},side:enumeration('head','base'),revision:sha,startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),16)});
+const completionFallbacks = {...array({anyOf:[object({origin:{const:'writer_cannot_write'},reason:enumeration('analysis_ambiguous','insufficient_description')}),object({origin:{const:'localization_time_budget'}})]},2),minItems:1};
+const reviewSchema = object({completionFallbacks,unreadChanges,comparisonBasis:purposeComparisonBasisSchema,authorReferences:array(authorReferenceRead,256),readerSummary,readerWriting,version:{const:1},flow:{const:'explore_final_v1'},locale:enumeration('en','ko'),headSha:sha,baseSha:sha,clauses:array({...clauseShape,required:['clauseId','goalId','purpose','implementation','changeDescriptions','testDescriptions']},32),references:array(object({id:id('pe'),path:{type:'string',minLength:1,maxLength:600},side:enumeration('head','base'),revision:sha,startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),16)});
 const reviewShape = contract<PurposeReview>({...reviewSchema,required:['version','flow','headSha','baseSha','clauses','references']});
 /** Original statement addresses only; reader prose cannot issue source IDs or cross unit boundaries. */
 export function purposeReaderSources(c:PurposeReview['clauses'][number]):Record<string,string[]> {
@@ -64,6 +65,10 @@ export function safePurposeReviewPath(path:string):boolean {return path.length>0
 /** Closed discriminator; no text, paths or validator error body leaves this boundary. */
 export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'purpose_no_citable_material'|'purpose_projection_text'|'purpose_projection_refs'|'purpose_projection_source'|null {
  if(!reviewShape(value)||!value.clauses.length||new Set(value.clauses.map(c=>c.clauseId)).size!==value.clauses.length||new Set(value.references.map(e=>e.id)).size!==value.references.length)return 'purpose_projection_shape';
+ if(value.completionFallbacks){
+  if(new Set(value.completionFallbacks.map(f=>f.origin)).size!==value.completionFallbacks.length)return 'purpose_projection_shape';
+  if(value.completionFallbacks.some(f=>f.origin==='writer_cannot_write')&&(value.readerWriting||value.readerSummary||value.clauses.some(c=>c.readerRow||c.readerPresentation)))return 'purpose_projection_shape';
+ }
  if(value.unreadChanges){
   if(new Set(value.unreadChanges.map(c=>c.path)).size!==value.unreadChanges.length)return 'purpose_projection_shape';
   for(const c of value.unreadChanges){
@@ -141,5 +146,6 @@ export function isPurposeReview(value:unknown):value is PurposeReview {return pu
 
 export function isPurposeReviewForSummary(value:unknown,summary:unknown):value is PurposeReview {
  if(!isPurposeReview(value)||!isPurposeSummary(summary)||summary.flow!=='explore_final_v1')return false;
+ if(value.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')&&summary.state!=='limited')return false;
  return value.clauses.every(c=>summary.goals.some(g=>g.goalId===c.goalId));
 }

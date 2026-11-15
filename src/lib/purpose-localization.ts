@@ -355,7 +355,7 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         return cumulative ? kept : { ...kept, searchState: dropped ? 'budget_limited' as const : c.searchState };
     });
     analysisDiagnostic('selection','success',()=>({hashes:{packet:analysisHash(evidence)},counts:{candidates:repository.candidates.length,selected:evidence.length,omitted:coverage.omittedEvidence.length,reads:readOutcomes.length,bytes:Buffer.byteLength(JSON.stringify(evidence))},parts:repository.candidates.map(e=>({idHash:analysisHash(e.id),pathHash:analysisHash(e.path),revisionHash:analysisHash(e.revision),contentHash:analysisHash(e.content),startLine:e.startLine,endLine:e.endLine,bytes:Buffer.byteLength(e.content),refs:included.has(e.id)?[analysisHash(e.id)]:[]}))}));
-    return { evidence, coverage, ...(!cumulative ? {modelSearchClaims} : {}), clauses: selected, trace, calls, limitations: [...new Set([...limitations, ...repository.limitations])], elapsedMs: performance.now() - started, collector: repository.collector, sourceSpecHash: purposeHash(spec) };
+    return { evidence, coverage, ...(timeBudgetLimited ? {timeBudgetLimited:true as const} : {}), ...(!cumulative ? {modelSearchClaims} : {}), clauses: selected, trace, calls, limitations: [...new Set([...limitations, ...repository.limitations])], elapsedMs: performance.now() - started, collector: repository.collector, sourceSpecHash: purposeHash(spec) };
     } finally {deadline.dispose();}
     });
 }

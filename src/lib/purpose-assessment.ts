@@ -1,6 +1,6 @@
 import {deriveUnreadChanges} from './purpose-unread-changes';
 import {assertPurposeLanguage,PurposeLanguageMismatchError} from './purpose-language';
-import {attachReaderWriting,type PurposeReaderWriter} from './purpose-reader-writing';
+import {attachReaderWriting,readerWriterRejection,type PurposeReaderWriter} from './purpose-reader-writing';
 import type {LocateTimingAnchor} from './purpose-locate-timing';
 import {purposeDeadline} from './purpose-timeout';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
@@ -322,7 +322,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     if (options.mode === 'shadow')
         return { report, assessment, spec, metrics: { calls, attemptFailures, ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
     failurePhase='projection';
-    const summary = projectPurposeSummary(assessment); let purposeReview = finalOnly ? projectReview(assessment, reportSpec, collector.evidence, getPurposeDiffIndex(input).comparison?.diffBaseSha ?? spec.baseSha, reportLanguage, input) : undefined;
+    let summary = projectPurposeSummary(assessment); let purposeReview = finalOnly ? projectReview(assessment, reportSpec, collector.evidence, getPurposeDiffIndex(input).comparison?.diffBaseSha ?? spec.baseSha, reportLanguage, input) : undefined;
+    const completionFallbacks:import('./purpose-contract').PurposeCompletionFallback[]=[];
+    if(localization?.timeBudgetLimited)completionFallbacks.push({origin:'localization_time_budget'});
     // v3 finals write the reader report themselves; no separate writer call.
     if(purposeReview&&options.readerWriter&&options.finalFormat!=='purpose_units_v3'){
       failureStage='write';failurePhase='validation';await authorizePrivate();signal.throwIfAborted();
@@ -334,9 +336,21 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         if(!evidence)throw new Error('purpose_writer_source_invalid');
         return {...ref,content:evidence.content};
       });
-      const writeStarted=performance.now(),writing=await options.readerWriter(structuredClone(purposeReview),signal,sources);
+      const writeStarted=performance.now();
+      let writing:Awaited<ReturnType<PurposeReaderWriter>>|undefined;
+      let writerLimited=false;
+      try { writing=await options.readerWriter(structuredClone(purposeReview),signal,sources); }
+      catch(error){
+        // Only a parsed, schema-valid refusal may retain the already validated assess projection.
+        // Invalid/schema/timeout/access/budget failures keep their original failure path.
+        const refusal=readerWriterRejection(error);
+        if(!(error instanceof Error)||error.message!=='purpose_writer_cannot_write'||refusal?.reason!=='cannot_write'||!refusal.cannotWrite)throw error;
+        writerLimited=true;
+        completionFallbacks.push({origin:'writer_cannot_write',reason:refusal.cannotWrite});
+        assessment.state='limited';summary=projectPurposeSummary(assessment);
+      }
       await authorizePrivate();signal.throwIfAborted();
-      purposeReview=attachReaderWriting(purposeReview,writing,performance.now()-started);
+      if(!writerLimited)purposeReview=attachReaderWriting(purposeReview,writing!,performance.now()-started);
       stageTimes.push({stage:'write',elapsedMs:performance.now()-writeStarted});
       // The only current-input check on the writer path: it covers the analysis and the additional reader call.
       failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal);signal.throwIfAborted();
@@ -344,6 +358,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       await authorizePrivate();signal.throwIfAborted();failurePhase='projection';
     }
     if (purposeReview) {
+        if(completionFallbacks.length)purposeReview={...purposeReview,completionFallbacks};
         const unreadChanges = deriveUnreadChanges(input.changedFiles, getPurposeDiffIndex(input), purposeReview.headSha, purposeReview.baseSha, assessment.facts?.coverage.collection, assessment.evidenceIndex);
         if (unreadChanges.length) purposeReview = {...purposeReview, unreadChanges};
         const rejected = purposeReviewFailure(purposeReview);

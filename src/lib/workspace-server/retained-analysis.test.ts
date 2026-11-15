@@ -517,18 +517,44 @@ it.each(['en','ko'] as const)('retains cited hierarchy from actual entry to sign
 });
 
 // Ordinary production runtime: real analysis is frozen before exactly one C writer, then the existing signer/store/API own the result.
-it.each(['invalid','cannot_write','revoked','save_off'] as const)('does not save or retry after actual writer %s',async failure=>{
+it.each(['invalid','revoked','save_off'] as const)('does not save or retry after actual writer %s',async failure=>{
  await enablePrivatePurposeFixture();const requests:any[]=[],warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
  const fixture=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true,onRequest:(body,count)=>requests.push({body,count})});
  vi.stubGlobal('fetch',async(u:RequestInfo|URL,init?:RequestInit)=>{
   const response=await fixture(u,init);if(String(u)!=='https://api.openai.com/v1/responses')return response;
   const q=JSON.parse(JSON.parse(String(init?.body)).input[1].content);if(!Array.isArray(q.draftAnalysis?.units))return response;
   if(failure==='revoked'){grantRevoked=true;return response;}if(failure==='save_off'){saveDisabled=true;return response;}
-  const body=await response.json();body.output[0].content[0].text=JSON.stringify({result:failure==='invalid'?{status:'ok',rows:[{authority:'verified'}]}:{status:'cannot_write',reason:'analysis_ambiguous'}});return Response.json(body);
+  const body=await response.json();body.output[0].content[0].text=JSON.stringify({result:{status:'ok',rows:[{authority:'verified'}]}});return Response.json(body);
  });
  const response=await generate();expect(response.status).toBe(503);expect(rows).toHaveLength(0);expect(requests.filter(r=>!r.count)).toHaveLength(5);expect(requests.filter(r=>r.count)).toHaveLength(5);
  expect(requests.filter(r=>!r.count&&Array.isArray(JSON.parse(r.body.input[1].content).draftAnalysis?.units))).toHaveLength(1);
- if(failure==='invalid'||failure==='cannot_write')expect(warn.mock.calls.some(args=>{try{return JSON.parse(String(args[1])).stage==='write';}catch{return false;}})).toBe(true);
+ if(failure==='invalid')expect(warn.mock.calls.some(args=>{try{return JSON.parse(String(args[1])).stage==='write';}catch{return false;}})).toBe(true);
+});
+it.each(['analysis_ambiguous','insufficient_description'] as const)('saves and reopens a signed limited assessment after actual writer refusal (%s), without retry',async reason=>{
+ await enablePrivatePurposeFixture();const requests:any[]=[];
+ const fixture=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true,onRequest:(body,count)=>requests.push({body,count})});
+ vi.stubGlobal('fetch',async(u:RequestInfo|URL,init?:RequestInit)=>{
+  const response=await fixture(u,init);if(String(u)!=='https://api.openai.com/v1/responses')return response;
+  const q=JSON.parse(JSON.parse(String(init?.body)).input[1].content);
+  if(!Array.isArray(q.draftAnalysis?.units)&&q.stage!=='assess')return response;
+  const body=await response.json();
+  if(q.stage==='assess'){const value=JSON.parse(body.output[0].content[0].text);for(const unit of value.units)unit.implementation='unknown';body.output[0].content[0].text=JSON.stringify(value);}
+  else body.output[0].content[0].text=JSON.stringify({result:{status:'cannot_write',reason}});
+  return Response.json(body);
+ });
+ const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');expect(rows).toHaveLength(1);
+ const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();
+ expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);
+ expect(reopened.report.purposeAssessmentSummary.state).toBe('limited');
+ expect(reopened.report.purposeReview.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason}]);
+ const clause=reopened.report.purposeReview.clauses[0];expect(clause.implementation).toBe('unknown');expect(clause.readerRow).toBeUndefined();expect(clause.changeDescriptions[0].text).toBe('The changed source retains pending work.');expect(reopened.report.purposeReview.readerWriting).toBeUndefined();
+ const {validateTenantPersistedReport}=await import('../tenant-report-validation');expect(validateTenantPersistedReport(rows[0].report,process.env.AGENTPROOF_REPORT_SIGNING_SECRET!).valid).toBe(true);
+ const {selectedReportToText,dashboardReportToMarkdown,dashboardReportToJson}=await import('../dashboard-report-export');const detail={...reopened,repositoryFullName:'owner/repo',freshness:'current',copyEligible:true};
+ for(const text of [selectedReportToText(detail,'DOM_SENTINEL'),dashboardReportToMarkdown(detail)]){expect(text).toContain('Writing stage limited');expect(text).toContain('Needs confirmation');expect(text).toContain(clause.changeDescriptions[0].text);expect(text).not.toContain('DOM_SENTINEL');}
+ expect(dashboardReportToJson(detail)).toContain('writer_cannot_write');
+ expect(requests.filter(r=>!r.count)).toHaveLength(5);expect(requests.filter(r=>r.count)).toHaveLength(5);
+ expect(requests.filter(r=>!r.count&&Array.isArray(JSON.parse(r.body.input[1].content).draftAnalysis?.units))).toHaveLength(1);
+ expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie:''}}))).status).toBe(401);
 });
 it('the new signed purpose rows are tamper protected and tenant-private, with original details still available',async()=>{
  await enablePrivatePurposeFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true}));
