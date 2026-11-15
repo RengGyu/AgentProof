@@ -418,18 +418,20 @@ it('does not discard a selected counterreference while filling a missing clause'
  await expect(localizePurpose(sourceInput,s,r,{mode:'ai',flow:'explore_final_v1',invoke:async()=>({actions:[],clauses:[{clauseId:cid,evidenceRefs:[],counterEvidenceRefs:[e.id]}],stopReason:'selected'})})).rejects.toThrow('purpose_final_counterevidence_budget');r.dispose();
 });
 
-it('propagates the localization deadline to in-flight provider work and stops before final', async () => {
+it('aborts in-flight localization at its deadline and forwards only acquired evidence to final', async () => {
  vi.useFakeTimers();
  // Native AbortSignal timers do not use the fake clock in the pre-fix path.
  const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>{const c=new AbortController();setTimeout(()=>c.abort(new DOMException('','TimeoutError')),ms);return c.signal;});
- let release=()=>{};let locateSignal:AbortSignal|undefined;let finals=0;let locateCalls=0;
+ let release=()=>{};let locateSignal:AbortSignal|undefined;let finals=0;let locateCalls=0;let finalRequest:any;const finalSentinel=Error('final reached');
  const sourceInput={...input};capturePurposeDiffIndex(sourceInput,[{filename:'src/start.ts',patch:'@@ -1 +1 @@\n-old\n+new'}],{baseRefSha:base,diffBaseSha:base,headSha:head});
- const pending=assessPurpose(sourceInput,{} as any,{mode:'shadow',flow:'explore_final_v1',frozenSpec:spec(),localization:{mode:'ai',backend:fixture()},provider:async(q:any,signal)=>{if(q.stage!=='locate'){finals++;throw Error('unexpected final');}if(++locateCalls===1){await new Promise(r=>setTimeout(r,40000));return {actions:[{targetId:q.localization.initial.changed.find((f:any)=>f.side==='head').id,startLine:1,endLine:1,clauseId:spec().goals[0].clauses[0].id}],clauses:[],stopReason:'continue'};}locateSignal=signal;return new Promise((resolve,reject)=>{release=()=>resolve({actions:[],clauses:[],stopReason:'continue'});signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});}}).catch(e=>e);
+ const pending=assessPurpose(sourceInput,{} as any,{mode:'shadow',flow:'explore_final_v1',frozenSpec:spec(),localization:{mode:'ai',backend:fixture()},provider:async(q:any,signal)=>{if(q.stage!=='locate'){finals++;finalRequest=q;throw finalSentinel;}if(++locateCalls===1){await new Promise(r=>setTimeout(r,40000));return {actions:[{targetId:q.localization.initial.changed.find((f:any)=>f.side==='head').id,startLine:1,endLine:1,clauseId:spec().goals[0].clauses[0].id}],clauses:[],stopReason:'continue'};}locateSignal=signal;return new Promise((resolve,reject)=>{release=()=>resolve({actions:[],clauses:[],stopReason:'continue'});signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});}}).catch(e=>e);
  try {
   await vi.advanceTimersByTimeAsync(40000);expect(locateSignal).toBeDefined();
   await vi.advanceTimersByTimeAsync(50001);
   expect(locateSignal!.aborted).toBe(true);
-  const {purposeFailureDiagnostic}=await import('./purpose-failure');expect(purposeFailureDiagnostic(await pending)).toMatchObject({code:'purpose_timeout',timeoutOrigin:'localization_deadline',timeoutMs:90000});expect(finals).toBe(0);
+  expect(await pending).toBe(finalSentinel);expect(finals).toBe(1);expect(locateCalls).toBe(2);
+  expect(finalRequest.evidence).toHaveLength(1);expect(finalRequest.evidence[0]).toMatchObject({path:'src/start.ts',side:'head',revision:head,startLine:1,endLine:1});
+  expect(finalRequest.limitations).toEqual(expect.arrayContaining(['localization_partial','localization_read_budget']));
  } finally {release();await pending;timeout.mockRestore();vi.useRealTimers();}
 });
 

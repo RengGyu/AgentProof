@@ -1,5 +1,7 @@
 import {withLocateTimings,setLocateTimingRound,timeLocate,type LocateTimingAnchor} from './purpose-locate-timing';
 import {purposeDeadline,recordPurposeTimeout} from './purpose-timeout';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import {assertPaidAnalysisAllowed, PaidBudgetError} from './paid-budget';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import {PURPOSE_DIFF_LIMITATIONS} from './purpose-summary';
 import { array, object, enumeration, str, strings, contract, purposeHash, type PurposeSpec, type PurposeEvidence, type PurposeCoverage } from './purpose-contract';
@@ -81,6 +83,9 @@ export function localizationRequestSchema(spec: unknown, finalOnly: boolean, sim
 }
 const valid = contract<LocalizationProposal>(localizationProposalSchema);
 const roles = ['implementationRefs', 'definitionRefs', 'callerRefs', 'testSetupRefs', 'testAssertionRefs', 'counterEvidenceRefs'] as const;
+// Recorded 52-run selection p95=35,437ms; action-round p95=22,721ms.
+// Rounded up separately. A reserve is not a deadline extension or a completion guarantee.
+const selectionReserveMs = 36000, readRoundEstimateMs = 23000;
 export type LocalizationMode = 'hunk' | 'lexical' | 'structural' | 'ai';
 export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec, repository: PurposeRepository, options: {
     mode: LocalizationMode;
@@ -122,6 +127,9 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
     const readOutcomes: PurposeCoverage['readOutcomes'] = [], omittedToolResults = new Set<number>();
     let modelSearchClaims: Array<{clauseId: string; searchState: LocatedClause['searchState']}> = [];
     let selected: LocatedClause[] = [], calls = 0, results: any[] = [];
+    let timeBudgetLimited = false;
+    const remainingMs = () => 90000 - (performance.now() - started);
+    const stopReading = () => { timeBudgetLimited = true; };
     // Reuse only original source already associated with this clause by a validated read.
     const fallbackClause = (c: typeof clauses[number]): LocatedClause => ({clauseId:c.id, implementationRefs:repository.candidates.filter(e=>e.clauseIds.includes(c.id)).map(e=>e.id), definitionRefs:[], callerRefs:[], testSetupRefs:[], testAssertionRefs:[], counterEvidenceRefs:[], ...(!cumulative ? {searchState:'budget_limited' as const} : {})});
     const run = async (a: LocateAction) => {
@@ -159,12 +167,15 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
     const diffUnavailable = cumulative && !diffIndex.hunks.length;
     if (diffUnavailable) limitations.push(...diffIndex.limitations);
     if (options.mode === 'ai' && !diffUnavailable) {
+        try {
         for (let round = 0; round < 4; round++) {
             setLocateTimingRound(round);
             guard();
             calls++;
             // Supplement only after the model's action turns, so its reads keep priority.
-            if (round === 3) await seedUnread();
+            if (cumulative && round > 0 && remainingMs() <= selectionReserveMs + readRoundEstimateMs) stopReading();
+            const finalOnly = round === 3 || timeBudgetLimited;
+            if (round === 3 && !timeBudgetLimited) await seedUnread();
             // Each stateless request carries bounded actual earlier source, not metadata-only memory.
             const selectionSources: PurposeEvidence[] = [], omittedCandidates: {id: string; reason: string}[] = [];
             for (const candidate of repository.candidates) {
@@ -190,12 +201,12 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 initial: cumulative ? {changed: initial.changed} : initial, ...(diff ? {diff} : {}), results: toolMetadata,
                 ...(cumulative ? {readOutcomes, sourceReadAttempts: repository.metrics().attempts, omittedToolResults: [...omittedToolResults]} : {}), selectionSources, omittedCandidates,
                 selectionRule: 'Select only selectionSources IDs; metadata/omitted IDs are not available source. Code is never summarized or byte-truncated.',
-                ...(cumulative ? {} : {candidateMetadata: repository.candidates.map(({content: _content, ...e}) => e)}), round, actionsRemaining: round === 3 ? 0 : 4, roundsRemaining: 3 - round,
+                ...(cumulative ? {} : {candidateMetadata: repository.candidates.map(({content: _content, ...e}) => e)}), round, actionsRemaining: finalOnly ? 0 : 4, roundsRemaining: finalOnly ? 0 : 3 - round,
                 protocol: cumulative ? {validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once with evidenceRefs and counterEvidenceRefs from selectionSources'}, tools: {inspect: {targetKinds: ['file'], view: 'source'}}} : {
                     validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once; role refs must be shown selectionSources IDs, or honest unresolved searchState'}, tools: {browse: {targetKinds: ['directory'], view: 'none'}, inspect: {targetKinds: ['file', 'occurrence'], views: ['source', 'outline', 'diff']}, definition: {targetKinds: ['occurrence'], view: 'none'}, references: {targetKinds: ['directory', 'occurrence'], view: 'none'}, searchText: {targetKinds: ['directory', 'occurrence'], view: 'none', literal: 'Nonempty literal <=120 characters'}}, unusedFields: 'Use view=none, startLine=endLine=cursor=0, literal=empty when not used; clauseId is always required and valid.'
                 }, limits: {sourceRangeLines: diffFirst ? 1000000 : 80, sourceRangeBytes: diffFirst ? null : 8000, sourceReads: 24, sourceBytes: 4194304, evidenceSlots: 16, evidenceBytes: 48000}, rolesAreHypotheses: true
             };
-            const validateWire = contract<LocalizationWireProposal>(localizationRequestSchema(spec, false, true, localization));
+            const validateWire = contract<LocalizationWireProposal>(localizationRequestSchema(spec, timeBudgetLimited, true, localization));
             const proposal = await timeLocate('round_invoke',()=>options.invoke({stage: 'locate', ...(cumulative ? {flow: 'explore_final_v1' as const} : {}), sources: buildPurposeSources(input), spec, localization}, signal));
             guard();
             try {
@@ -204,11 +215,13 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 if (normalized.actions.some(a => !ids.has(a.clauseId)) || new Set(normalized.clauses.map(c => c.clauseId)).size !== normalized.clauses.length)
                     throw new Error('localization_schema');
                 if (normalized.actions.length) {
-                    if (round === 3 || normalized.clauses.length || normalized.stopReason !== 'continue')
+                    if (finalOnly || normalized.clauses.length || normalized.stopReason !== 'continue')
                         throw new Error('localization_action_budget');
                     if (!cumulative) results = [];
-                    for (const action of normalized.actions)
+                    for (const action of normalized.actions) {
+                        if (cumulative && remainingMs() <= selectionReserveMs) { stopReading(); break; }
                         results.push(await run(action));
+                    }
                 analysisDiagnostic('selection','success',()=>({reason:normalized.stopReason,counts:{round,selected:normalized.clauses.length,reads:normalized.actions.length}}));
                     continue;
                 }
@@ -243,6 +256,18 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 limitations.push('localization_invalid');
                 break;
             }
+        }
+        } catch (error) {
+            // Await the provider's cancellation/settlement before using acquired source.
+            // Only a native locate/provider timer is recoverable; caller, access,
+            // integrity and paid-scope denials retain their original failure path.
+            options.signal?.throwIfAborted();
+            assertPaidAnalysisAllowed();
+            const f = purposeFailureDiagnostic(error);
+            if (!cumulative || error instanceof PaidBudgetError || f.code !== 'purpose_timeout'
+                || !['localization_deadline', 'provider_timeout'].includes(f.timeoutOrigin ?? '')
+                || ('sourceReason' in f && f.sourceReason) || [401,402,403,429].includes(f.providerHTTPStatus ?? 0)) throw error;
+            stopReading();
         }
     }
     else if (!diffUnavailable) {
@@ -296,7 +321,9 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
             }
         }
     }
-    if (!limitations.includes('localization_invalid') && !diffUnavailable) await seedUnread();
+    options.signal?.throwIfAborted();
+    if (timeBudgetLimited) limitations.push('localization_partial', 'localization_read_budget');
+    if (!timeBudgetLimited && !limitations.includes('localization_invalid') && !diffUnavailable) await seedUnread();
     if (!selected.length && !diffUnavailable) {
         selected = clauses.map(fallbackClause);
         if (!cumulative && !repository.candidates.length)
@@ -310,7 +337,13 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         omittedEvidence: repository.candidates.filter(e => !included.has(e.id)).map(({id,path,side,revision,startLine,endLine}) => ({id,path,side,revision,startLine,endLine,reason: cumulative || requested.has(id) ? 'packet_budget' : 'not_selected'})),
         readOutcomes, omittedToolResults: [...omittedToolResults],
         ...(diffFirst ? {diffCoverage: {comparison: diffIndex.comparison ?? null, files: diffIndex.files, hunks: diffIndex.hunks.map(h => ({id: h.id, complete: h.complete, evidenceRefs: evidence.filter(e => e.side === 'head' ? e.path === h.path && h.after && e.startLine <= h.after.endLine && e.endLine >= h.after.startLine : e.path === h.previousPath && h.before && e.startLine <= h.before.endLine && e.endLine >= h.before.startLine).map(e => e.id)}))}} : {}),
-        ...(cumulative ? {collection: {...repository.collectionFacts(), explorationCallExhausted: options.mode === 'ai' && calls === 4, searchActions: trace.filter(t => t.kind === 'searchText' || t.kind === 'references').length}} : {}),
+        ...(cumulative ? {collection: (() => {
+            const facts = repository.collectionFacts();
+            return {...facts, readStops: [...(facts.readStops ?? []), ...(timeBudgetLimited ? facts.changedPaths.filter(f => f.state === 'unread'
+                && initial.changed.some(t => t.path === f.path && t.side === f.side && t.revision === f.revision)
+                && !facts.readStops?.some(s => s.path === f.path && s.side === f.side)).map(({path, side, revision}) => ({path, side, revision, reason:'localization_time_budget'})) : [])],
+                explorationCallExhausted: options.mode === 'ai' && calls === 4, searchActions: trace.filter(t => t.kind === 'searchText' || t.kind === 'references').length};
+        })()} : {}),
     };
     // If a selected reference is rejected by packet cap, role completeness must also be downgraded.
     const sent = new Set(evidence.map(e => e.id));

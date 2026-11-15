@@ -70,7 +70,7 @@ export function purposeRequestSchema(request: PurposeProviderRequest): object {
     return request.flow === 'explore_final_v1' && request.stage === 'assess'
         ? purposeFinalRequestSchema(request.spec, request.evidence, request.finalFormat, request.sources as {spans:{id:string}[]}|undefined)
         : request.stage === 'locate'
-            ? localizationRequestSchema(request.spec, (request.localization as {round?: number})?.round === 3,
+            ? localizationRequestSchema(request.spec, (request.localization as {round?: number})?.round === 3 || (request.localization as {actionsRemaining?: number})?.actionsRemaining === 0,
                 request.flow === 'explore_final_v1', request.localization)
             : request.stage === 'purpose' ? request.flow === 'explore_final_v1' ? purposeExploreRequestSchema(request.sources) : purposeProposalSchema
             : request.stage === 'assess' ? assessmentProposalSchema : checkerSchema;
