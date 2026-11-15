@@ -309,3 +309,41 @@ diffevidence-writer-contract-live-claude-20261104
 - 정적 대조 결과:5보고서의 검토한 핵심 사실 일치. Click3917은 구현 설명의 False가 소스와 맞지만 원문 activate를 최종 목적의 비활성화로 조용히 바꾼 차이를 확인했다. 자동으로 오부합1건으로 집계하지 않고 원문 충실성 위험으로 남긴다. pytest15374는 raw ID 설명이 맞고, 실제 추가된 changelog를 unread라 유보한다. Vitest11612도 mode→enabled 변환과 lazy load 소스가 존재하며 당시 미수집이었다. 원문의 printed timeline을 상세에서 UI 질문으로 다룬 범위 차이도 표시했다. 이 확인이 모든 유보를 supports로 소급 변경하는 근거는 아니다.
 - 한계: 이번 검토 문장에 소스와 반대인 구현 설명을 발견하지 못했으나 전체 정확도100% 주장은 하지 않는다. 모델 보조 정적 대조이며 독립 사람gold·반례·새버전 반복 비교·대상 실행/성능 검증이 없다. 원점수/보고서/사용자 페이지·제품 변경0·유료generation/count·테스트 반복·Git 조작0. 새 수정은 시작하지 않았다.
 - 근거=`/Users/jeonggyuju/.codex/artifacts/latest-8-source-accuracy-20261114/audit.json`(판정별 이유·고정 소스 URL·인용범위·원보고서hash, 원문 코드 비보관).
+
+
+### E61 · 2026-11-15 — 삭제 정합·탐색 마감·스토어 준비와 조건부 재측정 STOP
+- 사용자 승인 패키지에서 계정 삭제 push device 등록/쓰기 guard를 보완(S1, 3ba1dc05), 탐색 잔여59초 선택 전환·수집 근거 fallback을 구현(S2, bf688452), 정적 리뷰 샘플·개인정보 초안과 unsigned native 산출물을 준비(S4, 47d35c12). 배포/공개 게시/실계정 검증은 하지 않았다. 직접 검사 S1 73, S2 관련310·전체4817/74skip(이후 타입 보정14), S4 웹103·모바일34 통과. 기존 자료·미추적69 보존.
+- 최종943파일 freeze 뒤 S3 smoke6→동일52 조건부 실행. smoke01 저장 완료, smoke02 assess/validation purpose_source_closure로 실패하여 STOP; 나머지smoke4·본52 미실행, 재실행/채점0. 생성11/count11, 신규 사용량 추정75.096원·신규unknown0. 누적노출3097.247/10000원에 승계unknown 최대585.216원 유지, 실청구UNKNOWN. 개선 효과는 미측정이다.
+- 근거=launch2-20261115-supervisor/REPORT.md 및 launch2-20261115-S1/S2/S3/S4 전용 산출물. 실패 원응답·실제 참조 ID 목록은 보관되지 않아 원인 귀속은 미확정이다.
+
+### E62 · 2026-11-15 — purpose_source_closure 제품/모델 구분·오프라인 수정
+- 사용자 승인: 제품의 ID 전달 누락과 모델 오류를 먼저 구분하고 오프라인 재현·수정·회귀 후 새smoke6, 모두 정상일 때 동일52. 과거 시도와 gold/모델/프롬프트/판정/예산 상한을 유지한다.
+- 작성자 원문 재구성의219span ID는 입력·응답schema enum·서버 inventory가 일치하여 전달 누락은 재현되지 않았다. 과거 실제 응답 ID/초기spec 부재로 smoke02가 미발급 ID 생성인지 서버 합집합 실패인지 UNKNOWN. 별도로 각 후보32개 이내 참조를 최종단위로 합칠 때33/64/256 합집합이 거절되는 제품 결함을 합성자료로 재현했다(32통과). E55의 초기 부모 합집합 수정과 같은 경계 문제지만, 이번 위치는 최종단위 compiler이다.
+- 서버 파생 최종단위 합집합에 개별후보32 한도를 재적용하지 않도록 수정. 발급inventory membership·개별후보32·총절32·legacy32·미발급 source/code ID 거부·provenance 실패 재요청 금지는 유지. 관련6파일177/177·typecheck·diffcheck 통과. 제품코드1/테스트2파일, 미커밋이며 HEAD/index·기존미추적69 보존. 과거 실패를 복구했다고 주장하지 않는다.
+- 근거=/Users/jeonggyuju/.codex/artifacts/source-closure-20261115-supervisor/{offline-result.json,id-inventory-audit.json,offline-before.log,offline-final.log,change.patch}. 새 측정은 별도 source-closure-20261115-measurement 경로에서 동일 누적노출을 승계해 실행 전 동결 후 진행한다. 이 오프라인 결과는 실제 완성률/의미 품질 개선 증거가 아니다.
+
+- E62 실제 재측정 종료: 새smoke6/6 정상 저장 후 동일52로 진행했으나 본run13 locate/validation/localization_selection_reference 실패, run14는 생성/count0·source GET HTTP404와lab_unclassified 기록으로 전체STOP. 본52=완료12·실패2·미실행38, 재개/외부 재실행/의미채점0. HTTP404의 근본 원인과 과거smoke02 귀속은UNKNOWN이다.
+- 새 관측에서 assess18회 ID 입력·schema·발급inventory 일치, closure 실패/미발급참조0. smoke05가 발급참조59개의 파생합집합을 보존해 완료됐다. 현재 제품 경계 통과의 실제 사례이며 일반 품질 개선이나 과거 실패 원인 확정이 아니다. 생성117/count117, 신규known추정573.922원+unknown최대50원. 승계unknown585.216원을 유지한 누적노출3721.169/10000원, 실청구UNKNOWN. 감독자가 정수 비용 계산과 ledger를 별도 대조했다.
+- 종료 감사6392조건 통과, source/native/config943·HEAD/index·하니스38·과거1537핀 보존. 오프라인177검사 이후 제품코드 추가수정/전체검사 반복0. 근거=source-closure-20261115-supervisor/{terminal-audit.json,terminal-report.md,supervisor-cost-verification.json}, source-closure-20261115-measurement/{results/,ledger.json,STOP.json}. scope외 새 두 오류의 수정·재개는 시작하지 않았다.
+
+- E62 사용자 승인 재개(재개 생성 전 고정): closure 코드·테스트3파일을 17c4a6bb에 로컬 커밋. 실제실행943바이트 그대로이며 HEAD/index metadata 변화만 별도 영수증에 고정했다. 사용자가 upstream삭제를 확인한 cobra2356은 live 웹/API404를 대조해 run14/40 양회차를분모제외, 원FAILED기록은 보존. 새분모50·정상완료≥48/50·허용실패2, run13실패1 유지·재시도없음. run01-13보존·run15부터40제외37회만재개, 종료후새G1/G2블라인드채점. 원gold/rubric/A메모와wrong-source0/critical0 게이트·누적1만원유지. 기존20슬롯관측후의명시적사용자변경이며최초사전등록으로표현하지않는다. 근거=source-closure-20261115-resume-supervisor/{commit-receipt.json,RESUME-PROTOCOL.json,cobra2356-live-http.json}.
+
+
+### E63 · 2026-11-15 — closure 고정 재개 48/50·G1/G2 봉인 완료, 품질 게이트 FAIL
+- 사용자 승인 범위 완료: E62의 closure 커밋 `17c4a6bb`·동일943파일 freeze에서 기존 run01~13을 유지하고 원15~39/41~52의37회만 재개했다. 재개36완료/1실패, 본50합산48완료/2실패/미실행0. smoke6/6은 별도다. cobra2356의14/40은 사용자 확인과 당시웹/API404를 근거로 양회차분모제외;14원실패보존·40호출0. 분모50/최소48/실패허용2는 초기관측후 사용자가 바꿔 재개 전에 고정한 수정이며 최초사전등록이 아니다. 외부재시도0.
+- 결과: 완성률48/50 PASS, 잘못된소스부합 G1/G2각0, 언어실패각0. 두새컨텍스트가 같은 run24(mise15588 첫회차, opaque1fb577653fa4bb0923fd2ab2b855)의 핵심누락1건에 동의해 critical0 게이트와 전체품질게이트 FAIL. 암묵적 task daemon시작/문서는 설명했지만 명시적 start의quiet/silent전달·trailing --silent변환·quiet중복방지(F1)를 구현설명에서 누락했다. 두채점자의 같은원인을2건으로부풀리지 않았다. run50은 그동작을설명했지만 수집정책효과나발생단계의원인확정은아니며 stage_unknown유지.
+- 실패보존: run13 locate/validation/localization_selection_reference(생성/count4/4), run38 write/parse/purpose_writer_cannot_write·analysis_ambiguous·HTTP200(7/7). 둘의의미점수N/A, 정상unknown또는0점으로채우지않았다. 고정측정을재실행으로대체하지않으며 후속진단대상은13참조검증·38writer모호성·24요청범위축소로구분한다. 새진단/제품수정/유료호출은시작하지않았다.
+- 독립채점: fresh codex/gpt-6.1-sol/high/auto 두컨텍스트가동일48packet·고정rubric/A메모로각각7항목채점. G1 session01a1dee8-cff5-72d3-8b86-790787d3cc19, G2 session01a1dee8-e4c5-76c3-8f72-d8f7d8d0c70d. 양쪽봉인확인뒤에만원점수를열고운영대응표를연결했다. 336점수쌍중308동일·28차이(25보고서,모두1점차); 판정정확성10/핵심전달3/단정3/인용4/가독성8. gate판정이견0, 차이별양쪽이유보존·평균통합/재채점0. 단독점수를정답으로승격하지않았다.
+- 무결성/한계: 실행종료감사8074/실패0, 감독자봉인·672점수필드·위치/ID·인용metadata·943런타임/HEAD/index감사6790/실패0. G1발급인용metadata78/G2 64, 보고서당최소1구간확인이며 전수소스감사/대상코드실행/사용자독해시험이아니다. 기존공유gold pointer14부수부분은양쪽UNSCORABLE, G1의과거reverse-iteration인용부족1부분추가UNCLEAR. 최초감독자검사기의28기계적표시는gold-only위치/제외pointer빈범위에사전errata를적용해해결했고초기기록·예외를보존했다. 원점수·gold·기준변경0.
+- 블라인드제한: 동일모델의별도컨텍스트이지독립사람gold가아니다. 의미로사례추측가능, 초기발신작업명metadata에과거권고노출(G2명시). G1초기중간저장자동승인알림1회에평문초안판단이감독자컨텍스트로들어왔으나분석·공유·채점근거사용/점수피드백0, 이후Base64저장. 완전블라인드라고주장하지않는다. 최종모델입력trace미제공으로원인단계는추정하지않았다.
+- 시간/비용: 본50 terminal(실패포함)≤180초44/50, 그안의정상완료42/50;nearest-rankP50 121.568초/P90 182.557초/max211.238초. 사후시간합격선0. 평가대상API누적known4006.404원+unknown최대685.216원=노출4691.620/10000원,잔여5308.380원·실청구UNKNOWN. 재개generation/count224/224, 본50합산304/304. closure입력trace50/출력49에서관측불일치·미발급참조0, 본유효파생합집합>32사례1·별도smoke05참조59보존. 과거smoke02원인UNKNOWN이며일반품질개선을입증한것은아니다.
+- 봉인: G1scoresSHA b991a19ca6b111fde99759f3d6cab8d874cfd541572dec885bcd03dff123f72b, G2scoresSHA e3732fe4d3b6dc92a43c84862d3936c5fc3a437d230f9e20ce90e0db6d25d686. 두원점수/중간판단봉인후수정0. 근거=`/Users/jeonggyuju/.codex/artifacts/source-closure-20261115-grading/supervisor/{FINAL-REPORT.md,final-result.json,score-disagreements.json,postseal-slot-results.json,sealed-artifact-audit.json,BOTH-SEALS-OPEN-RECEIPT.json}` 및 G1/G2 seal. 이번최종기록외추가제품변경/커밋/push/배포0;이력은미커밋으로남긴다.
+
+
+### E64 · 2026-11-15 — S1 미취득 구현 변경의 결정적 상단 표시
+
+- 요청/범위: 취득 원본 소스 구간이 변경 hunk와 하나도 겹치지 않는 구현 파일을 `확인하지 않은 변경`으로 저장하고 접힌 상단에도 노출. 경로·변경 전후 hunk 줄 범위·제공된 헤더 문맥을 표시하며, 첫 5개 이후는 정확한 `외 n개`로 집계한다. 전체 목록은 JSON과 복사본에 남긴다.
+- 구현 차이: 보충 읽기나 모델 판단을 늘리는 시도가 아니라, 기존 diff와 실제 취득 구간으로 읽기 공백을 표시하는 서버 투영이다. 기존 구현 파일 분류를 그대로 공유하며 판정·모델 입력·프롬프트·모델·seed OFF·읽기/호출/시간 한도를 바꾸지 않았다.
+- 실제 검증: 새 합성 회귀 8/8 통과; 관련 기존 회귀 305개 통과. 전체 `pnpm test` 1회는 323 파일/4,804 테스트 통과, 9 파일/106 테스트 건너뜀. `pnpm typecheck`, `git diff --check` 통과. 테넌트 저장·서명 검증과 접힌 상단의 첫 5개/정확한 잔여 수를 확인했다.
+- run-24: 저장 보고서 `1fb577653fa4bb0923fd2ab2b855`와 수집 영수증에 오프라인 재적용하여 `src/cli/daemons.rs`의 before 317–322 / after 317–336, `impl Daemons {`를 노출했고 기존 판정/필드는 동일했다. 보관된 원본 patch가 없어, 허용된 읽기 전용 GitHub compare GET으로 동결 head/diffBase의 메타데이터를 메모리에서 재구성했다. `changedFilesHash`와 hunk ID 5개가 일치한 `RECONSTRUCTED_PINNED_DIFF`이며 원본 입력 전체 재생이라고 주장하지 않는다.
+- 결과/한계: 구현 및 오프라인 검증 완료; 모델·count·generation 호출/측정 0회, push/배포 없음. 파일 단위로 한 hunk와의 겹침만 확인하므로 파일 전체/모든 hunk의 읽기나 구현 정확성을 보증하지 않는다. 기존 봉인 보고서·점수·gold는 수정하지 않았다. 증거: `/Users/jeonggyuju/.codex/artifacts/unread-changes-20261115-S1/`의 `offline-result.json`, `diff-review.json`, `full.log`, `typecheck.log`.
