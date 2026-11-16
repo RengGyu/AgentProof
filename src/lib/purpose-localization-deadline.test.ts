@@ -89,7 +89,12 @@ it('stops remaining source actions before they consume the selection reserve',as
  await vi.advanceTimersByTimeAsync(60001);const out=await pending;expect(reads).toBe(1);expect(out.coverage.readOutcomes).toHaveLength(1);expect(seen[1].localization.actionsRemaining).toBe(0);r.dispose();
 });
 
-it('cannot fabricate a completed report when the locate timer expires before any source is acquired',async()=>{
- clock();const f=fixture();const pending=assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),{mode:'advisory',flow:'explore_final_v1',frozenSpec:f.spec,provider:async(q,s)=>{expect(q.stage).toBe('locate');await delay(100000,s);return action(q);},readCurrentInput:async()=>f.input,localization:{mode:'ai',backend:f.backend}}).catch(error=>error);
- await vi.advanceTimersByTimeAsync(90001);expect(await pending).toMatchObject({message:'purpose_no_citable_material'});
+it('uses deterministic hunk evidence after a native round-zero provider timer without fabricating a judgment',async()=>{
+ clock();const f=fixture(),seen:any[]=[];const pending=assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),{mode:'advisory',flow:'explore_final_v1',frozenSpec:f.spec,provider:async(q:any,s)=>{seen.push(q);if(q.stage==='locate'){await delay(100000,s);return action(q);}return {clauses:q.spec.goals.flatMap((g:any)=>g.clauses.map((c:any)=>({clauseId:c.id,implementation:'unknown',testRelation:'unknown',evidenceRefs:q.evidence.map((e:any)=>e.id),counterEvidenceRefs:[],changeObservations:[{basis:'model_interpretation',text:'The supplied interval retains pending work.',evidenceRefs:q.evidence.map((e:any)=>e.id)}],testObservations:[],remainingQuestions:[]})))};},readCurrentInput:async()=>f.input,localization:{mode:'ai',backend:f.backend}});
+ await vi.advanceTimersByTimeAsync(60001);const out=await pending;expect(seen.map(q=>q.stage)).toEqual(['locate','assess']);expect(seen[1].evidence).toHaveLength(1);expect(seen[1].evidence[0]).toMatchObject({path:'queue.py',content:'pending = retain()'});expect(out.assessment!.limitations).toContain('localization_no_source_seeded');expect(out.report.purposeReview!.clauses[0].implementation).toBe('unknown');
+});
+
+it('retains an exhausted native localization deadline with no source instead of reading beyond it',async()=>{
+ clock();const f=fixture(),r=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal}),seed=vi.spyOn(r,'seedUnreadChangedHunks');
+ const pending=localizePurpose(f.input,f.spec,r,{mode:'ai',flow:'explore_final_v1',invoke:async(q,s)=>{await delay(100000,s);return action(q);}});await vi.advanceTimersByTimeAsync(90001);const out=await pending;expect(out.evidence).toEqual([]);expect(seed).not.toHaveBeenCalled();expect(out.limitations).not.toContain('localization_no_source_seeded');r.dispose();
 });

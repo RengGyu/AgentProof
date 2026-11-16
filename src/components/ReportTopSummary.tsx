@@ -91,6 +91,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   </div>;};
   return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={saved.locale==='ko'?'ko':undefined}>
     <div className="report-overview">
+      {report?.purposeAssessmentSummary?.limitations.includes('localization_no_source_seeded')?<section className="report-localization-seed-limitation" aria-label={t.localizationNoSourceSeeded}><h3>{t.localizationNoSourceSeeded}</h3><p>{t.localizationNoSourceSeededNote}</p></section>:null}
       {report?.purposeAssessmentSummary?.limitations.includes('localization_invalid')?<section className="report-localization-limitation" aria-label={t.localizationInvalid}><h3>{t.localizationInvalid}</h3><p>{t.localizationInvalidNote}</p></section>:null}
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}

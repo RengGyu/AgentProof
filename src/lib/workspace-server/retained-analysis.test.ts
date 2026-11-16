@@ -170,12 +170,15 @@ it('runs mandatory Luna purpose and the source-grounded Terra row writer from th
 it.each(['model','quote','usage','sha','locate'] as const)('does not persist a blank success or retry when purpose %s fails',async failure=>{
  vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const diagnostic=vi.spyOn(console,'warn').mockImplementation(()=>{});
- const requests:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure,onRequest:(body,count)=>requests.push({body,count})}));const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(503);expect(rows).toHaveLength(0);expect(body.persistence).toBeUndefined();
+ const requests:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure,onRequest:(body,count)=>requests.push({body,count})}));const response=await generate();const body=await response.json();
+ if(failure==='locate'){
+  expect(response.status,JSON.stringify(body)).toBe(200);expect(rows).toHaveLength(1);expect(body.persistence.status).toBe('saved');expect(body.report.purposeAssessmentSummary.limitations).toContain('localization_no_source_seeded');expect(body.report.purposeReview.references.length).toBeGreaterThan(0);
+  expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage??'write')).toEqual(['purpose','locate','assess','write']);expect(diagnostic.mock.calls.some(x=>x[0]==='agentproof_purpose_failure')).toBe(false);return;
+ }
+ expect(response.status,JSON.stringify(body)).toBe(503);expect(rows).toHaveLength(0);expect(body.persistence).toBeUndefined();
  const event=JSON.parse(diagnostic.mock.calls.find(x=>x[0]==='agentproof_purpose_failure')![1] as string);
  expect(Object.keys(event).filter(k=>k!=='counts').sort()).toEqual(['code','phase','providerHTTPStatus','pullRequestNumber','repositoryHash','requestCorrelation','stage']);expect(event.code).not.toBe('unknown');expect(event.repositoryHash).toMatch(/^[a-f0-9]{64}$/);expect(event.pullRequestNumber).toBe(7);
  expect(JSON.stringify(event)).not.toMatch(/fixture-model-secret|queue.py|pending = retain|cookie/);
- // A rejected round-zero action now reaches the existing empty-evidence gate.
- if(failure==='locate'){expect(event).toMatchObject({stage:'assess',phase:'source',code:'purpose_no_citable_material'});expect(requests.filter(r=>!r.count).map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate']);}
  // purpose_units_v2 has no quote field; this case now fabricates a note for a reader point that does not exist.
  if(failure==='quote')expect(event).toMatchObject({stage:'assess',phase:'validation',code:'purpose_final_note_reference'});
  expect(body).not.toHaveProperty('cause');expect(body).not.toHaveProperty('diagnostic');

@@ -401,7 +401,7 @@ it.each(['implicit','partial'] as const)('keeps retained source on harmless %s f
  expect(out.clauses[1].implementationRefs).toEqual([out.evidence.find(e=>e.clauseIds.includes('pc_second'))!.id]);
  expect(Buffer.byteLength(JSON.stringify(out.evidence))).toBeLessThanOrEqual(48000);r.dispose();
 });
-it.each(['none','wrong_source','unknown_clause'] as const)('retains only acquired source after invalid %s without a correction request',async(failure)=>{
+it.each(['none','wrong_source','unknown_clause'] as const)('uses actual acquired or zero-source hunk evidence after invalid %s without a correction request',async(failure)=>{
  const {localizePurpose}=await import('./purpose-localization');const {createRuntimePurposeOptions}=await import('./purpose-runtime');
  const sourceInput={...input};capturePurposeDiffIndex(sourceInput,[{filename:'src/start.ts',patch:'@@ -1 +1 @@\n-old\n+new'}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  const {createPurposeRepository}=await import('./purpose-repository');const r=await createPurposeRepository(sourceInput,fixture(),{signal:new AbortController().signal});const s=spec(),cid=s.goals[0].clauses[0].id;
@@ -409,7 +409,7 @@ it.each(['none','wrong_source','unknown_clause'] as const)('retains only acquire
  const onInvalid=createRuntimePurposeOptions(sourceInput,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>sourceInput}).localization!.onInvalid;
  const invoke=vi.fn(async()=>({actions:[],clauses:failure==='none'?[]:[{clauseId:failure==='unknown_clause'?'pc_not_issued':cid,evidenceRefs:['not_returned'],counterEvidenceRefs:[]}],stopReason:failure==='none'?'continue' as const:'selected' as const}));
  const out=await localizePurpose(sourceInput,s,r,{mode:'ai',flow:'explore_final_v1',onInvalid,invoke});
- expect(out.limitations).toContain('localization_invalid');expect(invoke).toHaveBeenCalledOnce();expect(out.evidence).toHaveLength(failure==='none'?0:1);expect(out.clauses.map(c=>c.clauseId)).toEqual([cid]);
+ expect(out.limitations).toContain('localization_invalid');expect(invoke).toHaveBeenCalledOnce();expect(out.evidence).toHaveLength(1);expect(out.limitations.includes('localization_no_source_seeded')).toBe(failure==='none');expect(out.clauses.map(c=>c.clauseId)).toEqual([cid]);
  expect(out.clauses[0].implementationRefs).toEqual(out.evidence.map(e=>e.id));expect(JSON.stringify(out.evidence)).not.toContain('not_returned');r.dispose();
 });
 it('does not discard a selected counterreference while filling a missing clause',async()=>{

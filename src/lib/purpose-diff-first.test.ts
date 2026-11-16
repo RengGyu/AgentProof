@@ -75,7 +75,7 @@ it('starts from original diff without downloading all hunks, binds only selected
     expect(result.coverage.collection?.changedPaths.find(p=>p.side==='base')).toMatchObject({revision:mergeBase,state:'unread'});
     expect(result.evidence).toHaveLength(1);repo.dispose();
 });
-it.each(['forged_target','root_search','unconfirmed_base','invalid_clause','invalid_range'])('rejects %s before source access without a correction call',async(kind)=>{
+it.each(['forged_target','root_search','unconfirmed_base','invalid_clause','invalid_range'])('rejects %s and reads only deterministic zero-source hunks without a correction call',async(kind)=>{
     const f=fixture(kind!=='unconfirmed_base'),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal});
     const invoke=vi.fn(async(q:any)=>{
         const l=q.localization,h=l.diff.hunks[0],target=l.initial.changed.find((t:any)=>t.side===(kind==='unconfirmed_base'?'base':'head'));
@@ -83,7 +83,7 @@ it.each(['forged_target','root_search','unconfirmed_base','invalid_clause','inva
         return {actions:[action],clauses:[],stopReason:'continue'};
     });
     const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke});
-    expect(result.limitations).toContain('localization_invalid');expect(invoke).toHaveBeenCalledTimes(1);expect(f.backend.readBlob).not.toHaveBeenCalled();repo.dispose();
+    expect(result.limitations).toContain('localization_invalid');expect(result.limitations).toContain('localization_no_source_seeded');expect(invoke).toHaveBeenCalledTimes(1);expect(f.backend.readBlob).toHaveBeenCalledTimes(1);expect(f.backend.readBlob.mock.calls[0][1]).toBe(head);expect(result.evidence[0]).toMatchObject({path:'src/work.py',side:'head',content:'keep_queue()\ncomplete()'});repo.dispose();
 });
 it('slim diff-first wire requires source range and clause IDs but no model read justification',async()=>{
     const Ajv=(await import('ajv')).default,f=fixture(),validate=new Ajv().compile(localizationRequestSchema(f.spec,false,true));
@@ -138,7 +138,7 @@ it('limits slim reads to changed-file source and rejects old tool/justification 
             return {actions:[{kind:kind==='root_browse'?'browse':'inspect',targetId:kind==='root_browse'?'ld_unissued':target.id,view:kind==='root_browse'?'none':'outline',startLine:0,endLine:0,cursor:0,literal:'',clauseId:f.clauseId,question:'Q',knownRefs:[h.id],reportImpact:'R'}],clauses:[],stopReason:'continue'};});
         const onInvalid=vi.fn();
         const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke,onInvalid});
-        expect(result.limitations).toContain('localization_invalid');expect(result.limitations).not.toContain(onInvalid.mock.calls[0][0].reason);expect(onInvalid.mock.calls[0][0].reason).toMatch(/^localization_(schema|scope_expansion)$/);expect(f.backend.readBlob).not.toHaveBeenCalled();expect(result.evidence).toHaveLength(0);repo.dispose();
+        expect(result.limitations).toContain('localization_invalid');expect(result.limitations).not.toContain(onInvalid.mock.calls[0][0].reason);expect(onInvalid.mock.calls[0][0].reason).toMatch(/^localization_(schema|scope_expansion)$/);expect(result.limitations).toContain('localization_no_source_seeded');expect(f.backend.readBlob).toHaveBeenCalledTimes(1);expect(result.evidence).toHaveLength(1);expect(result.evidence[0]).toMatchObject({path:'src/work.py',revision:head,side:'head'});repo.dispose();
     }
     const f=fixture(),repo=await createPurposeRepository(f.input,f.backend,{signal:new AbortController().signal}),span=buildPurposeSources(f.input).spans[0].id;
     const result=await localizePurpose(f.input,f.spec,repo,{mode:'ai',flow:'explore_final_v1',invoke:async(q:any)=>{const l=q.localization;

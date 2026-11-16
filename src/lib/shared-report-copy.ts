@@ -157,6 +157,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
   if(options.part!=='details'){
     // Table first: every assessed purpose with its own change title and verdict.
     lines.push(heading(t.changeSummary+' · '+t.fitLabel,2),'',t.sourceScope,'');
+    if(options.limitations?.includes('localization_no_source_seeded'))lines.push(heading(t.localizationNoSourceSeeded,3),'',t.localizationNoSourceSeededNote,'');
     if(options.limitations?.includes('localization_invalid'))lines.push(heading(t.localizationInvalid,3),'',t.localizationInvalidNote,'');
     if(review.completionFallbacks?.some(f=>f.origin==='writer_cannot_write'))lines.push(heading(t.writerLimited,3),'',t.writerLimitedNote,'');
     if(markdown){

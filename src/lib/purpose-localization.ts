@@ -157,12 +157,17 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         return result;
     };
     let seeded = false;
-    const seedUnread = async () => {
-        if (options.seedUnreadChangedHunks !== true || seeded || !cumulative || !diffFirst || !clauses.length || !repository.candidates.length) return;
+    const seedUnread = async (noSourceTermination = false) => {
+        if ((!noSourceTermination && (options.seedUnreadChangedHunks !== true || !repository.candidates.length))
+            || seeded || !cumulative || !diffFirst || !clauses.length) return;
         seeded = true; guard();
         const outcomes = await timeLocate('source_read', () => repository.seedUnreadChangedHunks(clauses.map(c => c.id), signal));
         readOutcomes.push(...outcomes.map(o => ({...o, round: calls})));
         guard();
+        if (noSourceTermination && repository.candidates.length) {
+            limitations.push('localization_no_source_seeded');
+            trace.push(...outcomes.map(o => ({round: calls, kind: 'zero_source_hunk_seed', targetId: o.targetId, resultHash: purposeHash(o)})));
+        }
     };
     const diffUnavailable = cumulative && !diffIndex.hunks.length;
     if (diffUnavailable) limitations.push(...diffIndex.limitations);
@@ -322,6 +327,11 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         }
     }
     options.signal?.throwIfAborted();
+    // A normal/recoverable termination can still leave no usable source. Read
+    // deterministic changed hunks within the existing deadline and repository
+    // budgets; ordinary supplementation of acquired source remains opt-in.
+    if (options.mode === 'ai' && !repository.candidates.length && !diffUnavailable
+        && !signal.aborted && remainingMs() > 0) await seedUnread(true);
     if (timeBudgetLimited) limitations.push('localization_partial', 'localization_read_budget');
     if (!timeBudgetLimited && !limitations.includes('localization_invalid') && !diffUnavailable) await seedUnread();
     if (!selected.length && !diffUnavailable) {

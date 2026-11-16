@@ -188,3 +188,11 @@ it.each([undefined,false])('retains deterministic initial hunk reads with supple
   ]);expect(f.readBlob).toHaveBeenCalledTimes(4);
  }finally{f.repo.dispose();}
 });
+
+
+it('seeds at a normal zero-source termination after an unavailable chosen source, without inventing an invalid or timeout',async()=>{
+ const f=await setup(2),seed=vi.spyOn(f.repo,'seedUnreadChangedHunks');
+ f.readBlob.mockImplementation(async(e:any,revision:string)=>e.path==='src/unit-00.ts'?null as any:({path:e.path,revision,blobSha:e.blobSha,content:Array.from({length:120},(_,n)=>`export const item${n} = ${n};`).join('\n'),bytesRead:e.size,complete:true}));
+ const seen:any[]=[];try{const out=await localizePurpose(f.input,f.spec,f.repo,{mode:'ai',flow:'explore_final_v1',invoke:async(q:any)=>{seen.push(q);return q.localization.round===0?{actions:[{targetId:q.localization.initial.changed.find((x:any)=>x.side==='head'&&x.path==='src/unit-00.ts').id,startLine:1,endLine:2,clauseId:f.clauseId}],clauses:[],stopReason:'continue'}:select(f.clauseId,[]);}});
+ expect(seen.map(q=>q.localization.round)).toEqual([0,1]);expect(seed).toHaveBeenCalledOnce();expect(out.limitations).toContain('localization_no_source_seeded');expect(out.limitations).not.toContain('localization_invalid');expect(out.timeBudgetLimited).toBeUndefined();expect(out.evidence).toHaveLength(1);expect(out.evidence[0].path).toBe('src/unit-01.ts');expect(out.coverage.readOutcomes).toEqual(expect.arrayContaining([expect.objectContaining({outcome:'unavailable',evidenceRefs:[]}),expect.objectContaining({outcome:'available',evidenceRefs:[out.evidence[0].id]})]));}finally{f.repo.dispose();}
+});

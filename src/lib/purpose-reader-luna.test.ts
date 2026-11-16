@@ -26,7 +26,7 @@ it('uses the unchanged free summary instructions and meaning schema inside a str
  expect(gen).toMatchObject({model:'gpt-6-luna',reasoning:{effort:'high'},max_output_tokens:32768,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}});expect(JSON.stringify(count)).not.toContain('selectableAddresses');
 });
 it('counts, reserves and settles actual Luna usage once, attaches honest model metadata and signs the unchanged analysis beside free prose',async()=>{
- const actions=budget(),a=analysis(),before=structuredClone(a),{writer,calls}=adapter();const result=await withPaidAnalysis('reader-luna',()=>writer(a,new AbortController().signal));const saved=attachReaderWriting(a,result,100);
+ const actions=budget(),a=analysis(),before=structuredClone(a),{writer,calls}=adapter();const result=await withPaidAnalysis('reader-luna',()=>writer(a,new AbortController().signal));const saved=attachReaderWriting(a,result,Math.max(100,Math.ceil(result.wallMs)));
  expect(calls.map(c=>c.url)).toEqual(['https://api.openai.com/v1/responses/input_tokens','https://api.openai.com/v1/responses']);expect(calls[0].body.input).toEqual(calls[1].body.input);expect(calls[0].body.text).toEqual(calls[1].body.text);
  expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(1);expect(actions.find(a=>a.p_action==='settle').p_charge).toBe(20);expect(actions.filter(a=>a.p_action==='close')).toHaveLength(1);
  expect(actions.find(a=>a.p_action==='reserve').p_reserve).toBe(50000);
