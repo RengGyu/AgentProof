@@ -4,6 +4,14 @@ The React screen is bundled locally for Capacitor. Native HTTP calls the existin
 
 Set `VITE_AGENTPROOF_API_URL` to the production HTTPS origin before `pnpm build`, then run `pnpm exec cap sync ios` and `pnpm exec cap sync android`. Native iOS and Android projects include the `agentproof://auth/callback` handler. iOS debug build for the connected device and Android debug APK build have passed locally; automatic GitHub return still needs device verification on each platform. The server needs a registered HTTPS GitHub App callback for `/api/mobile/auth/callback` and both mobile migrations applied. Native bridge logging is disabled because its debug output can include authentication responses.
 
+## Privacy Preview update (2026-11-16)
+
+The approved Korean/English policy identifies Renggyu and the existing approved contact, describes current code-backed collection/retention, links official OpenAI API data controls/terms and Supabase Free backup guidance, and states a 30-day deletion-request processing period. Its effective date is the Asia/Seoul Preview publication date, 2026-11-16; Production use begins when this version is separately approved and published there. Earlier draft/status entries below describe historical work.
+
+Web links `/privacy` and `/account/delete` stay on the current public origin. Native privacy content uses `VITE_AGENTPROOF_API_URL` for both absolute public URLs, while same-origin navigation preserves the native sign-in/deletion flow. A distribution build must use the intended HTTPS server origin; no native build/sign/upload is included here.
+
+Production database migration application remains **UNKNOWN**. The owner can run the SELECT-only [production inspection SQL](../docs/account-deletion-production-check.sql) in the intended Supabase project's SQL Editor: inspect required tables/columns, compare installed function definitions/signatures and enabled guard/FK triggers, then run the read-only readiness section after confirming those function definitions. Missing required items or readiness=false require investigation; readiness=true does not verify environment parity, cron delivery or a real account deletion. This package does not execute SQL on Production or apply migrations.
+
 ## Store preparation update (2026-11-16)
 
 Local source includes a bundled privacy draft, pre-login deletion access, personal-account deletion and an optional fictional read-only review sample. The older dated checks below are historical. No store submission or production deployment is established by local tests.

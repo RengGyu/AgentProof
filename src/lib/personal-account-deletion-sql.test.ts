@@ -220,6 +220,18 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
     expect((await actual.query("select agentproof_personal_deletion_ready() as ready")).rows[0].ready).toBe(true);
   });
 
+  it("executes the production inspection SQL using catalog and read-only readiness checks only", async () => {
+    const sql = readFileSync("docs/account-deletion-production-check.sql", "utf8");
+    const statements = sql.replace(/--[^\n]*/g, "").split(";").map(value => value.trim()).filter(Boolean);
+    expect(statements.length).toBeGreaterThan(0);
+    for (const statement of statements) {
+      expect(statement).toMatch(/^(select|with)\b/i);
+      const executable = statement.replace(/'(?:''|[^'])*'/g, "''");
+      expect(executable).not.toMatch(/\b(insert|update|delete|alter|create|drop|truncate)\b|agentproof_(?:delete_personal_account|continue_personal_deletions|finish_personal_deletion)\s*\(/i);
+      await actual.query(statement);
+    }
+  });
+
   it("purges all populated catalog-owned stores and push deliveries while preserving another account and blocking late writes", async () => {
     expect((await actual.query("select to_regclass('public.agentproof_usage_records') as usage, to_regclass('public.agentproof_audit_events') as audit")).rows[0])
       .toEqual({usage:"agentproof_usage_records",audit:"agentproof_audit_events"});

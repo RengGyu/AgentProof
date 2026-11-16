@@ -363,3 +363,10 @@ diffevidence-writer-contract-live-claude-20261104
 - 변경: `onInvalid`는 예외 없이 opt-in `analysisDiagnostic`의 `localizationInvalid`에 reason·원응답 hash·재마스킹한 최대64KiB 원문만 기록한다. 진단 OFF에서는 기록하지 않으며 공유 보고서에는 원문을 넣지 않는다. `localization_invalid`는 기존 저장 enum에 이미 있었고 방출 코드 정합 회귀에 명시적으로 고정했다. 저장 summary의 제한을 접힌 상단·한/영 text/Markdown 안내와 JSON `purposeLimitations`에 보존한다.
 - 검증: 새17회귀(7코드 표·0라운드·비복구6종·한/영 표시/내보내기·진단 경계), 관련198검사 및 보정 경로67검사 통과. 7코드 중 clause/tool/base 참조3종은 schema 선행 검사 또는 저장소 경계 상황 때문에 정확한 오류를 경계에 주입했다. 무취득0라운드는 기존 `purpose_no_citable_material`(assess/source)로 실패하며 평가·작성 호출과 저장이 없다. 예산·권한/접근·취소·무결성·분석 timeout은 실패를 유지한다. 최종 전체326파일/4,855검사 통과(기존4,838 대비+17), 9파일/106skip 동일; typecheck·diffcheck 통과. 최초 전체2실패는 과거 onInvalid 예외 기대와 불필요한 JSON 요약 전체 추가였으며, 비예외 계약 및 제한 코드만 내보내기로 고친 뒤 전체를 재검사했다.
 - 상태/한계: 제품·회귀 커밋 `b84d9e9e`. 실유료 생성/count·새 측정·push·배포0이며 실제50회 완성률·의미 품질 개선은 미측정이다. 이미 읽은 소스만 쓰므로 `확인 필요`가 늘 수 있다. 기존 원자료 봉인2,119개와 미추적69개 파일은 해시 불변. 근거=`/Users/jeonggyuju/.codex/artifacts/localization-invalid-recovery-20261116/`의 `product.patch`, `related-final.log`, `corrections.log`, `full.log`, `full-final.log`, `typecheck-final.log`.
+
+
+### E61 스토어 방침 후속 · 2026-11-16 — 한·영 확정본과 Preview 범위
+
+- 사용자 확정값 Renggyu·기존 승인 Gmail·요청 후30일 처리기한을 반영하고 개인정보 Draft/placeholder를 제거했다. OpenAI API 공식 data controls/Services Agreement와 Supabase Free 백업 문서를 조회해 기본 학습·보관의 조건/예외를 직접 연결했다. 실제 코드의 계정/세션/권한/보고서/push/사용량·감사/비용/선택 진단 보관 범위를 대조했고 확인되지 않은 공급자 리전·무보관·운영삭제 성공을 약속하지 않는다.
+- 웹의 상대 공개경로와 native 설정 API origin의 /privacy·/account/delete를 맞췄다. 관련 웹·SQL58검사(실제 임시DB SQL14포함), native13검사, 웹·mobile typecheck 및 웹 build/diffcheck 통과. 운영migration 확인용 SELECT SQL을 준비·로컬실행했으며 Production DB는 실행하지 않았다.
+- 배포 권한은 codex/store-blockers-20261116의 정상push와 Preview만이며 Production 승격/환경·DB변경은 포함하지 않는다. 실제push·배포ID/URL·HTTP확인과 미검증 범위의 최종 영수증은 `/Users/jeonggyuju/.codex/artifacts/store-privacy-preview-20261116-B/`에 기록한다. 유료모델/count·평가·A트리접근·native build/sign/upload는 하지 않는다.

@@ -1,21 +1,67 @@
-export function PrivacyPolicy({ onBack }: { onBack?: () => void }) {
+export function PrivacyPolicy({ onBack, publicOrigin = "" }: { onBack?: () => void; publicOrigin?: string }) {
+  const origin = publicOrigin.replace(/\/+$/, "");
+  const privacyUrl = `${origin}/privacy`;
+  const deletionUrl = `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
-    <nav className="store-information-links" aria-label="Privacy navigation">{onBack ? <button className="dashboard-secondary-action" onClick={onBack}>Back</button> : <a className="dashboard-secondary-action" href="/">Back to DiffEvidence</a>}</nav>
-    <h1>DiffEvidence Privacy Policy</h1>
-    <aside className="dashboard-demo-banner" role="note"><strong>Draft — information still required.</strong> Operator: [NOT CONFIRMED]. Privacy contact: [NOT CONFIRMED]. Active AI processors, their regions, retention and policy links: [NOT CONFIRMED]. Effective date: [NOT CONFIRMED]. This draft is not a completed store privacy declaration.</aside>
-    <h2>Information and use</h2>
-    <p>DiffEvidence uses GitHub identity and account/member identifiers, sessions, repository permissions and installation metadata to authorize access. Server sessions use hashes and may contain encrypted GitHub credentials. The native bearer stays in process memory; the app does not save it in JavaScript storage.</p>
-    <p>When analysis is enabled, selected PR goal text, changed-code excerpts and test/check evidence can be sent to the configured AI processor. Private-repository analysis requires separate consent. Saved reports retain bounded summaries, paths and references; raw source, diff/log dumps, transient model context and credentials are excluded from the report projection.</p>
-    <p>Optional notifications use a random installation ID, platform, registration token and account/session binding. Only the random ID is stored locally. Tokens are encrypted server-side; notifications contain generic text and opaque report/event identifiers. Opening a report requires authentication.</p>
-    <p>Service operations retain bounded job/error, usage/quota, audit, settings and cost records. Hosting/provider logs may process connection metadata. Exact log fields and retention: [NOT CONFIRMED]. The read-only sample report is bundled locally and sends no report or account data.</p>
-    <h2>Recipients and choices</h2>
-    <p>GitHub provides login and repository access. The documented hosting/database services are Vercel and Supabase; actual deployed processors and regions must be confirmed. Optional delivery uses Apple APNs or Google Firebase Cloud Messaging. User-enabled GitHub comments and Slack summaries send bounded information to those destinations. Active AI processor identity and its retention/training terms remain [NOT CONFIRMED]; this draft makes no zero-retention or no-training promise.</p>
-    <p>Notification permission is optional and can be withdrawn in the app/device settings. Repository settings control analysis and related opt-ins. Copy/export is user-triggered. No advertising or cross-company tracking purpose is configured by the sample; final processor/SDK practices still need confirmation.</p>
-    <h2>Retention and deletion</h2>
-    <p>Retained PR reports remain until report or account deletion; existing expiring reports keep their expiry. Personal account deletion removes associated live records through the supported service flow. A hash-only completion receipt expires after 24 hours and an unlinked cost ledger after 90 days; physical removal depends on successful cleanup. Push delivery bookkeeping is pruned opportunistically after seven days, without a guaranteed seven-day scheduler.</p>
-    <p>Use the account menu → Delete account or the public <a href="/account/delete">account deletion page</a>. Sign in with the same GitHub identity and type DELETE. Pending work can delay completion; only a completed response confirms deletion. Shared workspaces currently refuse personal account deletion. A supported individual/shared-account removal process and processing deadline remain [NOT CONFIRMED]. Your GitHub account/repositories are not deleted and the shared GitHub App is not uninstalled.</p>
-    <p>Backups are not immediately erased. Actual backup expiry, restore reconciliation, provider-retained copies and other operational windows: [NOT CONFIRMED]. Offline logout can clear local credentials while server revocation is unconfirmed; accepted OS notifications cannot reliably be recalled.</p>
-    <h2>Security and requests</h2>
-    <p>The native service uses HTTPS and account-scoped access controls. Server credential encryption is not an end-to-end encryption claim. Privacy/access/correction requests: [PRIVACY CONTACT NOT CONFIRMED]. Operator identity, service territories, applicable rights process and cross-border notices must be completed before publication. Material changes require corresponding policy and store-declaration updates.</p>
+    <nav className="store-information-links" aria-label="Privacy navigation">
+      {onBack ? <button className="dashboard-secondary-action" onClick={onBack}>Back / 뒤로</button> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}
+      <a href="#privacy-ko" lang="ko">한국어</a><a href="#privacy-en" lang="en">English</a>
+      <a href={privacyUrl}>공개 방침 / Public policy</a>
+    </nav>
+    <h1>DiffEvidence 개인정보처리방침 / Privacy Policy</h1>
+    <section id="privacy-ko" lang="ko" aria-labelledby="privacy-ko-title">
+      <h2 id="privacy-ko-title">개인정보처리방침</h2>
+      <p>운영자: Renggyu (개인 개발자, Google Play 개발자명: Renggyu). 개인정보 문의 및 삭제 요청: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
+      <p>시행일: <time dateTime="2026-11-16">2026년 11월 16일</time> (대한민국 표준시, Asia/Seoul). 이 버전은 이날 Preview에 게시되며, Production 서비스에는 승인 후 이 버전이 게시되는 때부터 적용됩니다.</p>
+      <h3>1. 수집하는 정보와 이용 목적</h3>
+      <ul>
+        <li>GitHub 식별자, 계정·회원 식별자, 세션, 저장소 권한과 설치 정보를 로그인·접근 제어·저장소 연결에 사용합니다. 서버는 세션 해시와 암호화한 GitHub 인증정보를 처리할 수 있습니다.</li>
+        <li>사용자가 분석을 요청하거나 허용하면 PR 목적, 선택한 코드 구간, 테스트·검사 근거를 분석하고 보고서 생성에 사용합니다. 비공개 저장소 분석에는 별도 동의가 필요합니다. 저장 보고서는 요약, 경로와 참조를 보관하며 원본 소스·diff·로그 전체나 인증정보를 보고서에 저장하지 않습니다.</li>
+        <li>선택적 알림에는 무작위 설치 ID, 플랫폼, push 등록 토큰과 계정·세션 연결을 사용합니다. 토큰은 서버에서 암호화합니다. 알림에는 일반 안내와 불투명한 보고서·이벤트 식별자만 넣으며 보고서를 열려면 인증이 필요합니다.</li>
+        <li>서비스 운영·접근 제어·오류 대응을 위해 작업 상태와 오류, 사용량·할당량, 감사·설정·구독 상태 및 비용 기록을 처리합니다. 호스팅 요청·오류 로그와 사용자가 이메일로 보낸 문의 내용도 해당 응답과 운영에 사용합니다.</li>
+      </ul>
+      <h3>2. 처리업체와 외부 전송</h3>
+      <p>GitHub는 로그인과 저장소 연결에, Vercel은 웹·API 호스팅에, Supabase는 계정·보고서·운영 데이터 저장에 사용합니다. AI 분석·작성에는 OpenAI (미국)의 API로 위의 제한된 PR·코드·검사 자료를 전송합니다. 선택적 알림은 Apple APNs 또는 Google Firebase Cloud Messaging을 사용합니다. 사용자가 설정한 GitHub 댓글과 Slack 요약은 해당 서비스에 전달됩니다. 업체별 처리 위치와 보관에는 해당 서비스의 정책과 실제 구성이 적용됩니다.</p>
+      <p>OpenAI의 <a href="https://developers.openai.com/api/docs/guides/your-data">공식 API 데이터 관리 문서</a>와 <a href="https://openai.com/policies/services-agreement/">서비스 계약</a>는 별도 제공 동의가 없으면 API 데이터를 모델 학습·개선에 사용하지 않는다고 설명합니다. 부정사용 감시 로그는 기본적으로 최대 30일 보관될 수 있으며 법률 또는 위해 방지에 필요한 예외가 있습니다. API 응답 저장을 끄더라도 감시 로그·일부 기능의 상태·캐시 보관까지 없어지는 것은 아닙니다. 이 서비스는 OpenAI의 Zero Data Retention 적용이나 공급자의 무보관을 보장하지 않습니다.</p>
+      <h3>3. 보관과 삭제</h3>
+      <p>계정·권한·설정과 별도 만료가 없는 개인별 사용량·감사·작업 기록은 계정 삭제 시 관련 개인 데이터와 함께 삭제합니다. 유지형 보고서는 보고서 또는 계정 삭제까지 보관하며 기존 만료형 보고서는 지정된 만료일을 따릅니다. 기본 임시 보고서 만료는 24시간입니다.</p>
+      <p>모바일 세션 유효기간은 12시간이며 앱의 bearer는 실행 중 메모리에만 있습니다. 앱을 다시 시작하면 로그인해야 합니다. GitHub 웹 세션은 사용 시 갱신되는 30일 비활동 만료를 사용하고 브라우저 로그인 쿠키는 최대 400일 설정됩니다. 인증 교환용 일회성 코드는 2분간 유효합니다. 접근 만료는 모든 서버 기록의 즉시 물리 삭제를 뜻하지 않으며, 만료·철회된 GitHub 인증정보는 예약 정리에서 제거합니다.</p>
+      <p>push 연결은 로그아웃·세션 철회·계정 삭제로 제거되며 만료 세션은 사용할 수 없습니다. 기기 토큰과 전달 기록은 후속 전송에서도 정리합니다. 전달 기록의 7일 기준 정리는 전송 시 수행되므로 정확히 7일 후 삭제를 보장하지 않습니다. 로컬 무작위 설치 ID는 앱 데이터에 남을 수 있습니다.</p>
+      <p>계정과 연결이 끊긴 호출·실행 비용 기록에는 90일 정리 기준, 해시만 있는 삭제 확인 기록에는 24시간 만료를 적용하며 실제 제거는 정리 작업이 실행될 때 이루어집니다. 개인과 연결되지 않은 월별 집계 비용·한도 카운터는 계속 남을 수 있습니다. 호스팅·처리업체의 로그와 사본은 해당 공급자 정책을 따릅니다. 선택적 분석 진단을 켜면 재마스킹한 제한된 무효 응답이 서버 진단 로그에 포함될 수 있으며 저장 보고서에는 포함하지 않습니다.</p>
+      <p><a href="https://supabase.com/kb/faqs/platform/free-plan-backups">Supabase의 Free 플랜 백업 안내</a>는 Free 플랜에서 자동 백업을 제공하지 않는다고 설명합니다. <a href="https://supabase.com/docs/guides/platform/backups">공식 백업 정책</a>이 적용되며 이 앱은 공급자 백업·사본의 즉시 삭제나 일정한 만료를 보장하지 않습니다. 이전 백업 복원 시 과거 삭제가 자동으로 다시 적용되는 것은 아닙니다.</p>
+      <h3>4. 삭제 요청과 선택권</h3>
+      <p>계정 메뉴의 Delete account 또는 <a href={deletionUrl}>계정 삭제 페이지</a>에서 같은 GitHub 계정으로 로그인하고 DELETE를 입력할 수 있습니다. 또는 <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>으로 삭제를 요청할 수 있습니다. Renggyu는 삭제 요청일로부터 30일 이내에 처리합니다. 요청한 계정의 본인 확인이 필요할 수 있습니다. 진행 중 작업이 있으면 삭제는 대기하며 완료 응답 전에는 완료된 것으로 보지 마세요.</p>
+      <p>공유 작업공간은 다른 회원의 데이터를 함께 지우지 않도록 개인 계정 전체 삭제를 직접 실행할 수 없습니다. 이 경우 같은 이메일로 본인의 정보 삭제를 요청해 주세요. GitHub 계정·저장소는 삭제하지 않으며 공유 GitHub App을 제거하지 않습니다.</p>
+      <p>알림 권한은 선택 사항이며 앱·기기 설정에서 철회할 수 있습니다. 저장소 설정에서 분석과 연동 동의를 관리합니다. 오프라인 로그아웃은 서버 철회를 확인하지 못할 수 있고 이미 전달된 OS 알림은 회수되지 않을 수 있습니다. 접근·수정 문의도 위 이메일로 보내 주세요.</p>
+      <h3>5. 보호와 변경 안내</h3>
+      <p>HTTPS와 계정별 접근 제어를 사용합니다. 서버 인증정보 암호화는 종단간 암호화를 뜻하지 않습니다. 서비스의 수집·처리 방식이 변경되면 이 페이지와 해당 스토어 신고 내용을 갱신합니다.</p>
+    </section>
+    <section id="privacy-en" lang="en" aria-labelledby="privacy-en-title">
+      <h2 id="privacy-en-title">Privacy Policy</h2>
+      <p>Operator: Renggyu, an individual developer (Google Play developer name: Renggyu). Privacy questions and deletion requests: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
+      <p>Effective date: <time dateTime="2026-11-16">November 16, 2026</time> (Korea Standard Time, Asia/Seoul). This version is published on Preview on this date; for the Production service it applies when this version is approved and published there.</p>
+      <h3>1. Information and purposes</h3>
+      <ul>
+        <li>We use GitHub identity, account/member identifiers, sessions, repository permissions and installation metadata for sign-in, access control and repository connections. Server records may contain session hashes and encrypted GitHub credentials.</li>
+        <li>When you request or enable analysis, we use PR goals, selected code excerpts and test/check evidence to produce evidence reports. Private-repository analysis requires separate consent. Saved reports retain summaries, paths and references, excluding full source, diff/log dumps and credentials from the report projection.</li>
+        <li>Optional notifications use a random installation ID, platform, push registration token and account/session binding. Tokens are encrypted server-side. Notifications contain generic text and opaque report/event identifiers; opening a report requires authentication.</li>
+        <li>We process job/error, usage/quota, audit, settings, subscription-status and cost records to operate the service, control access and handle failures. Hosting request/error logs and information you send by email are used for operations and responding to your request.</li>
+      </ul>
+      <h3>2. Providers and transfers</h3>
+      <p>GitHub supports sign-in and repository connections, Vercel hosts the web/API service, and Supabase stores account, report and operational data. AI analysis and writing send the bounded PR/code/check material above to the API of OpenAI (United States). Optional notifications use Apple APNs or Google Firebase Cloud Messaging. User-enabled GitHub comments and Slack summaries are sent to those services. Processing locations and retention follow each provider&apos;s policies and actual configuration.</p>
+      <p>OpenAI&apos;s <a href="https://developers.openai.com/api/docs/guides/your-data">official API data controls</a> and <a href="https://openai.com/policies/services-agreement/">Services Agreement</a> state that API data are not used to train or improve models unless the customer explicitly agrees to share them. Abuse monitoring logs may be retained for up to 30 days by default, with exceptions for law or preventing harm. Disabling API response storage does not eliminate monitoring logs or all feature state/cache retention. This service does not guarantee OpenAI Zero Data Retention enrollment or zero provider retention.</p>
+      <h3>3. Retention and removal</h3>
+      <p>Account, permission, settings and identifiable usage/audit/job records without a separate expiry are removed with associated personal data on account deletion. Retained reports remain until report or account deletion; existing expiring reports keep their assigned expiry. Temporary reports expire after 24 hours by default.</p>
+      <p>Mobile sessions are valid for 12 hours and the app bearer stays in process memory only; restarting the app requires sign-in. GitHub web sessions use a rolling 30-day inactivity expiry; the browser sign-in cookie is configured for up to 400 days. A single-use authentication exchange code is valid for two minutes. Access expiry does not immediately erase every server record; scheduled cleanup removes expired/revoked GitHub credentials.</p>
+      <p>Push bindings are removed on logout/session revocation/account deletion; expired sessions are ineligible. Later notification dispatch also prunes tokens and delivery records. The seven-day delivery-record cleanup runs during dispatch and is not a guaranteed seven-day deletion schedule. The random local installation ID may remain in app data.</p>
+      <p>Unlinked call/run cost records have a 90-day cleanup threshold and hash-only deletion confirmation records expire after 24 hours; physical removal depends on cleanup running. Monthly aggregate cost/limit counters without an account link may remain. Hosting/provider logs and copies follow provider policies. If optional analysis diagnostics are enabled, a bounded, re-masked invalid response may appear in server diagnostic logs, excluding the saved report.</p>
+      <p><a href="https://supabase.com/kb/faqs/platform/free-plan-backups">Supabase&apos;s Free plan guidance</a> states that automatic backups are not provided on the Free plan. The <a href="https://supabase.com/docs/guides/platform/backups">official backup policy</a> applies; this app does not guarantee immediate erasure or a fixed expiry for provider backups/copies. Restoring an older backup does not automatically reapply earlier deletions.</p>
+      <h3>4. Deletion requests and choices</h3>
+      <p>Use Delete account in the account menu or the <a href={deletionUrl}>account deletion page</a>, sign in with the same GitHub account and type DELETE. You can also request deletion at <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>. Renggyu will process deletion requests within 30 days of the request. Account ownership verification may be required. Active work can delay the automated flow; only a completed response confirms completion.</p>
+      <p>Shared workspaces refuse direct whole-account deletion to protect other members&apos; data. In that case, request removal of your information through the same email address. We do not delete your GitHub account/repositories or uninstall the shared GitHub App.</p>
+      <p>Notification permission is optional and can be withdrawn in app/device settings. Repository settings control analysis and integration opt-ins. Offline logout may not confirm server revocation, and accepted OS notifications may not be recalled. Send access/correction questions to the email above.</p>
+      <h3>5. Protection and updates</h3>
+      <p>We use HTTPS and account-scoped access controls. Server credential encryption is not an end-to-end encryption claim. We update this page and relevant store declarations when collection or processing practices change.</p>
+    </section>
   </main>;
 }

@@ -14,7 +14,19 @@ it('reuses the saved report renderer without auth, network, mutation or storage 
   expect(html).not.toMatch(/<form|href="https?:|Generate report|Enable notifications|Permanently delete/);
   expect(network).not.toHaveBeenCalled();
 });
-it('shows unresolved owner, contact and processors explicitly and keeps the deletion link available', () => {
+it('publishes both languages, confirmed operator/contact/date and a usable deletion link without placeholders', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  for (const text of ['DiffEvidence Privacy Policy', 'Draft', 'Operator: [NOT CONFIRMED]', 'Privacy contact: [NOT CONFIRMED]', 'Active AI processors', 'href="/account/delete"', '24 hours', '90 days', 'Shared workspaces']) expect(html).toContain(text);
+  for (const text of ['lang="ko"', 'lang="en"', '개인정보처리방침', 'Privacy Policy', 'Renggyu', 'mailto:wjdrb3434@gmail.com', '2026-11-16', 'href="/privacy"', 'href="/account/delete"', '30일 이내', 'within 30 days', 'Production']) expect(html).toContain(text);
+  expect(html).not.toMatch(/Draft|NOT CONFIRMED|information still required|\[[A-Z ]+\]/);
+});
+it('grounds provider retention and training qualifications in direct official links', () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  for (const url of ['https://developers.openai.com/api/docs/guides/your-data', 'https://openai.com/policies/services-agreement/', 'https://supabase.com/kb/faqs/platform/free-plan-backups', 'https://supabase.com/docs/guides/platform/backups']) expect(html).toContain(`href="${url}"`);
+  for (const text of ['OpenAI (United States)', 'unless the customer explicitly agrees', 'up to 30 days', 'does not guarantee OpenAI Zero Data Retention', 'automatic backups are not provided on the Free plan', '24 hours', '90-day', 'seven-day', 'Shared workspaces']) expect(html).toContain(text);
+});
+it('keeps native public policy and deletion links on the configured API origin', () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy publicOrigin="https://preview.example/" onBack={() => undefined} />);
+  expect(html).toContain('href="https://preview.example/privacy"');
+  expect(html).toContain('href="https://preview.example/account/delete"');
+  expect(html).not.toMatch(/agentproof-pearl|capacitor:\/\/|localhost/);
 });
