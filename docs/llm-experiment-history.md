@@ -316,6 +316,8 @@ diffevidence-writer-contract-live-claude-20261104
 - 최종943파일 freeze 뒤 S3 smoke6→동일52 조건부 실행. smoke01 저장 완료, smoke02 assess/validation purpose_source_closure로 실패하여 STOP; 나머지smoke4·본52 미실행, 재실행/채점0. 생성11/count11, 신규 사용량 추정75.096원·신규unknown0. 누적노출3097.247/10000원에 승계unknown 최대585.216원 유지, 실청구UNKNOWN. 개선 효과는 미측정이다.
 - 근거=launch2-20261115-supervisor/REPORT.md 및 launch2-20261115-S1/S2/S3/S4 전용 산출물. 실패 원응답·실제 참조 ID 목록은 보관되지 않아 원인 귀속은 미확정이다.
 
+- 2026-11-16 스토어 차단 후속(별도 `codex/store-blockers-20261116`, 기준 `5fc58dbe`): 앱 계정 삭제 허용/필수 목록에 기존 SQL의 필수 `agentproof_mobile_push_devices`와 `agentproof_mobile_handoff_codes`를 맞췄다. SQL의 선택적 billing/legacy GitHub session 계약은 유지했다. 마이그레이션 최종 함수 목록 대조 회귀4개와 전체 설치 스키마의 tenant 테이블·실제 readiness 인자 정합을 검증했다. 관련62통과(SQL13포함), 전체1회4,859통과/106skip(기준4,855 대비+4), typecheck/diffcheck 통과. 개인정보404는 사용자가 미배포로 결론냈으며 현재 live revision은 사용자의 Vercel 확인 대상이다. 로컬 기준 소스의 production build `/privacy` HTTP200을 확인했지만 배포/앱 링크/페이지/배포설정 변경은 하지 않았다. 정책의 기존 미확정 항목과 이후 승인 배포·정확한 등록URL·링크 확인, 리뷰계정/AAB/iOS서명 준비만 `mobile/README.md`에 기록했다. 평가/유료/count·측정트리 접근·push/배포/merge0. 근거=`/Users/jeonggyuju/.codex/artifacts/store-blockers-20261116-B/`.
+
 ### E62 · 2026-11-15 — purpose_source_closure 제품/모델 구분·오프라인 수정
 - 사용자 승인: 제품의 ID 전달 누락과 모델 오류를 먼저 구분하고 오프라인 재현·수정·회귀 후 새smoke6, 모두 정상일 때 동일52. 과거 시도와 gold/모델/프롬프트/판정/예산 상한을 유지한다.
 - 작성자 원문 재구성의219span ID는 입력·응답schema enum·서버 inventory가 일치하여 전달 누락은 재현되지 않았다. 과거 실제 응답 ID/초기spec 부재로 smoke02가 미발급 ID 생성인지 서버 합집합 실패인지 UNKNOWN. 별도로 각 후보32개 이내 참조를 최종단위로 합칠 때33/64/256 합집합이 거절되는 제품 결함을 합성자료로 재현했다(32통과). E55의 초기 부모 합집합 수정과 같은 경계 문제지만, 이번 위치는 최종단위 compiler이다.
