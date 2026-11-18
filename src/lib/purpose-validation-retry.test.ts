@@ -8,6 +8,7 @@ import {generateVerificationReportV2FromInput} from './verifier';
 import {buildPurposeSources,compilePurposeSpec} from './purpose-spec';
 import {purposeFailureDiagnostic} from './purpose-failure';
 import {purposeTimeoutMetadata} from './purpose-timeout';
+import {createRuntimePurposeOptions} from './purpose-runtime';
 import type {PullRequestInput} from './types';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
@@ -69,6 +70,22 @@ function assertIndependentCharges(f:ReturnType<typeof fixture>){
 it('adds no call on first-pass success and leaves one freshness check after assessment',async()=>{
  const f=fixture({ai:true}),r=await f.run();expect(f.generations.map(g=>g.q.stage)).toEqual(['purpose','locate','locate','assess']);
  expect(r.metrics!.attemptFailures).toEqual([]);expect(f.attempts()).toEqual([]);expect(f.fresh).toHaveBeenCalledOnce();assertIndependentCharges(f);
+});
+it.each([['purpose','language'],['purpose','shape'],['assess','language'],['assess','shape']] as const)('disables replay of %s %s failures with the normal runtime setting',async(stage,kind)=>{
+ const f=fixture({mutate:(q,n,w)=>{
+  if(q.stage!==stage||n!==1)return;
+  if(kind==='language')language(q,w);
+  else if(stage==='purpose')w.goals[0].clauses[0].expectedObservable='x'.repeat(601);
+  else w.units[0].purpose='x'.repeat(601);
+ }});
+ const runtime=createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh});
+ expect(runtime.validationReplay).toBe('disabled');
+ const error=kind==='language'?'purpose_language_mismatch':stage==='purpose'?'purpose_provider_schema':'purpose_final_wire_schema';
+ await expect(f.run({validationReplay:runtime.validationReplay})).rejects.toThrow(error);
+ expect(f.generations.map(g=>g.q.stage)).toEqual(stage==='purpose'?['purpose']:['purpose','assess']);
+ expect(f.requests.filter(r=>r.count)).toHaveLength(f.generations.length);
+ expect(f.attempts()).toEqual([]);
+ assertIndependentCharges(f);
 });
 it.each(['language','shape'] as const)('repeats each stage once for proven %s failure, with identical real payloads and independent charges',async kind=>{
  const f=fixture({ai:true,mutate:(q,n,w)=>{if(n!==1||!['purpose','assess'].includes(q.stage))return;if(kind==='language')language(q,w);else if(q.stage==='purpose')w.goals[0].clauses[0].expectedObservable='x'.repeat(601);else w.units[0].purpose='x'.repeat(601);}});

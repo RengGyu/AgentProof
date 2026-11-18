@@ -1,5 +1,6 @@
 import {isPurposeImplementationPath} from './purpose-file-role';
-import {purposeDeadline} from './purpose-timeout';
+import {checkPurposeDeadline, purposeDeadline} from './purpose-timeout';
+import {startPurposeSourceTiming, type PurposeSourceReason, type PurposeSourceTimingSink} from './purpose-source-timing';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import ts from 'typescript';
 import path from 'node:path';
@@ -24,9 +25,10 @@ export interface RepositoryManifest {
     entries: RepositoryEntry[];
 }
 export interface PurposeRepositoryBackend {
+    onSourceTiming?: PurposeSourceTimingSink;
     manifest(side: 'head' | 'base', revision: string, signal: AbortSignal): Promise<RepositoryManifest>;
     readFailureReason?(entry: RepositoryEntry, revision: string): string | undefined;
-    readBlob(entry: RepositoryEntry, revision: string, endLine: number, signal: AbortSignal): Promise<{
+    readBlob(entry: RepositoryEntry, revision: string, endLine: number, signal: AbortSignal, budget?: { reserveRetry: () => boolean }): Promise<{
         path: string;
         revision: string;
         blobSha: string;
@@ -115,6 +117,15 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         throw new Error('localization_disposed'); };
     const limit = (s: string) => { if (!limitations.includes(s))
         limitations.push(s); };
+    function sourceChecks<T>(operation: 'manifest_checks' | 'blob_checks', work: (timing: ReturnType<typeof startPurposeSourceTiming>) => T) {
+        const timing = startPurposeSourceTiming(operation, null, backend.onSourceTiming);
+        let reason: PurposeSourceReason | null = null;
+        try { return work(timing); }
+        catch (error) {
+            reason = error instanceof Error && ['localization_manifest_invalid', 'localization_blob_invalid'].includes(error.message) ? 'integrity' : 'unknown';
+            throw error;
+        } finally { timing.finish(null, reason); }
+    }
     for (const side of ['head', 'base'] as const) {
         guard();
         const revision = side === 'head' ? input.sourceProvenance.headSha : getPurposeDiffIndex(input).comparison?.diffBaseSha ?? input.sourceProvenance.baseSha;
@@ -126,29 +137,35 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         const m = await manifest.call(backend,side,revision,signal);
         if (!backendGuardsManifest) await authorize();
         guard();
-        if (m.repository !== repository || m.revision !== revision || !/^[a-f0-9]{40}$/.test(m.treeSha) || typeof m.complete !== 'boolean' || !Array.isArray(m.entries) || m.entries.length > 20000 || new Set(m.entries.map(e => e.path)).size !== m.entries.length || m.entries.some(e => !safePurposePath(e.path) || !/^[a-f0-9]{40}$/.test(e.blobSha) || !['100644', '100755'].includes(e.mode) || !Number.isSafeInteger(e.size) || e.size < 0))
-            throw new Error('localization_manifest_invalid');
-        manifests.set(side, m);
-        if (!m.complete)
-            limit('localization_partial');
-        for (const e of m.entries) {
-            const f = { ...e, side, revision, id: 'lf_' + purposeHash([repository, revision, e.path, e.blobSha]).slice(0, 24) };
-            files.set(f.id, f);
-        }
-        const paths = new Set(['']);
-        for (const e of m.entries) {
-            let p = path.posix.dirname(e.path);
-            while (p !== '.') {
-                paths.add(p);
-                p = path.posix.dirname(p);
-            }
-        }
-        for (const p of paths) {
-            const d = { id: 'ld_' + purposeHash([repository, revision, p]).slice(0, 24), path: p, side };
-            directories.set(d.id, d);
-            if (!p)
-                exposed.add(d.id);
-        }
+        sourceChecks('manifest_checks', timing => {
+            timing.sync('checksMs', () => {
+                if (m.repository !== repository || m.revision !== revision || !/^[a-f0-9]{40}$/.test(m.treeSha) || typeof m.complete !== 'boolean' || !Array.isArray(m.entries) || m.entries.length > 20000 || new Set(m.entries.map(e => e.path)).size !== m.entries.length || m.entries.some(e => !safePurposePath(e.path) || !/^[a-f0-9]{40}$/.test(e.blobSha) || !['100644', '100755'].includes(e.mode) || !Number.isSafeInteger(e.size) || e.size < 0))
+                    throw new Error('localization_manifest_invalid');
+            });
+            timing.sync('localProcessingMs', () => {
+                manifests.set(side, m);
+                if (!m.complete)
+                    limit('localization_partial');
+                for (const e of m.entries) {
+                    const f = { ...e, side, revision, id: 'lf_' + purposeHash([repository, revision, e.path, e.blobSha]).slice(0, 24) };
+                    files.set(f.id, f);
+                }
+                const paths = new Set(['']);
+                for (const e of m.entries) {
+                    let p = path.posix.dirname(e.path);
+                    while (p !== '.') {
+                        paths.add(p);
+                        p = path.posix.dirname(p);
+                    }
+                }
+                for (const p of paths) {
+                    const d = { id: 'ld_' + purposeHash([repository, revision, p]).slice(0, 24), path: p, side };
+                    directories.set(d.id, d);
+                    if (!p)
+                        exposed.add(d.id);
+                }
+            });
+        });
     }
     const baseChanges = new Map<string, number>();
     for (const h of getPurposeDiffIndex(input).hunks) baseChanges.set(h.previousPath, (baseChanges.get(h.previousPath) ?? 0) + hunkChangedLines(h));
@@ -189,7 +206,17 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         attempts++;
         const promise = (async () => {
             const readDeadline=purposeDeadline(8000,'source_read_deadline',active);
-            let blob;try {blob=await readBlob.call(backend,f,f.revision,endLine,readDeadline.signal);}finally{readDeadline.dispose();}
+            let blob;
+            try {
+                blob = await readBlob.call(backend, f, f.revision, endLine, readDeadline.signal, {
+                    reserveRetry: () => {
+                        checkPurposeDeadline(readDeadline.signal);
+                        if (attempts >= maxReads) return false;
+                        attempts++;
+                        return true;
+                    },
+                });
+            } finally { readDeadline.dispose(); }
             active.throwIfAborted();
             if (!backendGuardsPrivateBlobs || !blob) await authorize(active);
             guard();
@@ -203,26 +230,34 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 }
                 return null;
             }
-            if (!Number.isSafeInteger(blob.bytesRead) || blob.bytesRead < Buffer.byteLength(blob.content) || blob.bytesRead > 2097152)
-                throw new Error('localization_blob_invalid');
-            bytes += blob.bytesRead;
-            if (bytes > 4194304) {
-                limit('localization_source_budget');
-                return null;
-            }
-            if (blob.path !== f.path || blob.revision !== f.revision || blob.blobSha !== f.blobSha || typeof blob.complete !== 'boolean' || (blob.complete && (Buffer.byteLength(blob.content) !== f.size || gitHash(blob.content) !== f.blobSha)))
-                throw new Error('localization_blob_invalid');
-            const raw = blob.content.replace(/\r\n?/g, '\n');
-            if ([...raw.matchAll(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g)].length !== [...raw.matchAll(/-----END [A-Z ]*PRIVATE KEY-----/g)].length) {
-                limit('localization_partial');
-                readStops.set(f.id, 'source_redaction_incomplete');
-                return null;
-            }
-            const b: Loaded = { file: f, raw, content: redactSourceSecretsPreservingLines(raw, f.path), complete: blob.complete };
-            readStops.delete(f.id);
-            loaded.set(f.id, b);
-            sourceVersion++;
-            return b;
+            return sourceChecks('blob_checks', timing => {
+                const withinBudget = timing.sync('checksMs', () => {
+                    if (!Number.isSafeInteger(blob.bytesRead) || blob.bytesRead < Buffer.byteLength(blob.content) || blob.bytesRead > 2097152)
+                        throw new Error('localization_blob_invalid');
+                    bytes += blob.bytesRead;
+                    if (bytes > 4194304) {
+                        limit('localization_source_budget');
+                        return false;
+                    }
+                    if (blob.path !== f.path || blob.revision !== f.revision || blob.blobSha !== f.blobSha || typeof blob.complete !== 'boolean' || (blob.complete && (Buffer.byteLength(blob.content) !== f.size || gitHash(blob.content) !== f.blobSha)))
+                        throw new Error('localization_blob_invalid');
+                    return true;
+                });
+                if (!withinBudget) return null;
+                return timing.sync('localProcessingMs', () => {
+                    const raw = blob.content.replace(/\r\n?/g, '\n');
+                    if ([...raw.matchAll(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g)].length !== [...raw.matchAll(/-----END [A-Z ]*PRIVATE KEY-----/g)].length) {
+                        limit('localization_partial');
+                        readStops.set(f.id, 'source_redaction_incomplete');
+                        return null;
+                    }
+                    const b: Loaded = { file: f, raw, content: redactSourceSecretsPreservingLines(raw, f.path), complete: blob.complete };
+                    readStops.delete(f.id);
+                    loaded.set(f.id, b);
+                    sourceVersion++;
+                    return b;
+                });
+            });
         })();
         cache.set(f.id, promise);
         return promise;

@@ -33,6 +33,8 @@ export interface PurposeAssessmentOptions {
     authorizePrivate?: (signal?: AbortSignal) => Promise<boolean>;
     readCurrentInput?: (signal?: AbortSignal) => Promise<PullRequestInput | null>;
     frozenSpec?: PurposeSpec;
+    /** Runtime and its measurement path disable validation replay. */
+    validationReplay?: 'disabled';
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -104,6 +106,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     } };
     const retried=new Set<'purpose'|'assess'>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>>=[];
     async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean):Promise<T> {
+        if(options.validationReplay==='disabled')return validate(await invoke(q,signal));
         const request=structuredClone(q);let completion:Completion|undefined,validationError:unknown,expectedPayloadHash:string|undefined;
         const attempt=async()=>{
             completion=undefined;validationError=undefined;

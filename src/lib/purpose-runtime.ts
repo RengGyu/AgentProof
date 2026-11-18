@@ -8,6 +8,8 @@ import {isPurposeReviewForSummary} from './purpose-summary';
 import {analysisDiagnostic} from './analysis-diagnostics';
 import {createPurposeProvider,LUNA_PURPOSE_PROFILE} from './purpose-provider';
 import {createGitHubPurposeRepositoryBackend} from './purpose-repository-github';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import type {PurposeSourceTiming} from './purpose-source-timing';
 import type {PurposeAssessmentOptions} from './purpose-assessment';
 import type {PullRequestInput,VerificationReportV2} from './types';
 /** Closed failure, safe to return to a tenant. Rejected proposals belong only to opt-in private diagnostics. */
@@ -31,9 +33,11 @@ export function createRuntimePurposeOptions(input:PullRequestInput,options:{env:
   return privateNow===true&&await timeLocate('private_grant',()=>isPrivateAnalysisGrantCurrent(grant!,options.env as NodeJS.ProcessEnv));
  }):undefined;
  if(!options.env.OPENAI_API_KEY?.trim())throw new PurposeAnalysisError(new Error('purpose_key_missing'));
+ const requestCorrelation=purposeFailureDiagnostic(null,options.requestCorrelation).requestCorrelation;
+ const onSourceTiming=(event:PurposeSourceTiming)=>console.info('agentproof_source_timing',JSON.stringify({...event,requestCorrelation}));
  // Luna analyzes; Terra writes source-grounded rows for those same purposes.
  // An API key alone does not attest the account's count/uncached-price contract.
- return {readerWriter:createPurposeReaderWriter({apiKey:options.env.OPENAI_API_KEY.trim(),model:TERRA_READER_PROFILE.model,format:'rows',contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate,anchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])}}),mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',reportLanguage:resolveReportLanguage(options.reportLanguage),provider:createPurposeProvider({model:LUNA_PURPOSE_PROFILE.model,apiKey:options.env.OPENAI_API_KEY.trim(),contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate}),signal:options.signal,authorizePrivate,readCurrentInput:async(signal)=>{
+ return {readerWriter:createPurposeReaderWriter({apiKey:options.env.OPENAI_API_KEY.trim(),model:TERRA_READER_PROFILE.model,format:'rows',contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate,anchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])}}),mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',validationReplay:'disabled',reportLanguage:resolveReportLanguage(options.reportLanguage),provider:createPurposeProvider({model:LUNA_PURPOSE_PROFILE.model,apiKey:options.env.OPENAI_API_KEY.trim(),contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate}),signal:options.signal,authorizePrivate,readCurrentInput:async(signal)=>{
    const active=signal&&options.signal?AbortSignal.any([signal,options.signal]):signal??options.signal;
    active?.throwIfAborted();
    if(authorizePrivate&&!await authorizePrivate(active))throw new Error('purpose_private_consent_required');
@@ -41,7 +45,7 @@ export function createRuntimePurposeOptions(input:PullRequestInput,options:{env:
    active?.throwIfAborted();
    if(authorizePrivate&&!await authorizePrivate(active))throw new Error('purpose_private_consent_required');
    return current;
-  },localization:{mode:'ai',timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:event=>analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',reason:'rejected',localizationInvalid:event}))}};
+  },localization:{mode:'ai',timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,onSourceTiming,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:event=>analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',reason:'rejected',localizationInvalid:event}))}};
 }
 export function requireCompletedPurpose(report:VerificationReportV2):void {
  if(!report.purposeAssessment||!isPurposeReviewForSummary(report.purposeReview,report.purposeAssessmentSummary))throw new PurposeAnalysisError(new Error('purpose_core_unavailable'));
