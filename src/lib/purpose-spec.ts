@@ -109,7 +109,7 @@ export function compilePurposeUnitSpec(original: PurposeSpec, proposal: import('
         const clauseId='pc_'+purposeHash(identity).slice(0,24), goalId='pg_'+purposeHash(identity).slice(0,24);
         const exact=members.length===1&&members[0].expectedObservable===unit.purpose;
         const clause: import('./purpose-contract').PurposeClause={id:clauseId,sourceRefs,canonicalRequirementIds:exact?[...members[0].canonicalRequirementIds]:[],expectedObservable:unit.purpose,conditions:[],exceptions:[],obligation:members.some(c=>c.obligation==='ambiguous')?'ambiguous':members.some(c=>c.obligation==='required')?'required':'optional',evidenceNeed:exact?members[0].evidenceNeed:members.every(c=>c.evidenceNeed==='static')?'static':'behavioral'};
-        const {candidateClauseIds:_ids,readerPointMemberRefs:_memberRefs,purpose,...row}=unit;
+        const {candidateClauseIds:_ids,readerPointMemberRefs:_memberRefs,qualifierVerdicts:_qualifiers,purpose,...row}=unit;
         rows.push({...row,clauseId,purpose,intentMembers:members.map(m=>({clauseId:m.id,purpose:m.expectedObservable,conditions:[...m.conditions],exceptions:[...m.exceptions]}))});
         return {id:goalId,sourceRefs,authority:sourceRefs.every(r=>spans.get(r)!.authority==='authoritative')?'authoritative' as const:'author_claim' as const,clauses:[clause]};
     });

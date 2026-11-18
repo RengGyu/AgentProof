@@ -29,3 +29,23 @@ export function purposeDeadline(ms:number,origin:PurposeTimeoutOrigin,parent?:Ab
  if(signal.aborted)dispose();else signal.addEventListener('abort',dispose,{once:true});
  return {signal,dispose};
 }
+
+export function transportTimedOut(error: unknown) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') return true;
+    const cause = error instanceof TypeError ? error.cause : undefined;
+    return cause instanceof Error && 'code' in cause &&
+        ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].some(code => code === cause.code);
+}
+export async function untilSourceAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+    checkPurposeDeadline(signal);
+    let onAbort!: () => void;
+    const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+        const value = await Promise.race([aborted, work()]);
+        checkPurposeDeadline(signal);
+        return value;
+    } finally { signal.removeEventListener('abort', onAbort); }
+}

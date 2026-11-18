@@ -1,4 +1,4 @@
-import {checkPurposeDeadline, purposeDeadline, purposeTimeoutMetadata} from './purpose-timeout';
+import {checkPurposeDeadline, purposeDeadline, purposeTimeoutMetadata, transportTimedOut, untilSourceAbort} from './purpose-timeout';
 import {startPurposeSourceTiming, type PurposeSourceOperation, type PurposeSourceReason, type PurposeSourceTimingSink} from './purpose-source-timing';
 import type { PullRequestInput } from './types';
 import type { PurposeRepositoryBackend, RepositoryManifest } from './purpose-repository';
@@ -13,12 +13,6 @@ class SourceHttpError extends Error {
 class SourceBodyError extends Error {
     constructor(readonly code: string, readonly reason: 'body' | 'budget') { super(code); }
 }
-function transportTimedOut(error: unknown) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') return true;
-    const cause = error instanceof TypeError ? error.cause : undefined;
-    return cause instanceof Error && 'code' in cause &&
-        ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].some(code => code === cause.code);
-}
 function failureReason(error: unknown): PurposeSourceReason {
     if (error instanceof SourceHttpError) return 'http';
     if (error instanceof SourceBodyError) return error.reason;
@@ -29,19 +23,6 @@ function failureReason(error: unknown): PurposeSourceReason {
         if (['localization_manifest_invalid', 'localization_blob_invalid'].includes(error.message)) return 'integrity';
     }
     return 'unknown';
-}
-async function untilSourceAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
-    checkPurposeDeadline(signal);
-    let onAbort!: () => void;
-    const aborted = new Promise<never>((_, reject) => {
-        onAbort = () => reject(signal.reason);
-        signal.addEventListener('abort', onAbort, { once: true });
-    });
-    try {
-        const value = await Promise.race([aborted, work()]);
-        checkPurposeDeadline(signal);
-        return value;
-    } finally { signal.removeEventListener('abort', onAbort); }
 }
 function cancelBody(body: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array> | null) {
     if (body && !('locked' in body && body.locked)) void body.cancel().catch(() => {});

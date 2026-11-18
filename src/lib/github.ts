@@ -13,6 +13,7 @@ import {
 } from "./github-linked-issues";
 import { compactText, redactSecrets } from "./redact";
 import { parseVerificationContractV2, type VerificationContractSourceInputV2 } from "./verification-contract-v2";
+import {checkPurposeDeadline,purposeDeadline,purposeTimeoutMetadata,transportTimedOut,untilSourceAbort} from "./purpose-timeout";
 
 const GITHUB_FETCH_TIMEOUT_MS = 8000;
 const GITHUB_CHECK_RUNS_TIMEOUT_MS = 5000;
@@ -80,6 +81,7 @@ export class GitHubFetchError extends Error {
 }
 
 export class GitHubPullRequestHeadChangedError extends Error {
+  get code() { return this.anchor==="head"?"github_head_changed":"github_base_changed"; }
   constructor(
     public readonly expectedHeadSha: string,
     public readonly observedHeadSha: string,
@@ -96,9 +98,17 @@ export class GitHubPullRequestHeadChangedError extends Error {
  * collected. It intentionally exposes no source text, hashes, or identifiers.
  */
 export class GitHubPullRequestSourceChangedError extends Error {
+  readonly code = "github_source_changed";
   constructor() {
     super("GitHub pull request source changed while AgentProof was collecting evidence.");
     this.name = "GitHubPullRequestSourceChangedError";
+  }
+}
+export class GitHubPullRequestSourceUnavailableError extends Error {
+  readonly code = "github_source_unavailable";
+  constructor(readonly status?: number) {
+    super("GitHub pull request source could not be rechecked.");
+    this.name = "GitHubPullRequestSourceUnavailableError";
   }
 }
 
@@ -110,6 +120,7 @@ export interface GitHubPullRequestSnapshotOptions {
   purposeEvidence?: boolean;
   expectedHeadSha?: string;
   expectedBaseSha?: string;
+  expectedLinkedIssueIdentityHash?: string;
   now?: () => Date;
 }
 
@@ -272,7 +283,7 @@ export async function buildPullRequestInput(
         return mergePastedEvidenceForAnalysis(live, request);
       }
     } catch (error) {
-      if (error instanceof GitHubPullRequestHeadChangedError || error instanceof GitHubPullRequestSourceChangedError) {
+      if (error instanceof GitHubPullRequestHeadChangedError || error instanceof GitHubPullRequestSourceChangedError || error instanceof GitHubPullRequestSourceUnavailableError) {
         throw error;
       }
 
@@ -360,18 +371,21 @@ async function fetchGitHubPullRequest(
   }
 
   const hasToken = Boolean(token?.trim());
-  let prResponse: Response;
+  let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
+  const rechecking = snapshotOptions.purposeEvidence && Boolean(snapshotOptions.expectedHeadSha);
 
   try {
-    prResponse = await measureGitHubEvidenceTiming(
+    received = await measureGitHubEvidenceTiming(
       evidenceTiming,
       "github_pr",
-      () => githubFetch(
+      () => githubSnapshotJson(
         `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls/${parsed.number}`,
         headers
       )
     );
   } catch {
+    collectionSignal.getStore()?.throwIfAborted();
+    if (rechecking) throw new GitHubPullRequestSourceUnavailableError();
     throw new GitHubFetchError(
       0,
       "github_fetch_failed",
@@ -380,24 +394,27 @@ async function fetchGitHubPullRequest(
     );
   }
 
+  const {response:prResponse,value:pr}=received;
   if (!prResponse.ok) {
+    if (rechecking) throw new GitHubPullRequestSourceUnavailableError(prResponse.status);
     const failure = classifyGitHubFailure(prResponse, hasToken);
     throw new GitHubFetchError(prResponse.status, failure.code, failure.reason, hasToken);
   }
 
-  const pr = await prResponse.json();
   const initialHeadSha = requireGitHubHeadSha(pr, "initial");
   const initialBaseSha = requireGitHubBaseSha(pr, "initial");
-  const initialPrSource = captureInitialPullRequestSource(pr, parsed.number);
   const repositoryPrivate = githubRepositoryPrivate(pr);
   assertExpectedAnchor(snapshotOptions.expectedHeadSha, initialHeadSha, "initial", "head");
   assertExpectedAnchor(snapshotOptions.expectedBaseSha, initialBaseSha, "initial", "base");
+  const initialPrSource = captureInitialPullRequestSource(pr, parsed.number);
+  if (rechecking) requireCompletePullRequestSource(captureFinalPullRequestSource(pr));
   const limitations: string[] = [];
   const linkedIssueTask = await resolveLinkedIssueTaskText({
     prBody: initialPrSource.body,
     repository: { owner: parsed.owner, repo: parsed.repo },
     headers,
     limitations,
+    expectedIdentityHash:snapshotOptions.expectedLinkedIssueIdentityHash,
     hasToken
   });
   const [files, checkRuns, statuses] = await Promise.all([
@@ -510,6 +527,7 @@ async function fetchGitHubPullRequest(
   );
   assertExpectedAnchor(initialHeadSha, finalSnapshot.headSha, "final", "head");
   assertExpectedAnchor(initialBaseSha, finalSnapshot.baseSha, "final", "base");
+  if (rechecking) requireCompletePullRequestSource(finalSnapshot);
   assertPullRequestSourceUnchanged(initialPrSource, finalSnapshot);
   if (linkedIssueTask) {
     await assertLinkedIssueSourceUnchanged(linkedIssueTask, headers, hasToken);
@@ -861,22 +879,20 @@ async function fetchGitHubPullRequestSnapshotFromApi(
   headers: Record<string, string>,
   hasToken: boolean
 ): Promise<GitHubPullRequestFinalSnapshot> {
-  let response: Response;
+  let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
   try {
-    response = await githubFetch(url, headers);
+    received = await githubSnapshotJson(url, headers);
   } catch {
-    throw new GitHubFetchError(
-      0,
-      "github_fetch_failed",
-      "GitHub final pull request metadata request timed out or network failed.",
-      hasToken
-    );
+    collectionSignal.getStore()?.throwIfAborted();
+    throw new GitHubPullRequestSourceUnavailableError();
   }
+  const {response,value:pr}=received;
   if (!response.ok) {
+    // Keep authentication and rate-limit handling for non-purpose collectors.
     const failure = classifyGitHubFailure(response, hasToken);
-    throw new GitHubFetchError(response.status, failure.code, failure.reason, hasToken);
+    if (failure.code!=="github_fetch_failed") throw new GitHubFetchError(response.status,failure.code,failure.reason,hasToken);
+    throw new GitHubPullRequestSourceUnavailableError(response.status);
   }
-  const pr = await response.json();
   return {
     headSha: requireGitHubHeadSha(pr, "final"),
     baseSha: requireGitHubBaseSha(pr, "final"),
@@ -910,6 +926,10 @@ function captureFinalPullRequestSource(value: unknown): Partial<GitHubPullReques
   };
 }
 
+function requireCompletePullRequestSource(source: Partial<GitHubPullRequestSourceSnapshot>): void {
+  if (source.title === undefined || source.body === undefined) throw new GitHubPullRequestSourceUnavailableError();
+}
+
 function assertPullRequestSourceUnchanged(
   initial: GitHubPullRequestSourceSnapshot,
   final: Partial<GitHubPullRequestSourceSnapshot>
@@ -933,17 +953,17 @@ export async function fetchGitHubPullRequestAnchor(
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   if (token?.trim()) headers.Authorization = `Bearer ${token.trim()}`;
   const hasToken = Boolean(token?.trim());
-  let response: Response;
+  let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
   try {
-    response = await measureGitHubEvidenceTiming(evidenceTiming, "github_pr", () => githubFetch(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls/${parsed.number}`, headers));
+    received = await measureGitHubEvidenceTiming(evidenceTiming, "github_pr", () => githubSnapshotJson(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls/${parsed.number}`, headers));
   } catch {
     throw new GitHubFetchError(0, "github_fetch_failed", "GitHub final pull request metadata request timed out or network failed.", hasToken);
   }
+  const {response,value:pr}=received;
   if (!response.ok) {
     const failure = classifyGitHubFailure(response, hasToken);
     throw new GitHubFetchError(response.status, failure.code, failure.reason, hasToken);
   }
-  const pr = await response.json();
   return {
     headSha: requireGitHubHeadSha(pr, "final"),
     baseSha: requireGitHubBaseSha(pr, "final")
@@ -1297,6 +1317,7 @@ async function resolveLinkedIssueTaskText(input: {
   headers: Record<string, string>;
   limitations: string[];
   hasToken: boolean;
+  expectedIdentityHash?:string;
 }): Promise<{
   reference: SupportedIssueReference;
   taskText: string;
@@ -1305,6 +1326,12 @@ async function resolveLinkedIssueTaskText(input: {
   contractBinding: { sourceKind: "linked_issue"; sourceIdentity: string; sourceContent: string; headSha: string; baseSha: string };
 } | null> {
   const extraction = extractSupportedIssueReferences(input.prBody, input.repository);
+  const [reference] = extraction.references;
+  const identityHash=reference ? requirementSourceIdentityHash(
+    `github_issue:${reference.owner.toLowerCase()}/${reference.repo.toLowerCase()}#${reference.number}`
+  ) : undefined;
+  if(input.expectedIdentityHash&&(extraction.totalSupportedReferences!==1||identityHash!==input.expectedIdentityHash))
+    throw new GitHubPullRequestSourceChangedError();
 
   if (extraction.totalSupportedReferences === 0) {
     return null;
@@ -1318,14 +1345,14 @@ async function resolveLinkedIssueTaskText(input: {
     return null;
   }
 
-  const [reference] = extraction.references;
-  if (!reference) {
+  if (!reference || !identityHash) {
     return null;
   }
 
   const result = await fetchLinkedIssue(reference, input.headers, input.hasToken);
 
   if (result.status === "failed") {
+    if(input.expectedIdentityHash)throw new GitHubPullRequestSourceUnavailableError(result.httpStatus);
     input.limitations.push(result.limitation);
     return null;
   }
@@ -1337,9 +1364,7 @@ async function resolveLinkedIssueTaskText(input: {
   return {
     reference,
     taskText: result.taskText,
-    identityHash: requirementSourceIdentityHash(
-      `github_issue:${reference.owner.toLowerCase()}/${reference.repo.toLowerCase()}#${reference.number}`
-    ),
+    identityHash,
     contractSource: { kind: "linked_issue", title: result.title, body: result.body },
     contractBinding: {
       sourceKind: "linked_issue",
@@ -1360,8 +1385,8 @@ async function assertLinkedIssueSourceUnchanged(
   hasToken: boolean
 ): Promise<void> {
   const final = await fetchLinkedIssue(initial.reference, headers, hasToken);
+  if(final.status==="failed")throw new GitHubPullRequestSourceUnavailableError(final.httpStatus);
   if (
-    final.status !== "ok" ||
     final.title !== initial.contractSource.title ||
     final.body !== initial.contractSource.body
   ) {
@@ -1377,30 +1402,36 @@ async function fetchLinkedIssue(
   reference: SupportedIssueReference,
   headers: Record<string, string>,
   hasToken: boolean
-): Promise<{ status: "ok"; taskText: string; title: string; body: string; truncated: boolean } | { status: "failed"; limitation: string }> {
+): Promise<{ status: "ok"; taskText: string; title: string; body: string; truncated: boolean } | { status: "failed"; limitation: string; httpStatus?:number }> {
   const ref = formatIssueReference(reference);
-  let response: Response;
+  let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
 
   try {
-    response = await githubFetch(
+    received = await githubSnapshotJson(
       `https://api.github.com/repos/${reference.owner}/${reference.repo}/issues/${reference.number}`,
       headers
     );
   } catch {
+    collectionSignal.getStore()?.throwIfAborted();
     return {
       status: "failed",
       limitation: `Linked issue ${ref} could not be fetched: request timed out or network failed. Original requirement remains unavailable; the PR description is author context only.`
     };
   }
 
+  const {response,value}=received;
   if (!response.ok) {
     return {
       status: "failed",
+      httpStatus:response.status,
       limitation: `Linked issue ${ref} could not be fetched: ${githubLinkedIssueFailureReason(response, hasToken)} Original requirement remains unavailable; the PR description is author context only.`
     };
   }
 
-  const issue = (await response.json()) as GitHubIssueResponse;
+  const issue = value as GitHubIssueResponse|undefined;
+  if(!issue||typeof issue.title!=="string"||(typeof issue.body!=="string"&&issue.body!==null)){
+    return {status:"failed",limitation:`Linked issue ${ref} returned incomplete metadata. Original requirement remains unavailable; the PR description is author context only.`};
+  }
 
   if (issue.pull_request) {
     return {
@@ -1433,6 +1464,34 @@ async function fetchLinkedIssue(
 
 function githubLinkedIssueFailureReason(response: Response, hasToken: boolean): string {
   return classifyGitHubFailure(response, hasToken).reason.replace(/\bPR\b/g, "issue");
+}
+
+/** PR and linked-issue snapshots only. One 4s transport/body attempt, then the remainder of the original 8s deadline. */
+async function githubSnapshotJson(url:string,headers:Record<string,string>) {
+  const stage=purposeDeadline(GITHUB_FETCH_TIMEOUT_MS,'source_read_deadline',collectionSignal.getStore());
+  async function attempt(first:boolean):Promise<{response:Response;value:any}> {
+    checkPurposeDeadline(stage.signal);
+    const timer=first?purposeDeadline(GITHUB_FETCH_TIMEOUT_MS/2,'source_attempt_timeout',stage.signal):undefined;
+    const signal=timer?.signal??stage.signal;
+    let response:Response|undefined;
+    try {
+      const result=await untilSourceAbort(signal,async()=>{
+        response=await fetch(url,{headers,cache:"no-store",signal});
+        if(signal.aborted&&response.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
+        checkPurposeDeadline(signal);
+        return {response,value:response.ok?await response.json():undefined};
+      });
+      if(!first||(result.response.status!==408&&!(result.response.status>=500&&result.response.status<=599)))return result;
+    } catch (error) {
+      checkPurposeDeadline(stage.signal);
+      if(!first||!(purposeTimeoutMetadata(error)?.timeoutOrigin==='source_attempt_timeout'||transportTimedOut(error)))throw error;
+    } finally {
+      timer?.dispose();
+    }
+    if(response?.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
+    return attempt(false);
+  }
+  try {return await attempt(true);}finally{stage.dispose();}
 }
 
 function githubFetch(

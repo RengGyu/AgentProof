@@ -9,6 +9,7 @@ import {annotatePurposeFailure, purposeFailureDiagnostic, logPurposeAttemptFailu
 import { createPurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
 import { localizePurpose, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
+import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
 import { buildPurposeSources, compilePurposeSpec, compilePurposeUnitSpec, purposeAuthorReferences, purposeProseShapeFailure } from './purpose-spec';
 import { createPurposeCollector, purposeBatches, type PurposeSourceReader } from './purpose-evidence';
 import { collectPurposeTestEvidence } from './purpose-test-evidence';
@@ -24,6 +25,7 @@ export interface PurposeAssessmentOptions {
     variant?: 'fixed' | 'adaptive';
     flow?: 'explore_final_v1';
     finalFormat?: import('./purpose-contract').PurposeFinalFormat;
+    qualifierAssessment?: 'member_v1';
     provider?: PurposeProvider;
     readerWriter?:PurposeReaderWriter;
     stageProviders?: Parameters<typeof createStagedPurposeProvider>[0];
@@ -203,13 +205,14 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         const unitFormat=options.finalFormat;
         const counterLinks=localization!.clauses.map(c=>({clauseId:c.clauseId,counterEvidenceRefs:c.counterEvidenceRefs}));
         const collected=localization!.coverage;
-        const {raw,compiled}=await invokeValidated({stage:'assess',flow:'explore_final_v1',...(unitFormat?{finalFormat:unitFormat}:{}),sources,spec,evidence,...(unitFormat?{coverage:{
+        const qualifierAssessment=unitFormat==='purpose_units_v2'?options.qualifierAssessment:undefined;
+        const {raw,compiled}=await invokeValidated({stage:'assess',flow:'explore_final_v1',...(unitFormat?{finalFormat:unitFormat}:{}),...(qualifierAssessment?{qualifierAssessment}:{}),sources,spec,evidence,...(unitFormat?{coverage:{
             omittedEvidence:collected.omittedEvidence, candidateCounterEvidence:counterLinks,
             readOutcomes:collected.readOutcomes, omittedToolResults:collected.omittedToolResults,
             ...(collected.collection?{collection:collected.collection}:{}),
             ...(collected.diffCoverage?{diffCoverage:collected.diffCoverage}:{}),
         }}:{limitations:[...limitations,...collector.limitations],coverage:{omittedEvidence:collected.omittedEvidence,changeInventory:finalChangeInventory(input)}})},value=>{
-            const units=unitFormat==='purpose_units_v2'?normalizePurposeUnitsV2(value,spec,evidence,counterLinks,sources):unitFormat?validatePurposeUnits(value,spec,evidence,counterLinks):undefined;
+            const units=unitFormat==='purpose_units_v2'?normalizePurposeUnitsV2(value,spec,evidence,counterLinks,sources,qualifierAssessment):unitFormat?validatePurposeUnits(value,spec,evidence,counterLinks):undefined;
             const compiled=units?compilePurposeUnitSpec(spec,units,sources):undefined;
             if(compiled&&!compiled.rows.length)throw new Error('purpose_no_core_goal');
             return {compiled,raw:compiled?{clauses:compiled.rows}:validatePurposeFinal(value,spec,evidence)};
@@ -316,9 +319,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const writes = finalOnly && options.mode !== 'shadow' && !!options.readerWriter && options.finalFormat !== 'purpose_units_v3';
     if (options.readCurrentInput && !writes) {
         failurePhase='freshness';
-        const current = await readFreshInput(options.readCurrentInput,signal);
-        if (!current || freshnessHash(current,finalOnly) !== freshnessHash(input,finalOnly))
-            throw new Error('purpose_stale');
+        const current = await readFreshInput(options.readCurrentInput,signal,finalOnly);
+        requireFreshPurposeInput(input,current,finalOnly);
     }
     await authorizePrivate();
     signal.throwIfAborted();
@@ -341,26 +343,33 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       });
       const writeStarted=performance.now();
       let writing:Awaited<ReturnType<PurposeReaderWriter>>|undefined;
-      let writerLimited=false;
+      let writerFallback:Extract<import('./purpose-contract').PurposeCompletionFallback,{origin:'writer_cannot_write'}>['reason']|undefined;
       try { writing=await options.readerWriter(structuredClone(purposeReview),signal,readerSources); }
       catch(error){
-        // Only a parsed, schema-valid refusal may retain the already validated assess projection.
-        // Invalid/schema/timeout/access/budget failures keep their original failure path.
         const refusal=readerWriterRejection(error);
-        if(!(error instanceof Error)||error.message!=='purpose_writer_cannot_write'||refusal?.reason!=='cannot_write'||!refusal.cannotWrite)throw error;
-        writerLimited=true;
-        completionFallbacks.push({origin:'writer_cannot_write',reason:refusal.cannotWrite});
-        assessment.state='limited';summary=projectPurposeSummary(assessment);
+        writerFallback=error instanceof PurposeLanguageMismatchError?'language_mismatch':
+          error instanceof Error&&error.message==='purpose_writer_cannot_write'&&refusal?.reason==='cannot_write'?refusal.cannotWrite:undefined;
+        if(!writerFallback)throw error;
       }
       await authorizePrivate();signal.throwIfAborted();
-      if(!writerLimited){
-       purposeReview=attachReaderWriting(purposeReview,writing!,performance.now()-started);
-       if(reportLanguage==='ko')assertPurposeLanguage(purposeReview,reportLanguage,{sources,evidence:collector.evidence});
+      if(!writerFallback){
+        const written=attachReaderWriting(purposeReview,writing!,performance.now()-started);
+        try{
+          if(reportLanguage==='ko')assertPurposeLanguage(written,reportLanguage,{sources,evidence:collector.evidence});
+          purposeReview=written;
+        }catch(error){
+          if(!(error instanceof PurposeLanguageMismatchError))throw error;
+          writerFallback='language_mismatch';
+        }
+      }
+      if(writerFallback){
+        completionFallbacks.push({origin:'writer_cannot_write',reason:writerFallback});
+        assessment.state='limited';summary=projectPurposeSummary(assessment);
       }
       stageTimes.push({stage:'write',elapsedMs:performance.now()-writeStarted});
       // The only current-input check on the writer path: it covers the analysis and the additional reader call.
-      failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal);signal.throwIfAborted();
-      if(!current||freshnessHash(current,finalOnly)!==freshnessHash(input,finalOnly))throw new Error('purpose_stale');
+      failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal,finalOnly);signal.throwIfAborted();
+      requireFreshPurposeInput(input,current,finalOnly);
       await authorizePrivate();signal.throwIfAborted();failurePhase='projection';
     }
     if (purposeReview) {
@@ -411,19 +420,32 @@ function clauseAchievement(c: PurposeClause, r: PurposeClauseResult): Achievemen
 export function aggregate(states: Achievement[]): Achievement { return states.includes('not_fulfilled') ? 'not_fulfilled' : states.length && states.every(s => s === 'fulfilled') ? 'fulfilled' : states.some(s => s === 'partial' || s === 'fulfilled') ? 'partial' : 'unclear'; }
 
 /** Bound server callbacks even when they do not cooperate with cancellation. */
-async function readFreshInput(read:NonNullable<PurposeAssessmentOptions['readCurrentInput']>,signal:AbortSignal) {
+async function readFreshInput(read:NonNullable<PurposeAssessmentOptions['readCurrentInput']>,signal:AbortSignal,staticPurpose:boolean) {
  signal.throwIfAborted();
  let onAbort!:()=>void;
  const aborted=new Promise<never>((_,reject)=>{onAbort=()=>reject(signal.reason);signal.addEventListener('abort',onAbort,{once:true});});
  try {
   const current=await Promise.race([aborted,Promise.resolve().then(()=>{signal.throwIfAborted();return read(signal);})]);
   signal.throwIfAborted();return current;
+ } catch(error){
+  if(staticPurpose&&error instanceof GitHubFetchError)throw new GitHubPullRequestSourceUnavailableError(error.status);
+  throw error;
  } finally {signal.removeEventListener('abort',onAbort);}
 }
 
 function freshnessHash(input:PullRequestInput,staticPurpose=false){
  if(!staticPurpose)return purposeHash({...input,sourceProvenance:input.sourceProvenance?{...input.sourceProvenance,evidenceCapturedAt:undefined}:undefined});
  return purposeHash({url:input.url,repositoryPrivate:input.repositoryPrivate,title:input.title,description:input.description,taskText:input.taskText,taskSource:input.taskSource,requirementSourceIdentityHash:input.requirementSourceIdentityHash,origin:input.sourceProvenance?.origin,headSha:input.sourceProvenance?.headSha,baseSha:input.sourceProvenance?.baseSha,comparison:getPurposeDiffIndex(input).comparison??null,changes:input.changedFiles.map(({path,previousPath,status,patch})=>({path,previousPath,status,patch}))});
+}
+function requireFreshPurposeInput(input:PullRequestInput,current:PullRequestInput|null,staticPurpose:boolean) {
+ if(!current)throw new Error('purpose_stale',{cause:new GitHubPullRequestSourceUnavailableError()});
+ if(freshnessHash(current,staticPurpose)===freshnessHash(input,staticPurpose))return;
+ for(const [anchor,key] of [['head','headSha'],['base','baseSha']] as const){
+  const expected=input.sourceProvenance?.[key],observed=current.sourceProvenance?.[key];
+  if(expected&&observed&&expected!==observed)
+   throw new Error('purpose_stale',{cause:new GitHubPullRequestHeadChangedError(expected,observed,'final',anchor)});
+ }
+ throw new Error('purpose_stale',{cause:new GitHubPullRequestSourceChangedError()});
 }
 
 function projectReview(assessment: PurposeAssessment, spec: PurposeSpec, evidence: import('./purpose-contract').PurposeEvidence[], diffBaseSha: string, locale: ReportLanguage, inputForProjection:PullRequestInput): import('./purpose-contract').PurposeReview {

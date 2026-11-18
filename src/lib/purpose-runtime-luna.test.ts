@@ -40,6 +40,14 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  const generation=requests.filter(r=>!r.count),analysis=generation.filter(r=>JSON.parse(r.body.input[1].content).stage);
  expect(analysis.map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
  expect(requests.filter(r=>r.count)).toHaveLength(5);
+ const assess=analysis.at(-1).body;
+ const assessCount=requests.find(r=>r.count&&JSON.parse(r.body.input[1].content).stage==='assess').body;
+ expect(assessCount.input).toEqual(assess.input);
+ expect(assessCount.text).toEqual(assess.text);
+ const unitSchema=assess.text.format.schema.properties.units.items;
+ expect(unitSchema.required).toContain('qualifierVerdicts');
+ expect(unitSchema.properties.qualifierVerdicts.maxItems).toBe(0);
+ expect(result.report.purposeReview?.clauses[0].implementation).toBe('supports');
  for(const {body} of analysis)expect(body).toMatchObject({model:LUNA_PURPOSE_PROFILE.model,reasoning:{effort:'high'},max_output_tokens:32768,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'},text:{verbosity:'low',format:{strict:true,type:'json_schema'}}});
  expect(generation.at(-1).body).toMatchObject({model:'gpt-6.1-terra',reasoning:{effort:'high'},max_output_tokens:32768,text:{format:{strict:true,schema:{type:'object',required:['result'],additionalProperties:false}}}});expect(generation).toHaveLength(5);
  expect(result.report.purposeReview?.readerWriting?.model).toBe('gpt-6.1-terra');

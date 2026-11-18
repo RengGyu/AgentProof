@@ -6,6 +6,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {createGitHubPurposeRepositoryBackend} from './purpose-repository-github';
 import {createRuntimePurposeOptions,requireCompletedPurpose} from './purpose-runtime';
 import {purposeRuntimeFetch} from './test-support/purpose-runtime-fixture';
+import {purposeFailureDiagnostic} from './purpose-failure';
 import {withPaidAnalysis} from './paid-budget';
 import {isPurposeReview,isPurposeReviewForSummary} from './purpose-summary';
 import {generateVerificationReportV2FromInput} from './verifier';
@@ -43,7 +44,7 @@ function fixture({reason='analysis_ambiguous',locale='en',unknown=false,wire,aft
   if(count)return response;
   const raw=await response.json();
   if(stage==='assess'&&unknown){const value=JSON.parse(raw.output[0].content[0].text);for(const unit of value.units)unit.implementation='unknown';raw.output[0].content[0].text=JSON.stringify(value);}
-  if(stage==='write'){raw.output[0].content[0].text=JSON.stringify({result:wire??{status:'cannot_write',reason}});afterRefusal?.();}
+  if(stage==='write'){raw.output[0].content[0].text=JSON.stringify({result:(typeof wire==='function'?wire(q):wire)??{status:'cannot_write',reason}});afterRefusal?.();}
   return Response.json(raw);
  }));
  // Test the assessment consent gate independently from the adapter's grant lookup.
@@ -157,4 +158,39 @@ it('validates fallback provenance and retains legacy acceptance without allowing
   (v:any)=>v.readerWriting={version:1,model:'gpt-6.1-terra',effort:'high',wallMs:1,totalMs:1,input:1,output:1,reasoning:0},
   (v:any)=>v.clauses[0].readerRow={version:1,change:{text:'Invented reader sentence.',from:['change:0'],evidenceRefs:v.clauses[0].evidenceRefs},notes:[]}
  ]){const changed=structuredClone(r);edit(changed);expect(isPurposeReview(changed)).toBe(false);}
+});
+
+it('discards the production writer’s foreign prose and signs the already-validated limited review',async()=>{
+ const f=fixture({locale:'ko',wire:(q:any)=>({status:'ok',rows:[{clauseId:q.draftAnalysis.units[0].clauseId,result:{text:'処理が完了しました。',from:['change:0']},conditions:[],details:[]}]})});
+ const out=await f.run(),review=out.report.purposeReview!;
+ expect(review.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'language_mismatch'}]);
+ expect(review.clauses).toEqual(f.draft().clauses);
+ expect(review.references).toEqual(f.draft().references);
+ expect(out.report.purposeAssessmentSummary?.state).toBe('limited');
+ expect(f.options.readerWriter).toHaveBeenCalledOnce();expect(f.fresh).toHaveBeenCalledOnce();
+ expect(f.requests.filter(r=>r.stage==='write'&&!r.count)).toHaveLength(1);
+ expect(f.budget.filter(p=>p.p_action==='settle')).toHaveLength(5);
+ const stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(out.report,'verified_agentproof',secret),secret);
+ expect(validateTenantPersistedReport(stored,secret).valid).toBe(true);
+ expect(JSON.stringify(stored)).not.toContain('処理');
+});
+
+it.each([
+ [true,'github_source_unavailable'],[false,'github_source_unavailable'],
+ [true,'github_source_changed'],[false,'github_source_changed'],
+ [true,'github_head_changed'],[false,'github_head_changed'],
+] as const)('runtime freshness with writer=%s records %s and keeps the legacy stale message',async (writer,code)=>{
+ const f=fixture();
+ if(!writer)f.options.readerWriter=undefined;
+ const fresh=vi.fn(async()=>{
+  if(code==='github_source_unavailable')return null;
+  if(code==='github_source_changed')return {...f.input,description:'Different observed purpose'};
+  return {...f.input,sourceProvenance:{...f.input.sourceProvenance!,headSha:'f'.repeat(40)}};
+ });
+ f.options.readCurrentInput=fresh;
+ const error=await f.run().catch(e=>e);
+ expect(error).toHaveProperty('message','purpose_stale');
+ expect(purposeFailureDiagnostic(error)).toMatchObject({phase:'freshness',code,sourceReason:code});
+ expect(fresh).toHaveBeenCalledOnce();
+ expect(f.requests.filter(r=>!r.count).map(r=>r.stage)).toEqual(['purpose','locate','locate','assess',...(writer?['write']:[])]);
 });
