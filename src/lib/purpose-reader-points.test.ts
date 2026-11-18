@@ -8,7 +8,9 @@ import {createElement} from 'react';
 import * as contract from './purpose-contract';
 import {compilePurposeSpec,buildPurposeSources} from './purpose-spec';
 import {capturePurposeDiffIndex} from './purpose-github';
-import {assessPurpose} from './purpose-assessment';
+import {assessPurpose,type PurposeAssessmentOptions} from './purpose-assessment';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import {freezeReaderAnalysis,projectRowsWriter} from './purpose-reader-writing';
 import {purposeRequestSchema,purposeProviderInput} from './purpose-provider';
 import {generateVerificationReportV2FromInput} from './verifier';
 import {isPurposeReview,purposeVisibleClauses} from './purpose-summary';
@@ -20,17 +22,85 @@ capturePurposeDiffIndex(input,input.changedFiles.map((f:any)=>({filename:f.path,
 const source=buildPurposeSources(input),ref=source.spans[0].id;
 const spec=compilePurposeSpec(input,{goals:[{sourceRefs:[ref],clauses:['Keep pending work','Retain work for retry','Standalone background'].map((expectedObservable,i)=>({sourceRefs:[ref],expectedObservable,conditions:i===0?['unless cancelled']:i===1?['when retrying']:[],exceptions:i===1?['except expired work']:[],obligation:'required',evidenceNeed:'behavioral'}))}],contextRefs:source.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]});
 const ids=spec.goals[0].clauses.map(c=>c.id);
-function backend(){return {manifest:async(_s:any,revision:string)=>{const content=revision===head?'retain()\n# pending until complete\n':'discard()\n';return {repository:'example/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'queue.py',mode:'100644' as const,size:Buffer.byteLength(content),blobSha:createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex')}]};},readBlob:async(e:any,revision:string)=>{const content=revision===head?'retain()\n# pending until complete\n':'discard()\n';return {path:e.path,revision,blobSha:e.blobSha,content,complete:true,bytesRead:Buffer.byteLength(content)};}};}
+function backend(sourceNote='pending until complete'){
+ const read=(revision:string)=>revision===head?`retain()\n# ${sourceNote}\n`:'discard()\n';
+ return {manifest:async(_s:any,revision:string)=>{const content=read(revision);return {repository:'example/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'queue.py',mode:'100644' as const,size:Buffer.byteLength(content),blobSha:createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex')}]};},readBlob:async(e:any,revision:string)=>{const content=read(revision);return {path:e.path,revision,blobSha:e.blobSha,content,complete:true,bytesRead:Buffer.byteLength(content)};}};
+}
 
 // Synthetic v2 wire: one reader point linked to member qualifiers, one code note explaining it.
-function wireV2(evidence:any[]):any{const id=evidence[0]?.id;return {units:[{candidateClauseIds:ids.slice(0,2),purpose:'Retain work until completion',implementation:'supports',evidenceRefs:[id],counterEvidenceRefs:[],changeSummary:{text:'Keep unfinished work',evidenceRefs:[id]},scopeNotes:[],
- readerPoints:[{text:'Pending work stays queued unless cancelled; retries keep it except expired work.',evidenceRefs:[id],memberRefs:[{clauseId:ids[0],part:'condition',index:0},{clauseId:ids[1],part:'exception',index:0}]}],
- evidenceNotes:[{kind:'mechanism',explainsPointIndexes:[0],text:'The queue path now calls retain() instead of discard().',evidenceRefs:[id]}]}],contextClauseIds:[ids[2]]};}
-async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false){
- const provider=vi.fn(async(q:any)=>{if(q.stage==='locate'){const l=q.localization;return l.round===0?{actions:l.initial.changed.filter((f:any)=>f.side==='head'||acquired).map((f:any)=>({targetId:f.id,startLine:1,endLine:f.side==='head'?2:1,clauseId:ids[0]})),clauses:[],stopReason:'continue'}:{actions:[],clauses:ids.map((clauseId,i)=>({clauseId,evidenceRefs:l.selectionSources.filter((e:any)=>e.side==='head').map((e:any)=>e.id),counterEvidenceRefs:acquired&&i===1?l.selectionSources.filter((e:any)=>e.side==='base').map((e:any)=>e.id):[]})),stopReason:'selected'};}
-  expect(q.finalFormat).toBe('purpose_units_v2');return contract.parsePurposeUnitsWire(edit(wireV2(q.evidence.filter((e:any)=>e.side==='head')),q.evidence),'purpose_units_v2');});
- return assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',frozenSpec:spec,provider,reportLanguage:locale,readCurrentInput:async()=>input,localization:{mode:'ai',backend:backend()}} as any);
+function wireV2(evidence:any[],clauseIds=ids):any{const id=evidence[0]?.id;return {units:[{candidateClauseIds:clauseIds.slice(0,2),purpose:'Retain work until completion',implementation:'supports',evidenceRefs:[id],counterEvidenceRefs:[],changeSummary:{text:'Keep unfinished work',evidenceRefs:[id]},scopeNotes:[],
+ readerPoints:[{text:'Pending work stays queued unless cancelled; retries keep it except expired work.',evidenceRefs:[id],memberRefs:[{clauseId:clauseIds[0],part:'condition',index:0},{clauseId:clauseIds[1],part:'exception',index:0}]}],
+ evidenceNotes:[{kind:'mechanism',explainsPointIndexes:[0],text:'The queue path now calls retain() instead of discard().',evidenceRefs:[id]}]}],contextClauseIds:[clauseIds[2]]};}
+async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false,options:Pick<PurposeAssessmentOptions,'readerWriter'|'frozenSpec'>&{sourceNote?:string}={}){
+ const {frozenSpec=spec,readerWriter,sourceNote}=options,clauseIds=frozenSpec.goals[0].clauses.map(c=>c.id);
+ const provider=vi.fn(async(q:any)=>{if(q.stage==='locate'){const l=q.localization;return l.round===0?{actions:l.initial.changed.filter((f:any)=>f.side==='head'||acquired).map((f:any)=>({targetId:f.id,startLine:1,endLine:f.side==='head'?2:1,clauseId:clauseIds[0]})),clauses:[],stopReason:'continue'}:{actions:[],clauses:clauseIds.map((clauseId,i)=>({clauseId,evidenceRefs:l.selectionSources.filter((e:any)=>e.side==='head').map((e:any)=>e.id),counterEvidenceRefs:acquired&&i===1?l.selectionSources.filter((e:any)=>e.side==='base').map((e:any)=>e.id):[]})),stopReason:'selected'};}
+  expect(q.finalFormat).toBe('purpose_units_v2');return contract.parsePurposeUnitsWire(edit(wireV2(q.evidence.filter((e:any)=>e.side==='head'),clauseIds),q.evidence),'purpose_units_v2');});
+ return assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',frozenSpec,provider,readerWriter,reportLanguage:locale,readCurrentInput:async()=>input,localization:{mode:'ai',backend:backend(sourceNote)}});
 }
+
+const attestingSource='SETTING = "設定と履歴"; NAME = "王小明"';
+async function signReaderReport(result:Awaited<ReturnType<typeof runV2>>) {
+ const {prepareTenantDetailReportForStorage}=await import('./server-report-store');
+ const {projectTenantPersistedReport,decodeTenantPersistedReport}=await import('./tenant-report-validation');
+ const {validateRuntimeReportBoundary}=await import('./report-runtime-validation');
+ expect(validateRuntimeReportBoundary({boundary:'generated_private_full',input,report:result.report}).valid).toBe(true);
+ const signingSecret='fixture-signing-secret',stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(result.report,'verified_agentproof',signingSecret),signingSecret);
+ const decoded=decodeTenantPersistedReport(stored,{signingSecret,createdAt:'2026-10-29T00:00:00Z'});
+ if(decoded.status!=='valid')throw new Error('fixture_report_invalid');
+ return decoded.report as import('./types').VerificationReportV2;
+}
+it.each([
+ ['purpose','処理を続ける','purpose','kana'],
+ ['changeSummary','同期処理完全修正','text','han'],
+ ['evidenceNotes','유지 결과를 かな 상태로 표시한다.','text','kana'],
+] as const)('blocks script-attested foreign assess %s before a new Korean report can be signed',async(field,value,fieldCategory,scriptCategory)=>{
+ const save=vi.fn(signReaderReport);
+ const result=await runV2(v=>{
+  if(field==='purpose')v.units[0].purpose=value;
+  else if(field==='changeSummary')v.units[0].changeSummary.text=value;
+  else v.units[0].evidenceNotes[0].text=value;
+  return v;
+ },'ko',false,{sourceNote:attestingSource}).then(save).catch(error=>error);
+ expect.soft(result instanceof Error,'signed fixture was returned instead of a rejection').toBe(true);
+ expect.soft(save.mock.calls.length,'started signing').toBe(0);
+ expect(purposeFailureDiagnostic(result)).toMatchObject({stage:'assess',code:'purpose_language_mismatch',languageFailure:{fieldCategory,scriptCategory}});
+});
+it('validates a retained candidate qualifier in the writerless projection before saving',async()=>{
+ const clauses=spec.goals[0].clauses.map(({id:_id,canonicalRequirementIds:_canonical,...c},i)=>i===0?{...c,conditions:['履歴を残す']}:c);
+ const frozenSpec=compilePurposeSpec(input,{goals:[{sourceRefs:[ref],clauses}],contextRefs:source.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]});
+ const save=vi.fn(signReaderReport);
+ const result=await runV2(v=>v,'ko',false,{sourceNote:attestingSource,frozenSpec}).then(save).catch(error=>error);
+ expect.soft(result instanceof Error,'signed fixture was returned instead of a rejection').toBe(true);
+ expect.soft(save.mock.calls.length,'started signing').toBe(0);
+ expect(purposeFailureDiagnostic(result)).toMatchObject({stage:'assess',phase:'projection',code:'purpose_language_mismatch',languageFailure:{fieldCategory:'conditions',scriptCategory:'kana'}});
+});
+const writerFixture=(change:string,note:string):NonNullable<PurposeAssessmentOptions['readerWriter']>=>async review=>{
+ const frozen=freezeReaderAnalysis(review);
+ const presentation=projectRowsWriter(frozen,{status:'ok',rows:[{clauseId:review.clauses[0].clauseId,result:{text:change,from:['change:0']},conditions:[{text:note,from:['change:0']}],details:[]}]});
+ if(presentation.status!=='ok')throw new Error('fixture_writer_invalid');
+ return {presentation,usage:{input:20,output:10,total:30,cachedInput:null,reasoning:0},wallMs:0,model:'gpt-6.1-terra'};
+};
+it.each(['result','note'] as const)('blocks foreign writer %s after its valid row attachment and before signing',async field=>{
+ const text='同期処理が完了した',readerWriter=vi.fn(writerFixture(field==='result'?text:'대기 작업을 유지한다.',field==='note'?text:'기록을 추가한다.'));
+ const save=vi.fn(signReaderReport);
+ const result=await runV2(v=>v,'ko',false,{sourceNote:attestingSource,readerWriter}).then(save).catch(error=>error);
+ expect.soft(result instanceof Error,'signed fixture was returned instead of a rejection').toBe(true);
+ expect.soft(save.mock.calls.length,'started signing').toBe(0);
+ expect(purposeFailureDiagnostic(result)).toMatchObject({stage:'write',code:'purpose_language_mismatch',languageFailure:{fieldCategory:'text',scriptCategory:'kana'}});
+ expect(readerWriter).toHaveBeenCalledOnce();
+});
+it('preserves Korean purpose, bounded Hanja names and glosses, and exact technical literals through signed saving',async()=>{
+ const purpose='왕소명(王小明) 담당자가 작업(作業)을 확인한다.',change='API가 `SETTING` 값 “設定と履歴”를 유지한다.',note='王小明 담당자에게 `設定と履歴` 설정을 보여 준다.';
+ const r=await runV2(v=>{v.units[0].purpose=purpose;v.units[0].changeSummary.text=change;return v;},'ko',false,{sourceNote:attestingSource,readerWriter:writerFixture(change,note)});
+ const saved=await signReaderReport(r),row=saved.purposeReview!.clauses[0];
+ expect(row.purpose).toBe(purpose);
+ expect(row.changeSummary?.text).toBe(change);
+ expect(row.readerRow?.change.text).toBe(change);
+ expect(row.readerRow?.notes[0].text).toBe(note);
+ const rendered=renderToStaticMarkup(createElement(ReportTopSummary,{report:saved} as any));
+ expect(rendered).toContain(purpose);
+ expect(rendered).toContain('設定と履歴');
+});
 const evidence=[{id:'pe_'+'1'.repeat(24)}];
 it('parses v2 reader points into the main-body slot and keeps notes and member links separate; v1 parsing is unchanged',()=>{
  const parsed=contract.parsePurposeUnitsWire(wireV2(evidence),'purpose_units_v2').units[0];

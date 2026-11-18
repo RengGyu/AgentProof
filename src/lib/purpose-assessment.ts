@@ -334,7 +334,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       if(++calls>9)throw new Error('purpose_call_budget');
       // Reuse the exact, already redacted evidence in this authorized request. No
       // second source fetch and no source text is added to the stored review.
-      const sources=purposeReview.references.map(ref=>{
+      const readerSources=purposeReview.references.map(ref=>{
         const evidence=collector.evidence.find(e=>e.id===ref.id);
         if(!evidence)throw new Error('purpose_writer_source_invalid');
         return {...ref,content:evidence.content};
@@ -342,7 +342,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       const writeStarted=performance.now();
       let writing:Awaited<ReturnType<PurposeReaderWriter>>|undefined;
       let writerLimited=false;
-      try { writing=await options.readerWriter(structuredClone(purposeReview),signal,sources); }
+      try { writing=await options.readerWriter(structuredClone(purposeReview),signal,readerSources); }
       catch(error){
         // Only a parsed, schema-valid refusal may retain the already validated assess projection.
         // Invalid/schema/timeout/access/budget failures keep their original failure path.
@@ -353,7 +353,10 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         assessment.state='limited';summary=projectPurposeSummary(assessment);
       }
       await authorizePrivate();signal.throwIfAborted();
-      if(!writerLimited)purposeReview=attachReaderWriting(purposeReview,writing!,performance.now()-started);
+      if(!writerLimited){
+       purposeReview=attachReaderWriting(purposeReview,writing!,performance.now()-started);
+       if(reportLanguage==='ko')assertPurposeLanguage(purposeReview,reportLanguage,{sources,evidence:collector.evidence});
+      }
       stageTimes.push({stage:'write',elapsedMs:performance.now()-writeStarted});
       // The only current-input check on the writer path: it covers the analysis and the additional reader call.
       failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal);signal.throwIfAborted();
@@ -440,5 +443,6 @@ function projectReview(assessment: PurposeAssessment, spec: PurposeSpec, evidenc
  const authorReferences=purposeAuthorReferences(inputForProjection,sources,clauses.flatMap(c=>(c.sourceNotes??[]).flatMap(n=>n.sourceRefs)));
  const review:import('./purpose-contract').PurposeReview={comparisonBasis:sources.comparisonBasis,...(authorReferences.length?{authorReferences}:{}),version:1,flow:'explore_final_v1',locale,headSha:spec.headSha,baseSha:diffBaseSha,clauses,references:evidence.filter(e=>used.has(e.id)).map(({id,path,side,revision,startLine,endLine})=>({id,path,side,revision,startLine,endLine}))};
  const rejected=purposeReviewFailure(review);if(rejected)fail(rejected);
+ if(locale==='ko')assertPurposeLanguage(review,locale,{sources,evidence});
  analysisDiagnostic('projection','success',()=>({hashes:{projection:analysisHash(review)},counts:{clauses:clauses.length,changes:counts.changeInterpretations,tests:counts.testInterpretations,refs:used.size},parts:clauses.map(c=>({idHash:analysisHash(c.clauseId),changeHash:analysisHash(c.changeDescriptions.map(o=>o.text)),testHash:analysisHash(c.testDescriptions.map(o=>o.text)),textHash:analysisHash(c),conditions:(c.conditions??c.intentMembers?.flatMap(m=>m.conditions)??[]).map(analysisHash),exceptions:(c.exceptions??c.intentMembers?.flatMap(m=>m.exceptions)??[]).map(analysisHash),refs:(c.evidenceRefs??[]).map(analysisHash),counterRefs:(c.counterEvidenceRefs??[]).map(analysisHash)}))}));return review;
 }

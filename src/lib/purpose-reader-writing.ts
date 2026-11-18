@@ -296,7 +296,10 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     const text=purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}
-    if(new Ajv().compile(JSON.parse(prepared.schemaJson))(value)) assertPurposeLanguage(value,f.view.locale,JSON.parse(prepared.bodyJson).input.filter((m:{role:string})=>m.role==='user').map((m:{content:string})=>m.content));
+    if(new Ajv().compile(JSON.parse(prepared.schemaJson))(value)){
+     const supplied=JSON.parse(prepared.bodyJson).input.filter((m:{role:string})=>m.role==='user').map((m:{content:string})=>f.view.locale==='ko'?JSON.parse(m.content):m.content);
+     assertPurposeLanguage(value,f.view.locale,supplied);
+    }
     let presentation:ReturnType<typeof projectWriter>|ReturnType<typeof projectSummaryWriter>|ReturnType<typeof projectRowsWriter>;try{presentation=options.changeFacts?projectChangeFacts(f,suppliedSource!,options.changeFacts,value):format==='rows'?projectRowsWriter(f,value):format==='summary'?projectSummaryWriter(f,value):projectWriter(f,value);}catch(error){const r=readerWriterRejection(error);throw r?rejected('purpose_writer_invalid',r,value):new Error('purpose_writer_invalid');}
     if(presentation.status!=='ok')throw rejected('purpose_writer_cannot_write',{reason:'cannot_write',cannotWrite:presentation.reason});
     return {model,presentation,usage:usage!,wallMs:performance.now()-started};

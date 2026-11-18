@@ -12,6 +12,8 @@ const scripts = `Adlm Aghb Ahom Arab Armi Armn Avst Bali Bamu Bass Batk Beng Ber
 });
 const neutral = /[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}\p{Number}]/u;
 const hangul = /\p{Script=Hangul}/u;
+const han = /\p{Script=Han}/u;
+const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const proseKeys = new Set(['text', 'title', 'purpose', 'expectedObservable', 'conditions', 'exceptions', 'ambiguities', 'openQuestions'] as const);
 type ProseKey = typeof proseKeys extends Set<infer K> ? K : never;
 function mismatch(fieldCategory:ProseKey,scriptName?:string) {
@@ -33,17 +35,48 @@ function prose(value: unknown, key = ''): {text:string;fieldCategory:ProseKey}[]
  if (object.basis === 'source_text') return []; // schema-validated original quote, not generated prose
  return Object.entries(object).flatMap(([k, v]) => ['quote', 'quotedText', 'sourceText'].includes(k) ? [] : prose(v, k));
 }
-/** Call only after JSON/schema validation and before compile/projection. No repair/retry.
+function withoutLiterals(text: string, locale: ReportLanguage, input: readonly string[]): string {
+ const isAttested = (literal: string) => input.some(supplied => supplied.includes(literal));
+ // Matched runs support inline and fenced code, including literal backticks inside a run.
+ const outsideCode = text.replace(/(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g, (full, _delimiter, literal: string) => {
+  if (locale === 'ko' && (han.test(literal) || kana.test(literal)) && !isAttested(literal)) return full;
+  return '';
+ });
+ if (locale !== 'ko') return outsideCode;
+ // Quoted Han/kana is source material only when the complete quoted fragment is supplied.
+ return outsideCode.replace(/"([^"\r\n]+)"|'([^'\r\n]+)'|“([^”\r\n]+)”|‘([^’\r\n]+)’|「([^」\r\n]+)」|『([^』\r\n]+)』/gu,
+  (full, straight, single, doubleCurly, singleCurly, corner, doubleCorner) => {
+   const literal: string = straight ?? single ?? doubleCurly ?? singleCurly ?? corner ?? doubleCorner;
+   return (han.test(literal) || kana.test(literal)) && isAttested(literal) ? '' : full;
+  });
+}
+function unsupportedKoreanHan(text: string): boolean {
+ if (!han.test(text)) return false;
+ return text.split(/[.!?。！？\r\n]+/u).some(sentence => {
+  const terms = sentence.match(/\p{Script=Han}+/gu) ?? [];
+  if (!terms.length) return false;
+  // Short names and Hanja glosses are conventional inside Korean sentences.
+  const counts = terms.map(term => [...term].length);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const korean = sentence.match(/\p{Script=Hangul}/gu)?.length ?? 0;
+  return !korean || counts.some(count => count > 4) || (total > 4 && total > korean);
+ });
+}
+/** Call after shape validation at generated prose boundaries.
  * ko deliberately allows Latin prose: it cannot be distinguished from identifiers here.
- * This detects a newly introduced writing system, not whether a sentence has the right meaning.
+ * Unmarked kana and Han-dominant prose cannot be justified by an unrelated term in the source.
+ * Han-script rules describe acceptable Korean report text, without identifying a source language.
  */
 export function assertPurposeLanguage(proposal: unknown, locale: ReportLanguage, suppliedInput: unknown): void {
- const input = inputStrings(suppliedInput).join('\n'), attested = new Map<string, boolean>();
+ const supplied = inputStrings(suppliedInput), input = supplied.join('\n'), attested = new Map<string, boolean>();
  for (const sentence of prose(proposal)) {
-  // Matched runs support inline and fenced code, including literal backticks inside a run.
-  const text = sentence.text.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+  const text = withoutLiterals(sentence.text, locale, supplied);
+  if (locale === 'ko') {
+   if (kana.test(text)) throw mismatch(sentence.fieldCategory,'Kana');
+   if (unsupportedKoreanHan(text)) throw mismatch(sentence.fieldCategory,'Hani');
+  }
   for (const char of text) {
-   if (neutral.test(char) || locale === 'ko' && hangul.test(char)) continue;
+   if (neutral.test(char) || locale === 'ko' && (hangul.test(char) || han.test(char))) continue;
    const script = scripts.find(s => s.pattern.test(char));
    if (!script) {if (input.includes(char)) continue; throw mismatch(sentence.fieldCategory);}
    if (!attested.has(script.name)) attested.set(script.name, script.pattern.test(input));

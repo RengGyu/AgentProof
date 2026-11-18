@@ -63,3 +63,19 @@ it('uses only the remaining shared deadline and never starts a new provider time
  vi.useFakeTimers();budget();const parent=purposeDeadline(300000,'analysis_deadline');await vi.advanceTimersByTimeAsync(299990);const f=vi.fn(()=>new Promise<Response>(()=>{})),writer=createPurposeReaderWriter({model:'gpt-6-luna',format:'summary',contractConfirmed:true,apiKey:'fixture',fetchFn:f});
  const pending=withPaidAnalysis('reader-luna-abort',()=>writer(analysis(),parent.signal)).catch(e=>e);await vi.advanceTimersByTimeAsync(10);expect(purposeTimeoutMetadata(await pending)).toMatchObject({timeoutOrigin:'analysis_deadline',timeoutMs:300000});expect(f).toHaveBeenCalledTimes(1);parent.dispose();expect(vi.getTimerCount()).toBe(0);
 });
+it.each([
+ ['unmarked','処理を続ける',false],
+ ['exact literal','API가 `SETTING = "設定と履歴"` 값을 유지한다.',true],
+] as const)('validates %s Korean writer output against the structured supplied view',async(_kind,text,accepted)=>{
+ const actions=budget(),a=analysis();
+ a.locale='ko';a.clauses[0].changeDescriptions[0].text='대기 작업에서 `SETTING = "設定と履歴"` 값을 유지한다.';
+ const v=wire(a);v.summary[0].text=text;
+ const {writer,calls}=adapter(raw({result:v})),pending=withPaidAnalysis('reader-luna-korean',()=>writer(a,new AbortController().signal));
+ if(accepted)await expect(pending).resolves.toMatchObject({presentation:{status:'ok',blocks:[{text}]}});
+ else {
+  const error=await pending.catch(e=>e);
+  expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'write',phase:'parse',code:'purpose_language_mismatch',languageFailure:{fieldCategory:'text',scriptCategory:'kana'}});
+ }
+ expect(calls).toHaveLength(2);
+ expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(1);
+});

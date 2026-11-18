@@ -16,6 +16,26 @@ it('excludes explicit source quotes and matched backtick code while checking ord
 it('keeps ko Latin prose, accents, numbers, common symbols and combining marks allowed',()=>{
  expect(()=>assertPurposeLanguage({purpose:'English identifiers remain allowed',conditions:['é e\u0301 123 + → 😀'],text:'한글 API'},'ko',{})).not.toThrow();
 });
+it.each(['새 설정을 유지한다(維持).','담당자 王小明에게 결과를 보낸다.','한자 王을 한 글자로 표시한다.'])('preserves contextual Korean Hanja without requiring source-script attestation',text=>{
+ expect(()=>assertPurposeLanguage({text},'ko',{})).not.toThrow();
+});
+it.each([
+ ['설명: 同期 処理 更新 完了','han'],
+ ['同期処理完了','han'],
+ ['새 작업이 同期処理完了했다.','han'],
+ ['API로 かな 표시를 바꾼다.','kana'],
+ ['API에 “処理を続ける”를 표시한다.','kana'],
+ ['API가 `処理を続ける` 값을 표시한다.','kana'],
+] as const)('rejects unsupported Korean report prose %s even with a previously attested script', (text,scriptCategory)=>{
+ const e=(()=>{try{assertPurposeLanguage({text},'ko',{source:'コンソールログに 変換処理 を表示'});}catch(error){return error;}})();
+ expect(e).toBeInstanceOf(PurposeLanguageMismatchError);
+ expect(purposeFailureDiagnostic(e)).toMatchObject({languageFailure:{fieldCategory:'text',scriptCategory}});
+});
+it('preserves exact Korean-context technical literals and existing verified source-text fields',()=>{
+ expect(()=>assertPurposeLanguage({text:'API가 `設定と履歴` 값을 읽고 “履歴を残す”를 인용한다.',source:{basis:'source_text',text:'同期処理完了'}},'ko',{
+  source:'const 設定と履歴 = "履歴を残す";',
+ })).not.toThrow();
+});
 it('en rejects unattested Hangul but allows it when supplied by the actual input',()=>{
  expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{})).toThrow('purpose_language_mismatch');
  expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{body:'한글'})).not.toThrow();
