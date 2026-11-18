@@ -27,10 +27,13 @@ export function annotatePurposeValidationFailure(error: Error, failure: Validati
   ...(['analysis_ambiguous','insufficient_description'].includes(failure.cannotWriteReason!)?{cannotWriteReason:failure.cannotWriteReason}:{})
  });
 }
+const failedFreshnessReads = new WeakSet<GitHubFetchError>();
+/** Keep the original access error for callers while recording the failed current-source read. */
+export function markPurposeFreshnessReadUnavailable(error:GitHubFetchError):void {failedFreshnessReads.add(error);}
 /** Typed source failures only; never infer a category from message, class name, URL or response body. */
 function sourceFailure(error: Error) {
  if(error instanceof GitHubFetchError && ['github_rate_limited','github_secondary_rate_limited','github_token_rejected','github_auth_required','github_permission_denied','github_not_found','github_fetch_failed'].includes(error.code))
-  return {sourceReason:error.code,sourceHTTPStatus:Number.isInteger(error.status)&&error.status>=100&&error.status<=599?error.status:null};
+  return {sourceReason:failedFreshnessReads.has(error)?'github_source_unavailable':error.code,sourceHTTPStatus:Number.isInteger(error.status)&&error.status>=100&&error.status<=599?error.status:null};
  if(error instanceof GitHubPullRequestHeadChangedError && (error.anchor==='head'||error.anchor==='base'))return {sourceReason:error.anchor==='head'?'github_head_changed':'github_base_changed'};
  if(error instanceof GitHubPullRequestSourceChangedError)return {sourceReason:'github_source_changed'};
  if(error instanceof GitHubPullRequestSourceUnavailableError)return {sourceReason:'github_source_unavailable',sourceHTTPStatus:Number.isInteger(error.status)&&error.status!>=100&&error.status!<=599?error.status:null};
@@ -47,7 +50,7 @@ export function purposeFailureDiagnostic(error: unknown, correlation?: string | 
  const seen=new Set<unknown>();
  for(let depth=0;current instanceof Error && depth<8 && !seen.has(current);depth++) {
   seen.add(current); timeout??=purposeTimeoutMetadata(current); source??=sourceFailure(current); validation??=validationFailures.get(current); const found=contexts.get(current); if(found)context=found;
-  const candidate='code' in current ? (current as Error & {code:unknown}).code : current.message;
+  const candidate=current instanceof GitHubFetchError&&failedFreshnessReads.has(current)?'github_source_unavailable':'code' in current ? (current as Error & {code:unknown}).code : current.message;
   if(typeof candidate==='string' && closedCodes.has(candidate))code=candidate;
   if(current.name==='TimeoutError')code='purpose_timeout';
   if(current.name==='AbortError')code='purpose_cancelled';

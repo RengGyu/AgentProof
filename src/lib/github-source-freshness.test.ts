@@ -135,3 +135,15 @@ it('preserves a parent cancellation during body collection without retry',async(
  await expect(buildGitHubPullRequestInput(url,token,'',undefined,{...scope,signal:parent.signal})).rejects.toBe(reason);
  expect(f.prCalls()).toHaveLength(1);
 });
+
+it('keeps the initial head-pinned worker collection’s authentication error classification',async()=>{
+ const f=freshness(()=>new Response(null,{status:403}));
+ await expect(buildGitHubPullRequestInput(url,token,'',undefined,{purposeEvidence:true,expectedHeadSha:head})).rejects.toMatchObject({code:'github_permission_denied',status:403,tokenProvided:true});
+ expect(f.prCalls()).toHaveLength(1);
+});
+it('keeps the ordinary final metadata fetch error and authentication guidance',async()=>{
+ let calls=0;
+ const f=freshness(()=>++calls===1?Response.json(metadata):new Response(null,{status:403}));
+ await expect(buildGitHubPullRequestInput(url,token)).rejects.toMatchObject({code:'github_permission_denied',status:403,tokenProvided:true});
+ expect(f.prCalls()).toHaveLength(2);
+});

@@ -371,6 +371,6 @@ it.each([false,true])('preserves normal/null/stale/typed freshness behavior (wri
   await expect(run(explorer([]),backend(),{...extra,readCurrentInput:async()=>current})).rejects.toThrow('purpose_stale');
  const error=new GitHubFetchError(403,'github_permission_denied','canary-private-message',true);
  await expect(run(explorer([]),backend(),{...extra,readCurrentInput:async()=>{throw error;}})).rejects.toBe(error);
- expect(purposeFailureDiagnostic(error)).toMatchObject({phase:'freshness',sourceHTTPStatus:403});
+ expect(purposeFailureDiagnostic(error)).toMatchObject({phase:'freshness',code:'github_source_unavailable',sourceReason:'github_source_unavailable',sourceHTTPStatus:403});
  expect(JSON.stringify(purposeFailureDiagnostic(error))).not.toContain('canary');
 });

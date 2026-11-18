@@ -372,7 +372,7 @@ async function fetchGitHubPullRequest(
 
   const hasToken = Boolean(token?.trim());
   let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
-  const rechecking = snapshotOptions.purposeEvidence && Boolean(snapshotOptions.expectedHeadSha);
+  const rechecking = snapshotOptions.purposeEvidence === true && Boolean(snapshotOptions.expectedHeadSha && snapshotOptions.expectedBaseSha);
 
   try {
     received = await measureGitHubEvidenceTiming(
@@ -523,7 +523,8 @@ async function fetchGitHubPullRequest(
   const finalSnapshot = await fetchGitHubPullRequestSnapshotFromApi(
     `https://api.github.com/repos/${parsed.owner}/${parsed.repo}/pulls/${parsed.number}`,
     headers,
-    hasToken
+    hasToken,
+    rechecking
   );
   assertExpectedAnchor(initialHeadSha, finalSnapshot.headSha, "final", "head");
   assertExpectedAnchor(initialBaseSha, finalSnapshot.baseSha, "final", "base");
@@ -877,21 +878,22 @@ function decodeBoundedGitHubTextContent(value: unknown, requireExactUtf8 = false
 async function fetchGitHubPullRequestSnapshotFromApi(
   url: string,
   headers: Record<string, string>,
-  hasToken: boolean
+  hasToken: boolean,
+  rechecking: boolean
 ): Promise<GitHubPullRequestFinalSnapshot> {
   let received: Awaited<ReturnType<typeof githubSnapshotJson>>;
   try {
     received = await githubSnapshotJson(url, headers);
   } catch {
     collectionSignal.getStore()?.throwIfAborted();
-    throw new GitHubPullRequestSourceUnavailableError();
+    if (rechecking) throw new GitHubPullRequestSourceUnavailableError();
+    throw new GitHubFetchError(0, "github_fetch_failed", "GitHub final pull request metadata request timed out or network failed.", hasToken);
   }
   const {response,value:pr}=received;
   if (!response.ok) {
-    // Keep authentication and rate-limit handling for non-purpose collectors.
+    if (rechecking) throw new GitHubPullRequestSourceUnavailableError(response.status);
     const failure = classifyGitHubFailure(response, hasToken);
-    if (failure.code!=="github_fetch_failed") throw new GitHubFetchError(response.status,failure.code,failure.reason,hasToken);
-    throw new GitHubPullRequestSourceUnavailableError(response.status);
+    throw new GitHubFetchError(response.status, failure.code, failure.reason, hasToken);
   }
   return {
     headSha: requireGitHubHeadSha(pr, "final"),

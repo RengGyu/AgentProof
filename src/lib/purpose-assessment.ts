@@ -5,7 +5,7 @@ import type {LocateTimingAnchor} from './purpose-locate-timing';
 import {purposeDeadline} from './purpose-timeout';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
-import {annotatePurposeFailure, purposeFailureDiagnostic, logPurposeAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
+import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
 import { createPurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
 import { localizePurpose, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
@@ -428,7 +428,7 @@ async function readFreshInput(read:NonNullable<PurposeAssessmentOptions['readCur
   const current=await Promise.race([aborted,Promise.resolve().then(()=>{signal.throwIfAborted();return read(signal);})]);
   signal.throwIfAborted();return current;
  } catch(error){
-  if(staticPurpose&&error instanceof GitHubFetchError)throw new GitHubPullRequestSourceUnavailableError(error.status);
+  if(staticPurpose&&error instanceof GitHubFetchError)markPurposeFreshnessReadUnavailable(error);
   throw error;
  } finally {signal.removeEventListener('abort',onAbort);}
 }
