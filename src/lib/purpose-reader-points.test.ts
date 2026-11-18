@@ -51,6 +51,7 @@ async function signReaderReport(result:Awaited<ReturnType<typeof runV2>>) {
 }
 it.each([
  ['purpose','処理を続ける','purpose','kana'],
+ ['purpose','「処理を続けます。」','purpose','kana'],
  ['changeSummary','同期処理完全修正','text','han'],
  ['evidenceNotes','유지 결과를 かな 상태로 표시한다.','text','kana'],
 ] as const)('blocks script-attested foreign assess %s before a new Korean report can be signed',async(field,value,fieldCategory,scriptCategory)=>{
@@ -60,7 +61,7 @@ it.each([
   else if(field==='changeSummary')v.units[0].changeSummary.text=value;
   else v.units[0].evidenceNotes[0].text=value;
   return v;
- },'ko',false,{sourceNote:attestingSource}).then(save).catch(error=>error);
+ },'ko',false,{sourceNote:attestingSource+'; 処理を続けます。'}).then(save).catch(error=>error);
  expect.soft(result instanceof Error,'signed fixture was returned instead of a rejection').toBe(true);
  expect.soft(save.mock.calls.length,'started signing').toBe(0);
  expect(purposeFailureDiagnostic(result)).toMatchObject({stage:'assess',code:'purpose_language_mismatch',languageFailure:{fieldCategory,scriptCategory}});

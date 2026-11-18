@@ -35,20 +35,34 @@ function prose(value: unknown, key = ''): {text:string;fieldCategory:ProseKey}[]
  if (object.basis === 'source_text') return []; // schema-validated original quote, not generated prose
  return Object.entries(object).flatMap(([k, v]) => ['quote', 'quotedText', 'sourceText'].includes(k) ? [] : prose(v, k));
 }
-function withoutLiterals(text: string, locale: ReportLanguage, input: readonly string[]): string {
+function needsKoreanFraming(literal: string, code: boolean): boolean {
+ const text = literal.trim();
+ // An explicit assignment or call can contain sentence punctuation in its string data.
+ if (code && /^(?:(?:const|let|var)\s+)?[A-Za-z_$][\w$.]*\s*=/u.test(text)) return false;
+ if (code && /^(?:[A-Za-z_$][\w$.]*|[\p{L}_$]{1,4})\([\s\S]*\);?$/u.test(text)) return false;
+ if (/[。！？]|[.!?]$/u.test(text)) return true;
+ // A short label, an identifier/path, or explicit code can be the whole field.
+ if (/^[\p{L}\p{N}_./:\\-]+$/u.test(text) && ([...text].length <= 4 || /[A-Za-z0-9_./:\\-]/u.test(text))) return false;
+ return true;
+}
+function withoutLiterals(text: string, locale: ReportLanguage, input: readonly string[]) {
  const isAttested = (literal: string) => input.some(supplied => supplied.includes(literal));
- // Matched runs support inline and fenced code, including literal backticks inside a run.
- const outsideCode = text.replace(/(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g, (full, _delimiter, literal: string) => {
-  if (locale === 'ko' && (han.test(literal) || kana.test(literal)) && !isAttested(literal)) return full;
+ let markedProse: 'Kana' | 'Hani' | undefined;
+ const remove = (full: string, literal: string, code: boolean) => {
+  if (!han.test(literal) && !kana.test(literal)) return code ? '' : full;
+  if (!isAttested(literal)) return full;
+  if (needsKoreanFraming(literal,code)) markedProse ??= kana.test(literal) ? 'Kana' : 'Hani';
   return '';
- });
- if (locale !== 'ko') return outsideCode;
+ };
+ // Matched runs support inline and fenced code, including literal backticks inside a run.
+ const outsideCode = text.replace(/(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g, (full, _delimiter, literal: string) =>
+  locale === 'ko' ? remove(full,literal,true) : '');
+ if (locale !== 'ko') return {text:outsideCode,markedProse};
  // Quoted Han/kana is source material only when the complete quoted fragment is supplied.
- return outsideCode.replace(/"([^"\r\n]+)"|'([^'\r\n]+)'|“([^”\r\n]+)”|‘([^’\r\n]+)’|「([^」\r\n]+)」|『([^』\r\n]+)』/gu,
-  (full, straight, single, doubleCurly, singleCurly, corner, doubleCorner) => {
-   const literal: string = straight ?? single ?? doubleCurly ?? singleCurly ?? corner ?? doubleCorner;
-   return (han.test(literal) || kana.test(literal)) && isAttested(literal) ? '' : full;
-  });
+ const outsideQuotes = outsideCode.replace(/"([^"\r\n]+)"|'([^'\r\n]+)'|“([^”\r\n]+)”|‘([^’\r\n]+)’|「([^」\r\n]+)」|『([^』\r\n]+)』/gu,
+  (full, straight, single, doubleCurly, singleCurly, corner, doubleCorner) =>
+   remove(full,straight ?? single ?? doubleCurly ?? singleCurly ?? corner ?? doubleCorner,false));
+ return {text:outsideQuotes,markedProse};
 }
 function unsupportedKoreanHan(text: string): boolean {
  if (!han.test(text)) return false;
@@ -70,10 +84,11 @@ function unsupportedKoreanHan(text: string): boolean {
 export function assertPurposeLanguage(proposal: unknown, locale: ReportLanguage, suppliedInput: unknown): void {
  const supplied = inputStrings(suppliedInput), input = supplied.join('\n'), attested = new Map<string, boolean>();
  for (const sentence of prose(proposal)) {
-  const text = withoutLiterals(sentence.text, locale, supplied);
+  const {text,markedProse} = withoutLiterals(sentence.text, locale, supplied);
   if (locale === 'ko') {
    if (kana.test(text)) throw mismatch(sentence.fieldCategory,'Kana');
    if (unsupportedKoreanHan(text)) throw mismatch(sentence.fieldCategory,'Hani');
+   if (markedProse && !hangul.test(text)) throw mismatch(sentence.fieldCategory,markedProse);
   }
   for (const char of text) {
    if (neutral.test(char) || locale === 'ko' && (hangul.test(char) || han.test(char))) continue;

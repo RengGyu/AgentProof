@@ -36,6 +36,21 @@ it('preserves exact Korean-context technical literals and existing verified sour
   source:'const 設定と履歴 = "履歴を残す";',
  })).not.toThrow();
 });
+it.each([
+ ['「処理を続けます。」','処理を続けます。','kana'],
+ ['“同期処理完全修正”','同期処理完全修正','han'],
+ ['`処理を続けます。`','処理を続けます。','kana'],
+ ['`API(設定)を更新しました。`','API(設定)を更新しました。','kana'],
+] as const)('requires Korean framing for the standalone marked prose %s', (text,source,scriptCategory)=>{
+ const e=(()=>{try{assertPurposeLanguage({purpose:text},'ko',{description:source});}catch(error){return error;}})();
+ expect(purposeFailureDiagnostic(e)).toMatchObject({code:'purpose_language_mismatch',languageFailure:{fieldCategory:'purpose',scriptCategory}});
+});
+it('preserves Korean-framed source sentences and standalone technical literals',()=>{
+ expect(()=>assertPurposeLanguage({
+  purpose:'원문 안내 “処理を続けます。”를 보존한다.',
+  conditions:['`SETTING = "設定と履歴"`','“設定値”','`config.設定値`','`NOTICE = "処理を続けます。"`'],
+ },'ko',{source:'処理を続けます。 SETTING = "設定と履歴"; config.設定値 = 1; NOTICE = "処理を続けます。";'})).not.toThrow();
+});
 it('en rejects unattested Hangul but allows it when supplied by the actual input',()=>{
  expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{})).toThrow('purpose_language_mismatch');
  expect(()=>assertPurposeLanguage({text:'새 결과'},'en',{body:'한글'})).not.toThrow();
