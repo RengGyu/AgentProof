@@ -6,6 +6,7 @@ import { redactSecrets, containsSecretPattern } from './redact';
 import type { PullRequestInput } from './types';
 import {annotatePurposeValidationFailure} from './purpose-failure';
 import { isPurposeProposal, isPurposeExploreProposal, purposeProposalSchema, purposeExploreRequestSchema, purposeHash, type PurposeExploreProposal, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
+import { safePurposeReviewText } from './purpose-summary';
 /** Comparison priority is independent of canonical/receipt authority. */
 export function comparisonBasisForInput(input:PullRequestInput):PurposeComparisonBasis {
  const primaryKind=input.taskText.trim()&&input.taskSource!=='issue'?'provided_requirement':input.description.trim()?'pr_body':input.taskText.trim()&&input.taskSource==='issue'?'linked_issue':input.title.trim()?'pr_title':null;
@@ -43,7 +44,14 @@ export function compilePurposeSpec(input: PullRequestInput, value: unknown, flow
     } else if (!isPurposeProposal(value)) {
         const error=new Error('purpose_spec_invalid');annotatePurposeValidationFailure(error,{specFailure:'proposal_shape'});throw error;
     } else proposal = value;
-    return compileSourceProposal(source,proposal);
+    const spec = compileSourceProposal(source,proposal);
+    // Use the stored review's text rules before a clause can reach localization.
+    if (spec.goals.some(g => g.clauses.some(c =>
+        !safePurposeReviewText(c.expectedObservable) ||
+        !c.conditions.every(safePurposeReviewText) ||
+        !c.exceptions.every(safePurposeReviewText)
+    ))) throw new Error('purpose_spec_invalid');
+    return spec;
 }
 function exploreProposal(source:ReturnType<typeof buildPurposeSources>,value:PurposeExploreProposal):PurposeProposal {
     const available = new Set(source.spans.map(s => s.id));

@@ -1,6 +1,6 @@
 import {freezeReaderAnalysis,projectWriter} from './purpose-reader-writing';
 import {GitHubFetchError} from './github';
-import {describe,it,expect,vi} from 'vitest';
+import {beforeAll,describe,it,expect,vi} from 'vitest';
 import {createHash} from 'node:crypto';
 import {capturePurposeDiffIndex} from './purpose-github';
 import {assessPurpose,finalChangeInventory} from './purpose-assessment';
@@ -8,6 +8,8 @@ import {buildPurposeSources,compilePurposeSpec} from './purpose-spec';
 import {generateVerificationReportV2FromInput} from './verifier';
 import type {PullRequestInput} from './types';
 import {purposeFailureDiagnostic} from './purpose-failure';
+import {isPurposeReview,safePurposeReviewText} from './purpose-summary';
+import type {PurposeReview} from './purpose-contract';
 const head='a'.repeat(40),base='b'.repeat(40);
 const input:PullRequestInput={title:'Retain pending work',taskText:'',description:'Keep pending work unless cancelled.',repositoryPrivate:false,url:'https://github.com/acme/work/pull/8',changedFiles:[{path:'queue.py',status:'modified',patch:'@@ -1 +1 @@\n-old\n+new'}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:'2026-10-08T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
 capturePurposeDiffIndex(input,input.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:base,diffBaseSha:base,headSha:head});
@@ -133,6 +135,76 @@ it('preserves an author purpose overlapping acquired source without an echo clas
  const provider=async(q:any)=>{const answer=await explorer([])(q),id=q.spec.goals[0].clauses[0].id;if('actions' in answer)for(const row of answer.actions??[])row.clauseId=id;for(const row of answer.clauses??[])row.clauseId=id;return answer;};
  const r=await assessPurpose(sample,generateVerificationReportV2FromInput(sample),{mode:'advisory',flow:'explore_final_v1',frozenSpec:frozen,provider,localization:{mode:'ai',backend:backend()},readCurrentInput:async()=>sample});
  expect(r.report.purposeReview!.clauses[0]).toMatchObject({purpose,conditions:['pending = retain()']});
+});
+describe('initial purpose prose and stored review validation',()=>{
+ let baselineReview:PurposeReview;
+ beforeAll(async()=>{
+  const result=await run(explorer([]));
+  baselineReview=result.report.purposeReview!;
+  expect(isPurposeReview(baselineReview)).toBe(true);
+ });
+
+ const boundaryValues=[
+  ['trailing space','Keep work ',false],
+  ['internal newline','Keep\nwork',false],
+  ['fullwidth boundary space','\u3000Keep work',false],
+  ['empty','',false],
+  ['exact limit','a'.repeat(600),true],
+  ['over limit','a'.repeat(601),false],
+  ['exact UTF-16 limit','Keep work '+ '😀'.repeat(295),true],
+  ['over UTF-16 limit','Keep work '+ '😀'.repeat(296),false],
+  ['code and internal fullwidth space','Keep pending\u3000= retain()',true],
+ ] as const;
+
+ describe.each(['expectedObservable','conditions','exceptions'] as const)('%s',field=>{
+  it.each(boundaryValues)('agrees on %s',async(_label,text,accepted)=>{
+   const sources=buildPurposeSources(input),sourceRefs=[sources.spans[0].id];
+   const clause={sourceRefs,expectedObservable:'Keep pending work',conditions:['while active'],exceptions:['except cancelled work'],obligation:'required',evidenceNeed:'behavioral'};
+   if(field==='expectedObservable')clause[field]=text;
+   else clause[field]=[text];
+   const legacy={goals:[{sourceRefs,clauses:[clause]}],contextRefs:sources.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]};
+   const explore={goals:[{clauses:[clause]}],ambiguities:[]};
+   const saved=structuredClone(baselineReview),savedClause=saved.clauses[0];
+   if(field==='expectedObservable')savedClause.purpose=text;
+   else savedClause[field]=[text];
+   expect(safePurposeReviewText(text)).toBe(accepted);
+   expect(isPurposeReview(saved)).toBe(accepted);
+   const memberReview=structuredClone(saved),memberClause=memberReview.clauses[0];
+   memberClause.intentMembers=[{clauseId, purpose:memberClause.purpose,conditions:memberClause.conditions??[],exceptions:memberClause.exceptions??[]}];
+   memberClause.purpose='Keep pending work';
+   delete memberClause.conditions;
+   delete memberClause.exceptions;
+   expect(isPurposeReview(memberReview)).toBe(accepted);
+
+   const provider=vi.fn(async(q:any)=>q.stage==='purpose'?explore:{
+    clauses:[{...final(q).clauses[0],clauseId:q.spec.goals[0].clauses[0].id}],
+   });
+   const b=backend();
+   const assess=()=>run(provider,b,{frozenSpec:undefined,localization:{mode:'hunk',backend:b}});
+   const compile=[()=>compilePurposeSpec(input,legacy),()=>compilePurposeSpec(input,explore,'explore_final_v1')];
+   if(accepted){
+    for(const entry of compile)expect(entry().goals[0].clauses[0]).toMatchObject(clause);
+    const result=await assess();
+    expect(result.report.purposeReview!.clauses[0]).toMatchObject({
+     purpose:clause.expectedObservable,conditions:clause.conditions,exceptions:clause.exceptions,
+    });
+    expect(isPurposeReview(result.report.purposeReview)).toBe(true);
+    expect(provider.mock.calls.map(([q])=>q.stage)).toEqual(['purpose','assess']);
+   }else{
+    for(const entry of compile)expect(entry).toThrow('purpose_spec_invalid');
+    await expect(assess()).rejects.toThrow('purpose_spec_invalid');
+    expect(provider.mock.calls.map(([q])=>q.stage)).toEqual(['purpose']);
+    expect(b.readBlob).not.toHaveBeenCalled();
+   }
+  });
+ });
+
+ it('validates frozen purpose prose before any provider call',async()=>{
+  const frozenSpec=structuredClone(spec),provider=vi.fn();
+  frozenSpec.goals[0].clauses[0].conditions=['unless cancelled '];
+  await expect(run(provider,backend(),{frozenSpec})).rejects.toThrow('purpose_spec_invalid');
+  expect(provider).not.toHaveBeenCalled();
+ });
 });
 it('keeps prose hygiene, secret and DTO/source reference guards after removing meaning classifiers',async()=>{
  const {safePurposeReviewText,isPurposeReview}=await import('./purpose-summary');
