@@ -375,3 +375,11 @@ diffevidence-writer-contract-live-claude-20261104
 - 로컬 회귀에서 세 필드의 후행 공백·줄바꿈·경계 전각 공백·빈 값·600자/초과·UTF-16 길이·코드 표현을 검증했다. 변경 전 28건 중 13건이 실패했고, 변경 후 집중 5파일 176건과 typecheck를 통과했다. 기존 호출 재시도 검증과 저장 검토의 기본 행·원 목적 구성원 검사도 포함했다.
 - 초기 전체 검사 22실패와 과부하 중 단일 worker 검사 24실패의 로그를 보존했다. 최초 실행의 20건은 Vitest 5초 제한, 1건은 assignability 결과 불일치, 1건은 writer fixture 총 100ms보다 긴 350ms writer 관측값 때문에 실패했다. 회복 후 대표 2건과 관련 6파일 133건을 통과했다. 최종 전체 `pnpm test --maxWorkers=1`에서 326파일 4,895건 통과, 9파일 106건 skip을 확인했다. 검사 시간 기준은 그대로 적용했다.
 - 과거 실행의 위반 필드와 실제 완성률 변화는 미확인이다. 근거는 `/Users/jeonggyuju/.codex/artifacts/agentproof-e69-20261118-A2/`의 `regression-before.log`, `focused-final.log`, `full-initial.log`, `full-serial-loaded.log`, `recovery-six-files.log`, `full-final.log`, `typecheck-final.log`, `product.patch`에 있다.
+
+### E70 · 2026-11-18 — GitHub 소스 읽기 재시도와 구간 계측
+
+- 기준은 E69 `c978549f`다. 저장소·commit·tree 메타데이터와 blob GET이 전송/본문 timeout, HTTP 408 또는 5xx로 실패하면 기존 단계 기한 안에서 최대 한 번 재시도한다. 최초 전송은 메타데이터 7.5초, blob 4초로 제한하며 두 번째에는 기존 15초/8초 기한의 남은 시간만 사용한다. 재시도는 기존 읽기 횟수와 바이트 예산을 사용한다. 버린 본문은 바이트 예산에 포함하고 본문끼리 합치지 않는다. 재시도 전 비공개 접근 권한과 인증된 공개 저장소의 가시성을 다시 확인하고, 소스 검증을 거친 결과만 근거에 사용한다. 제품 커밋은 `cad1a1a1`이다.
+- 일반 런타임과 E70 측정 옵션에서 모델 검증 재호출을 껐다. `agentproof_source_timing`은 성공·실패 시도와 검증의 전송/본문 대기, 로컬 처리, 검사, 미계측 시간을 민감 정보 없이 기록한다. 대기에는 스케줄링 지연이 포함되고 로컬/원격 실행과 겹칠 수 있다. 관측으로 과거 run-02의 `source_manifest_deadline` 원인을 확정할 수 없다.
+- 집중 6파일 222건 통과 후 일반 HTTP 422 경계를 추가해 최신 GitHub 경계 44건을 통과했다. 첫 관련 검증에서 확인한 주입 backend 호환 문제는 경과 기한 강제 검사를 GitHub 경계에 한정해 해결했다. 첫 전체 검사에서 기존 assignability 검증 2건이 5초 기한을 넘겼다. 동일 기준으로 두 검사와 최종 전체를 다시 통과했다. 최종 전체는 326파일 4,934건 통과와 9파일 106건 skip이다. typecheck와 diff check를 통과했다.
+- 순서대로 smoke 4개와 본 50개를 실행하고, 단계 전환을 넘겨 연속 실패를 세는 사전 규칙은 [E70 측정 프로토콜](e70-source-read-measurement-protocol.md)에 기록했다. 같은 gold·채점 기준을 사용한다. 새 유료 실행은 없으며 실제 종료 결과와 완료율 효과는 미측정이다.
+- 근거는 `/Users/jeonggyuju/.codex/artifacts/agentproof-e70-product/`의 `focused-final.log`, `focused-updated-github.log`, `full-initial.log`, `recovery-focused.log`, `full-final.log`, `typecheck-final.log`, `product.patch`에 남겼다.
