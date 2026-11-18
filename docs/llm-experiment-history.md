@@ -407,3 +407,11 @@ diffevidence-writer-contract-live-claude-20261104
 - 생성 248회·count 249회이며 count 비용은 0이다. 신규 사용량 확인분 추정액은 938,322 milliKRW, 신규 최대 미확정 유보는 150,000 milliKRW였다. 누적 추정 8,596,858과 최대 유보 1,550,976을 합한 노출은 10,147,834 milliKRW로, 상한 15,000,000까지 4,852,166 milliKRW가 남았다. 실청구액은 `UNKNOWN`이다.
 - 완료 보고서 `확인 필요` 행은 시간 제한 표본에서 smoke 1/1·본 7/26, 작성 제한 표본에서 smoke 1/2였다. 본 작성 제한과 양 단계 무효 위치 찾기·소스 0건 보완은 0/0이라 비율이 미정의다. 계측된 소스 GET은 smoke 35·본 358회였고 소스 및 모델 재시도는 모두 0회였고 소스 재시도 성공률은 분모가 0이라 미정의다.
 - 봉인과 결과 근거는 `/Users/jeonggyuju/.codex/artifacts/agentproof-e71-supervisor/`의 `terminal-audit.json`, `slot-audit.json`, `paired-acceptance.json`, `boundary-audit.json`, `stop-diagnosis.json`, `saved-top-observations.json`, `language-acceptance.json`, `fit-provenance.json`에 있다. B-2 작성 거부와 B-1 핵심 조건 누락의 승인 후 검토 순서는 `B-priorities.md`에 기록했다.
+
+### E72 · 2026-11-19 — GitHub freshness, 필수 조건 근거, 작성기 언어 불일치
+
+- PR 메타데이터와 연결 이슈 GET에만 전송·본문 시간 초과, HTTP 408 또는 5xx에서 최대 한 번의 재시도를 허용했다. 최초 4초와 잔여 시간이 기존 8초와 이전 부모 기한을 공유한다. 권한·쿼터 오류와 일반 4xx는 즉시 종료한다. 재조회 불가, 관측된 소스 변경, head·base 변경은 각각 기계 판독 코드로 구분하며 불완전한 현재 PR 원문도 저장을 막는다.
+- 활성 최종 평가 한 번에서 원래 각 구성 항목의 조건·예외 ID와 인용 가능 소스를 전달한다. 병합 행의 부합에는 서로 다른 필수 조건·예외 모두에 유효한 판정과 귀속 근거가 필요하다. 현재 head 근거 없이 이전 소스만으로 부합을 확정할 수 없다. 적용 가능한 공유 근거, 무조건 부합, 실제 반례를 보존한다. 인용 발급과 귀속은 서버가 검증하며 의미 부합은 평가와 채점의 범위다.
+- 작성 단계만 언어 요건을 위반하면 해당 출력을 폐기하고, 권한과 freshness 확인 후 기존 assess 근거를 남긴 제한 보고서를 서명한다. `writer_cannot_write`의 사유 `language_mismatch`를 기록한다. assess 언어 위반과 기타 작성 오류의 실패 경계는 유지한다.
+- 제품 범위 `26be532d..a1cd85d5`. 검증은 집중 8파일 359건, 전체 327파일 5,007건 통과·9파일 106건 skip, typecheck 및 diff check를 통과했다. 첫 전체 실행에서 기존 403 오류 객체 보존 회귀 2건을 확인하고 호환성을 보완했다. 첫 실행은 수정 작업 중 종료하여 완성 결과로 집계하지 않았다. 동일 후보의 고부하 전체 검사에서는 기존 5초 제한 10건과 작성 fixture 100ms 제한 1건을 넘겼다. 같은 시간 기준의 대표 3건이 회복된 뒤 전체를 다시 확인했다. 로그와 서명 합성 회귀의 근거는 `/Users/jeonggyuju/.codex/artifacts/agentproof-e72-product/`에 있다.
+- [E72 실측 전 규약](e72-measurement-protocol.md)을 고정했다. 실측·유료 호출·채점은 0회이며 완료율과 의미 품질 효과는 미측정이다. E70·E71의 역사 및 기존 기준을 보존한다.
