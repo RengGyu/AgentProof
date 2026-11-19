@@ -466,15 +466,25 @@ function comparisonWire(v:any){
 }
 it.each([
  ['missing-base','unknown'],['wrong-member-base','unknown'],['misclassified','unknown'],
- ['uncertain','unknown'],['ko-current-head-only','unknown'],['en-current-head-only','unknown'],['verified-diff-base','supports'],['plain-new-output','supports'],
+ ['uncertain','unknown'],['ko-current-head-only','unknown'],['en-current-head-only','unknown'],
+ ['en-verb-head-only','unknown'],['ko-verb-head-only','unknown'],['verified-diff-base','supports'],
+ ['plain-new-output','supports'],['ko-data-preserve','supports'],
 ] as const)('checks prior behavior in the same original member at both revisions (%s)',async (scenario,expected)=>{
  const fixture=pinnedInput({},'e'.repeat(40));
+ const explicit:Partial<Record<typeof scenario,string>>={
+  'plain-new-output':'Preserve original bytes in new output',
+  'ko-data-preserve':'파일의 원본 바이트를 보존한다.',
+  'ko-current-head-only':'동작이 바뀌지 않는다.',
+  'en-current-head-only':'Behavior stays the same.',
+  'en-verb-head-only':'Preserve cleanup behavior.',
+  'ko-verb-head-only':'정리 동작을 보존한다.',
+ };
  const frozen=compileComparisonFixture(fixture,[
-  {purpose:'Keep output cleanup',refs:[ref],conditions:[scenario==='plain-new-output'?'Preserve original bytes in new output':scenario==='ko-current-head-only'?'동작이 바뀌지 않는다.':scenario==='en-current-head-only'?'Behavior stays the same.':'기존 동작을 그대로 유지한다.']},
+  {purpose:'Keep output cleanup',refs:[ref],conditions:[explicit[scenario]??'기존 동작을 그대로 유지한다.']},
   {purpose:'Keep retry output',refs:[ref],exceptions:['do not retry expired work']},
   {purpose:'Context',refs:[ref]},
  ]);
- const [first,second]=frozen.goals[0].clauses,compare=scenario!=='plain-new-output';
+ const [first,second]=frozen.goals[0].clauses,compare=scenario!=='plain-new-output'&&scenario!=='ko-data-preserve';
  const final=vi.fn();
  const out=await runV2((v,e)=>{
   comparisonWire(v);
