@@ -68,10 +68,15 @@ it('stored rows must be complete, sit only on interpreted purposes, carry exactl
   (v:any)=>v.clauses[0].readerRow.version=2,(v:any)=>v.clauses[0].readerRow.extra=1];
  for(const mutate of bad){const v=structuredClone(saved);mutate(v);expect(isPurposeReview(v)).toBe(false);}
 });
-it('a rows writer call sends the frozen view once and stores rows; the default writer format is unchanged',async()=>{
- const original=analysis(),fetchFn=vi.fn(async(_u:any,init:any)=>{expect(JSON.parse(init.body).text.format.name).toBe('reader_rows_v2');return Response.json({model:'deepseek-flash',status:'completed',usage:{input_tokens:30,output_tokens:20,total_tokens:50,output_tokens_details:{reasoning_tokens:10}},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(wire())}]}]});});
+it('a rows writer call stores canonical prose from the frozen view once and keeps the default format',async()=>{
+ const original=analysis(),expected=wire(),padded=wire();
+ padded.rows[0].result.text='\t　'+expected.rows[0].result.text+'\n';
+ padded.rows[1].conditions[0].text=' '+expected.rows[1].conditions[0].text+'　';
+ const fetchFn=vi.fn(async(_u:any,init:any)=>{expect(JSON.parse(init.body).text.format.name).toBe('reader_rows_v2');return Response.json({model:'deepseek-flash',status:'completed',usage:{input_tokens:30,output_tokens:20,total_tokens:50,output_tokens_details:{reasoning_tokens:10}},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(padded)}]}]});});
  const result=await withPaidAnalysis('rows-test',()=>createPurposeReaderWriter({apiKey:'test',fetchFn:fetchFn as any,format:'rows'})(original,new AbortController().signal));
- const saved=attachReaderWriting(original,result,result.wallMs+1);expect(fetchFn).toHaveBeenCalledTimes(1);expect(saved.clauses[0].readerRow?.change.text).toContain('415');
+ const saved=attachReaderWriting(original,result,result.wallMs+1);expect(fetchFn).toHaveBeenCalledTimes(1);
+ expect(saved.clauses[0].readerRow?.change.text).toBe(expected.rows[0].result.text);
+ expect(saved.clauses[1].readerRow?.notes[0].text).toBe(expected.rows[1].conditions[0].text);
  expect(JSON.parse(prepareWriter(freezeReaderAnalysis(original),new AbortController().signal).bodyJson).text.format.name).toBe('reader_comparison_v1');
 });
 
@@ -94,7 +99,6 @@ it('outputs the transport schema accepts but the server refuses get a fixed reas
  const LONG='x'.repeat(601),cases:[string,(v:any)=>void,object][]=[
   ['schema',v=>v.rows[0].result.text=LONG,{keyword:'maxLength',field:'text',rows:2,maxTextChars:601}],
   ['schema',v=>v.rows[0].result.text='',{keyword:'minLength',field:'text'}],
-  ['unsafe_text',v=>v.rows[0].result.text=' leading space',{rows:2}],
   ['unsafe_text',v=>v.rows[1].conditions[0].text='two\nlines',{rows:2}],
   ['secret_pattern',v=>v.rows[0].result.text='api_key=fixture_secret_value',{}],
   ['row_coverage',v=>v.rows[1]={...v.rows[0]},{rows:2}]];
