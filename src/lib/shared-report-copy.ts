@@ -171,6 +171,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
     if(options.limitations?.includes('localization_no_source_seeded'))lines.push(heading(t.localizationNoSourceSeeded,3),'',t.localizationNoSourceSeededNote,'');
     if(options.limitations?.includes('localization_invalid'))lines.push(heading(t.localizationInvalid,3),'',t.localizationInvalidNote,'');
     if(review.completionFallbacks?.some(f=>f.origin==='writer_cannot_write'))lines.push(heading(t.writerLimited,3),'',t.writerLimitedNote,'');
+    lines.push(t.verdictEvidenceNotice,'');
     if(markdown){
       lines.push('| # | '+[t.purposeColumn,t.changeColumn,t.verdictColumn].map(cell).join(' | ')+' |','|---|---|---|---|',...rows.map(r=>{
         const change=[cell(r.change),...r.verdictNotes.map(n=>cell(n.label+': '+n.text))].join(' · ');

@@ -399,5 +399,9 @@ it('keeps the frozen report language and complete safe reviewer content consiste
  for(const text of ['빈 검색 결과 안내 유지','변경된 처리기는 빈 결과 안내를 유지합니다.','조건','예외','변경']){expect(html).toContain(text);expect(copied).toContain(text);expect(markdown).toContain(text);}
  expect(copied).toContain('모델 해석');expect(copied).toContain('변경 요약');expect(copied).toContain('정적 테스트');expect(copied).not.toContain('소스 읽기와 정적 테스트는 동작이나 테스트 실행을 검증하지 않으며');expect(copied).not.toContain('Changed material fits');
  expect(copied).toContain('search.ts:4-9');expect(copied).toContain('https://github.com/synthetic-org/agentproof-rendering-fixture/blob/');expect(markdown.match(/DiffEvidence evidence report/g)).toHaveLength(1);expect(json.purposeReview).toEqual(review);expect(JSON.stringify({copied,markdown,json})).not.toMatch(/PRIVATE_RAW|SECRET_ACCESS|accessKey|purposeAssessment/);expect(JSON.stringify(selected)).toBe(before);
- const legacy={...selected,report:{...selected.report,purposeReview:{...review,locale:undefined}}};expect(selectedReportToText(legacy)).toContain('Change summary');expect(selectedReportToText(legacy)).toContain('Source aligned');expect(selectedReportToText(legacy)).toContain(review.clauses[0].purpose);
+ const notice='자동 분석 결과입니다. 근거 링크에서 판정을 확인하세요.';
+ for(const display of [html,copied,markdown])expect(display.split(notice)).toHaveLength(2);
+ expect(html.indexOf(notice)).toBeLessThan(html.indexOf('<table class="report-purpose-table"'));
+ expect(json.purposeVerdictNotice).toBe(notice);
+ const legacy={...selected,report:{...selected.report,purposeReview:{...review,locale:undefined}}};expect(selectedReportToText(legacy)).toContain('Change summary');expect(selectedReportToText(legacy)).toContain('Source aligned');expect(selectedReportToText(legacy).split('These judgments are automated. Check the evidence links to verify them.')).toHaveLength(2);expect(selectedReportToText(legacy)).toContain(review.clauses[0].purpose);
 });

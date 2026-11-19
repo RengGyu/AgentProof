@@ -1,0 +1,32 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {createHash} from 'node:crypto';
+
+type Implementation = 'supports'|'contradicts'|'unknown';
+type Comparison = 'current'|'preservation'|'uncertain';
+export type PurposeIntentObservation={missing:boolean;ambiguous:boolean;confirmed:{memberId:string;prBodySpanId:string;linkedIssueSpanId:string}[]};
+type MeasurementEvent =
+    | {kind:'trim';variant:string;path:(string|number)[];normalizedHash:string;rowId?:string;readerRowPath?: (string|number)[]}
+    | {kind:'spec';members:{goalIndex:number;clauseIndex:number;memberId:string}[]}
+    | {kind:'qualifier';memberIds:string[];memberId:string;qualifierId:string;qualifierKind:'condition'|'exception';
+       requiresPriorState:boolean;comparison:Comparison|null;proposed:Implementation|null;head:boolean;base:boolean;removedRefs:number;evidenceRefs:string[];
+       result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
+    | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;intent?:PurposeIntentObservation}
+    | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
+    | {kind:'overflow'};
+export type PurposeMeasurementEvent = MeasurementEvent & {version:1};
+const scope = new AsyncLocalStorage<{emit:(event:PurposeMeasurementEvent)=>void;count:number}>();
+
+/** Explicit process-local instrumentation. Neither the runtime nor a request can enable it. */
+export function withPurposeMeasurement<T>(emit:(event:PurposeMeasurementEvent)=>void,work:()=>T):T {
+    return scope.run({emit,count:0},work);
+}
+export const observingPurposeMeasurement=()=>scope.getStore()!==undefined;
+export const purposeMeasurementHash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export function observePurposeMeasurement(make:()=>MeasurementEvent):void {
+    const current=scope.getStore();
+    if(!current||current.count>8192)return;
+    try{
+        const event=current.count++===8192?{kind:'overflow' as const}:make();
+        current.emit({...event,version:1});
+    }catch{/* The subscriber cannot change the analyzed report. */}
+}

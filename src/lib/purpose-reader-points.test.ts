@@ -1,3 +1,4 @@
+import {withPurposeMeasurement,type PurposeMeasurementEvent} from './purpose-measurement';
 import {it,expect,vi} from 'vitest';
 import Ajv from 'ajv';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -31,9 +32,9 @@ function backend(sourceNote='pending until complete',headSource='retain()',baseS
 function wireV2(evidence:any[],clauseIds=ids):any{const id=evidence[0]?.id;return {units:[{candidateClauseIds:clauseIds.slice(0,2),purpose:'Retain work until completion',implementation:'supports',evidenceRefs:[id],counterEvidenceRefs:[],changeSummary:{text:'Keep unfinished work',evidenceRefs:[id]},scopeNotes:[],
  readerPoints:[{text:'Pending work stays queued unless cancelled; retries keep it except expired work.',evidenceRefs:[id],memberRefs:[{clauseId:clauseIds[0],part:'condition',index:0},{clauseId:clauseIds[1],part:'exception',index:0}]}],
  evidenceNotes:[{kind:'mechanism',explainsPointIndexes:[0],text:'The queue path now calls retain() instead of discard().',evidenceRefs:[id]}]}],contextClauseIds:[clauseIds[2]]};}
-async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false,options:Pick<PurposeAssessmentOptions,'readerWriter'|'frozenSpec'|'qualifierAssessment'|'readCurrentInput'>&{sourceNote?:string;onFinal?:(q:any)=>void;shareEvidence?:boolean;shareBase?:boolean;headSource?:string;baseSource?:string;fixtureInput?:typeof input}={}){
- const {frozenSpec=spec,readerWriter,sourceNote,qualifierAssessment,onFinal,shareEvidence=true,shareBase=false,headSource,baseSource,fixtureInput=input,readCurrentInput=async()=>fixtureInput}=options,clauseIds=frozenSpec.goals[0].clauses.map(c=>c.id);
- const provider=vi.fn(async(q:any)=>{if(q.stage==='locate'){const l=q.localization;return l.round===0?{actions:l.initial.changed.filter((f:any)=>f.side==='head'||acquired).map((f:any)=>({targetId:f.id,startLine:1,endLine:f.side==='head'?2:1,clauseId:clauseIds[0]})),clauses:[],stopReason:'continue'}:{actions:[],clauses:clauseIds.map((clauseId,i)=>({clauseId,evidenceRefs:shareEvidence||i===0?l.selectionSources.filter((e:any)=>e.side==='head').map((e:any)=>e.id):[],counterEvidenceRefs:acquired&&(i===1||shareBase&&i===0)?l.selectionSources.filter((e:any)=>e.side==='base').map((e:any)=>e.id):[]})),stopReason:'selected'};}
+async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false,options:Pick<PurposeAssessmentOptions,'readerWriter'|'frozenSpec'|'qualifierAssessment'|'readCurrentInput'>&{sourceNote?:string;onFinal?:(q:any)=>void;shareEvidence?:boolean;shareBase?:boolean;headSource?:string;baseSource?:string;fixtureInput?:typeof input;contextBase?:boolean}={}){
+ const {frozenSpec=spec,readerWriter,sourceNote,qualifierAssessment,onFinal,shareEvidence=true,shareBase=false,headSource,baseSource,fixtureInput=input,readCurrentInput=async()=>fixtureInput,contextBase=false}=options,clauseIds=frozenSpec.goals[0].clauses.map(c=>c.id);
+ const provider=vi.fn(async(q:any)=>{if(q.stage==='locate'){const l=q.localization;return l.round===0?{actions:l.initial.changed.filter((f:any)=>f.side==='head'||acquired).map((f:any)=>({targetId:f.id,startLine:1,endLine:f.side==='head'?2:1,clauseId:clauseIds[0]})),clauses:[],stopReason:'continue'}:{actions:[],clauses:clauseIds.map((clauseId,i)=>({clauseId,evidenceRefs:l.selectionSources.filter((e:any)=>e.side==='head'?(shareEvidence||i===0):contextBase&&i===2).map((e:any)=>e.id),counterEvidenceRefs:acquired&&!contextBase&&(i===1||shareBase&&i===0)?l.selectionSources.filter((e:any)=>e.side==='base').map((e:any)=>e.id):[]})),stopReason:'selected'};}
   expect(q.finalFormat).toBe('purpose_units_v2');onFinal?.(q);return contract.parsePurposeUnitsWire(edit(wireV2(q.evidence.filter((e:any)=>e.side==='head'),clauseIds),q.evidence),'purpose_units_v2');});
  return assessPurpose(fixtureInput,generateVerificationReportV2FromInput(fixtureInput),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',frozenSpec,provider,readerWriter,qualifierAssessment,reportLanguage:locale,readCurrentInput,localization:{mode:'ai',backend:backend(sourceNote,headSource,baseSource)}});
 }
@@ -545,16 +546,20 @@ function authorPairFixture(relation='conflicting',split=false){
 }
 it.each([['en','supports'],['ko','contradicts']] as const)('freezes both conflicting member pairs as an unknown fit through saved %s rendering (%s proposal)',async (locale,implementation)=>{
  const {fixture,frozen,author,pairs}=authorPairFixture(),final=vi.fn();
- const out=await runV2(v=>{
+ const events:PurposeMeasurementEvent[]=[];
+ const out=await withPurposeMeasurement(e=>events.push(e),()=>runV2(v=>{
   comparisonWire(v);const unit=v.units[0];unit.implementation=implementation;
   if(implementation==='contradicts')unit.counterEvidenceRefs=unit.evidenceRefs;
   unit.intentRelations=pairs.map(pair=>({...pair,relation:'conflicting'}));
   return v;
  },locale,false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture,onFinal:final,
   ...(locale==='ko'?{readerWriter:writerFixture('処理が完了しました。','기록을 추가한다.')}:{}),
- });
+ }));
  const saved=await signReaderReport(out,fixture),review=saved.purposeReview!,row=review.clauses[0];
  expect(row.implementation).toBe('unknown');
+ expect(events).toContainEqual(expect.objectContaining({kind:'unit',unitIndex:0,proposed:implementation,afterIntent:'unknown',afterQualifiers:'unknown',
+  intent:{confirmed:pairs.map(({memberId,prBodySpanId,linkedIssueSpanId})=>({memberId,prBodySpanId,linkedIssueSpanId})),missing:false,ambiguous:false}}));
+ expect(events).toContainEqual(expect.objectContaining({kind:'row',rowId:row.clauseId,implementation:'unknown'}));
  expect(saved.purposeAssessmentSummary?.goals[0].implementation).toBe('unknown');
  expect(row.sourceConflicts?.map(p=>p.memberId)).toEqual(pairs.map(p=>p.memberId));
  expect(row.sourceConflicts?.[0].prBodyMeaning).toBe('Show color for enabled debug.');
@@ -577,14 +582,17 @@ it.each([['en','supports'],['ko','contradicts']] as const)('freezes both conflic
 });
 it.each([['compatible','supports'],['independent','supports'],['missing-member','unknown'],['ambiguous','unknown']] as const)('tests same, disjoint and unresolved intent per merged member (%s)',async(scenario,expected)=>{
  const {fixture,frozen,pairs}=authorPairFixture(scenario==='ambiguous'?'conflicting':scenario==='missing-member'?'compatible':scenario);
- const out=await runV2(v=>{
+ const events:PurposeMeasurementEvent[]=[];
+ const out=await withPurposeMeasurement(e=>events.push(e),()=>runV2(v=>{
   comparisonWire(v);
   v.units[0].intentRelations=(scenario==='missing-member'?pairs.slice(0,1):pairs).map(pair=>({...pair,relation:scenario==='missing-member'?'compatible':scenario}));
   return v;
- },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture});
+ },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture}));
  const stored=await signReaderReport(out,fixture);
  expect(stored.purposeReview?.clauses[0].implementation).toBe(expected);
  expect(stored.purposeReview?.clauses[0]).not.toHaveProperty('sourceConflicts');
+ expect(events).toContainEqual(expect.objectContaining({kind:'unit',unitIndex:0,proposed:'supports',afterIntent:expected,afterQualifiers:expected,
+  intent:{confirmed:[],missing:scenario==='missing-member',ambiguous:scenario==='ambiguous'}}));
 });
 it.each(['foreign-unit','unissued','wrong-side','duplicate','missing-anchor'] as const)('fails closed on %s author relation evidence',async scenario=>{
  const {fixture,frozen,pairs,ids}=authorPairFixture();
@@ -629,4 +637,34 @@ it('does not transfer a conflict to a different obligation described in the same
  const stored=await signReaderReport(out,fixture);
  expect(stored.purposeReview?.clauses.map(c=>c.implementation)).toEqual(['unknown','supports']);
  expect(stored.purposeReview?.clauses[1].sourceConflicts).toBeUndefined();
+});
+
+it.each(['applicable-and-foreign','foreign-only','false-polarity'] as const)('filters a qualifier’s foreign issued citation before fit and signing (%s)',async scenario=>{
+ const frozen=compileComparisonFixture(input,[
+  {purpose:'Keep pending work',refs:[ref],conditions:['unless cancelled']},
+  {purpose:'Keep retry output',refs:[ref],exceptions:['do not retry expired work']},
+  {purpose:'Background',refs:[ref]},
+ ]);
+ const [member,second]=frozen.goals[0].clauses;
+ const events:PurposeMeasurementEvent[]=[];
+ let foreign:string,headRef:string;
+ const out=await withPurposeMeasurement(e=>events.push(e),()=>runV2((v,e)=>{
+  comparisonWire(v);
+  headRef=e!.find(x=>x.side==='head').id;foreign=e!.find(x=>x.side==='base').id;
+  v.units[0].qualifierVerdicts=[
+   {qualifierId:contract.purposeMemberQualifiers(member)[0].id,implementation:scenario==='false-polarity'?'contradicts':'supports',
+    comparison:'current',evidenceRefs:scenario==='foreign-only'?[foreign]:[headRef,foreign]},
+   {qualifierId:contract.purposeMemberQualifiers(second)[0].id,implementation:'supports',comparison:'current',evidenceRefs:[headRef]},
+  ];
+  return v;
+ },'en',true,{...comparisonMode,frozenSpec:frozen,contextBase:true}));
+ const saved=await signReaderReport(out),review=saved.purposeReview!;
+ const expected=scenario==='applicable-and-foreign'?'supports':'unknown';
+ expect(review.clauses[0].implementation).toBe(expected);
+ expect(review.references.map(ref=>ref.id)).not.toContain(foreign!);
+ expect(JSON.stringify(review)).not.toContain(foreign!);
+ expect(events).toContainEqual(expect.objectContaining({kind:'qualifier',memberId:member.id,removedRefs:1,
+  evidenceRefs:scenario==='foreign-only'?[]:[headRef!],
+  result:scenario==='applicable-and-foreign'?'passed':scenario==='foreign-only'?'missing_head':'nonpositive'}));
+ expect(events).toContainEqual(expect.objectContaining({kind:'unit',unitIndex:0,proposed:'supports',afterIntent:'supports',afterQualifiers:expected}));
 });

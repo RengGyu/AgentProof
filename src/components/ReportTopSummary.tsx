@@ -107,6 +107,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {report?.purposeAssessmentSummary?.limitations.includes('localization_invalid')?<section className="report-localization-limitation" aria-label={t.localizationInvalid}><h3>{t.localizationInvalid}</h3><p>{t.localizationInvalidNote}</p></section>:null}
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
+      <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>
       <table className="report-purpose-table">
         <caption className="report-purpose-table-caption">{t.purposeTable}</caption>
         <thead><tr><th scope="col">{t.purposeColumn}</th><th scope="col">{t.changeColumn}</th><th scope="col">{t.verdictColumn}</th></tr></thead>

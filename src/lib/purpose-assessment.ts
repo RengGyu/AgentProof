@@ -1,3 +1,4 @@
+import {observePurposeMeasurement} from './purpose-measurement';
 import {intentPairRefIds,type PurposeQualifierAssessment} from './purpose-intent-comparison';
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {deriveUnreadChanges} from './purpose-unread-changes';
@@ -169,6 +170,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     if (purposeHash(rebuilt) !== purposeHash(sourceSpec))
         throw new Error('purpose_frozen_spec_mismatch');
     const spec = structuredClone(sourceSpec), clauses = spec.goals.flatMap(g => g.clauses);
+    if(!options.frozenSpec)observePurposeMeasurement(()=>({kind:'spec',members:spec.goals.flatMap((g,goalIndex)=>
+        g.clauses.map((clause,clauseIndex)=>({goalIndex,clauseIndex,memberId:clause.id})))}));
     analysisDiagnostic('purpose','success',()=>({hashes:{source:sources.sourceBundleHash,spec:analysisHash(spec)},counts:{clauses:clauses.length,conditions:clauses.reduce((n,c)=>n+c.conditions.length,0),exceptions:clauses.reduce((n,c)=>n+c.exceptions.length,0)},parts:clauses.map(c=>({idHash:analysisHash(c.id),textHash:analysisHash(c.expectedObservable),conditions:c.conditions.map(analysisHash),exceptions:c.exceptions.map(analysisHash),refs:c.sourceRefs.map(analysisHash)}))}));
     if(finalOnly&&!clauses.length){const error=new Error('purpose_no_core_goal');annotatePurposeFailure(error,{stage:'purpose',phase:'validation',counts:{clauses:0,evidence:0}});throw error;}
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
@@ -384,6 +387,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         if (unreadChanges.length) purposeReview = {...purposeReview, unreadChanges};
         const rejected = purposeReviewFailure(purposeReview);
         if (rejected) throw new Error(rejected);
+        for(const row of purposeReview.clauses)observePurposeMeasurement(()=>({
+            kind:'row',rowId:row.clauseId,memberIds:(row.intentMembers??[]).map(member=>member.clauseId),implementation:row.implementation,
+        }));
     }
     const next = { ...report, purposeAssessment: assessment, purposeAssessmentSummary: summary, ...(purposeReview ? {purposeReview} : {}) };
     contexts.set(assessment, { inputHash, reportHash: purposeHash(report), assessmentHash: purposeHash(assessment), summaryHash: purposeHash(summary), reviewHash: purposeHash(purposeReview ?? null) });

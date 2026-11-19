@@ -1,3 +1,4 @@
+import {purposeMeasurementHash,withPurposeMeasurement,type PurposeMeasurementEvent} from './purpose-measurement';
 import {afterEach,expect,it,vi} from 'vitest';
 import {createHash} from 'node:crypto';
 import {createRuntimePurposeOptions} from './purpose-runtime';
@@ -36,7 +37,8 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(budget,'owner/repo',path,{paddedProse:true,onRequest:(body,count)=>requests.push({body,count}),onBudget:b=>actions.push(b)}));
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});
- const result=await withPaidAnalysis('runtime-luna-signed',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ const observed:PurposeMeasurementEvent[]=[];
+ const result=await withPurposeMeasurement(e=>observed.push(e),()=>withPaidAnalysis('runtime-luna-signed',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
  const generation=requests.filter(r=>!r.count),analysis=generation.filter(r=>JSON.parse(r.body.input[1].content).stage);
  expect(analysis.map(r=>JSON.parse(r.body.input[1].content).stage)).toEqual(['purpose','locate','locate','assess']);
  expect(requests.filter(r=>r.count)).toHaveLength(5);
@@ -62,6 +64,17 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  expect(result.report.purposeReview?.readerSummary).toBeUndefined();expect(result.report.purposeReview?.clauses.every(c=>c.readerRow)).toBe(true);expect(result.report.purposeReview?.clauses.some(c=>c.readerPresentation)).toBe(false);
  const saved=prepareTenantDetailReportForStorage(result.report,'verified_agentproof','fixture-signing-secret');
  expect(validateTenantPersistedReport(projectTenantPersistedReport(saved,'fixture-signing-secret'),'fixture-signing-secret').valid).toBe(true);
+ const actual=result.report.purposeReview!.clauses[0],member=actual.intentMembers![0];
+ expect(observed.filter(e=>e.kind==='trim')).toHaveLength(4);
+ expect(observed).toContainEqual({version:1,kind:'spec',members:[{goalIndex:0,clauseIndex:0,memberId:member.clauseId}]});
+ expect(observed).toContainEqual(expect.objectContaining({kind:'unit',unitIndex:0,memberIds:[member.clauseId],intent:{missing:false,ambiguous:false,confirmed:[]}}));
+ expect(observed).toContainEqual({version:1,kind:'row',rowId:actual.clauseId,memberIds:[member.clauseId],implementation:'supports'});
+ expect(observed).toContainEqual(expect.objectContaining({kind:'trim',variant:'purpose',path:['goals',0,'clauses',0,'expectedObservable'],normalizedHash:purposeMeasurementHash(member.purpose)}));
+ expect(observed).toContainEqual(expect.objectContaining({kind:'trim',variant:'units',path:['units',0,'readerPoints',0,'text'],normalizedHash:purposeMeasurementHash(actual.changeDescriptions[0].text)}));
+ expect(observed).toContainEqual(expect.objectContaining({kind:'trim',variant:'writerRows',path:['result','rows',0,'result','text'],rowId:actual.clauseId,readerRowPath:['change','text'],normalizedHash:purposeMeasurementHash(actual.readerRow!.change.text)}));
+ expect(JSON.stringify(observed)).not.toContain(actual.readerRow!.change.text);
+ expect(JSON.stringify(saved)).not.toContain('normalizedHash');
+
  expect(JSON.stringify(saved)).not.toMatch(/OPENAI_CANARY|DEEPSEEK_CANARY|pending = retain|readOutcomes/);
  expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(5);
  expect(actions.filter(a=>a.p_action==='settle')).toHaveLength(5);

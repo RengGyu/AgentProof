@@ -239,7 +239,7 @@ function toDashboardReportExport(detail: DashboardExportDetail) {
   const v2Report = report && isVerificationReportV2(report) ? report : undefined;
   return {
     schema_version: EXPORT_SCHEMA_VERSION,
-    ...(isPurposeReview(report?.purposeReview)?{purposeReview:structuredClone(report.purposeReview)}:{}),
+    ...(isPurposeReview(report?.purposeReview)?{purposeReview:structuredClone(report.purposeReview),purposeVerdictNotice:reportCopy(report.purposeReview.locale).verdictEvidenceNotice}:{}),
     ...(isPurposeReviewForSummary(report?.purposeReview,report?.purposeAssessmentSummary)?{purposeLimitations:[...report!.purposeAssessmentSummary!.limitations]}:{}),
     ...(report?.reviewCandidates ? { review_candidates: structuredClone(report.reviewCandidates) } : {}),
     repository: safeText(detail.repositoryFullName) ?? "Unavailable",

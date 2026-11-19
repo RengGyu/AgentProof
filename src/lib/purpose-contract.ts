@@ -1,3 +1,4 @@
+import {observePurposeMeasurement,type PurposeIntentObservation} from './purpose-measurement';
 import {comparableMemberSpans,compareAuthorSources,explicitlyRequiresPriorState,intentPairRefIds,purposeIntentScopeKey,type PurposeAuthorSpan,type PurposeIntentPair,type PurposeIntentRelation,type PurposeQualifierAssessment} from './purpose-intent-comparison';
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import { createHash } from 'node:crypto';
@@ -494,32 +495,51 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
         const members=new Map(spec.goals.flatMap(g=>g.clauses.map(c=>[c.id,c] as const)));
         const conflictingScopes=new Set(proposal.units.flatMap(unit=>(unit.intentRelations??[])
             .filter(pair=>pair.relation==='conflicting').map(purposeIntentScopeKey)));
-        for(const unit of proposal.units){
-            if(qualifierAssessment==='member_comparison_v2') applyIntentRelations(unit,members,sources?.spans??[],conflictingScopes);
-            else delete unit.intentRelations;
-            if(unit.implementation==='contradicts'||qualifierAssessment==='member_v1'&&unit.implementation!=='supports')continue;
+        for(const [unitIndex,unit] of proposal.units.entries()){
+            const proposed=unit.implementation;
+            const intent=qualifierAssessment==='member_comparison_v2'
+                ?applyIntentRelations(unit,members,sources?.spans??[],conflictingScopes):undefined;
+            if(!intent)delete unit.intentRelations;
+            const afterIntent=unit.implementation;
             const verdicts=new Map(unit.qualifierVerdicts?.map(q=>[q.qualifierId,q]));
-            const qualified=unit.candidateClauseIds.every(id=>{
+            let qualified=true;
+            for(const id of unit.candidateClauseIds){
                 const qualifiers=purposeMemberQualifiers(members.get(id)!);
-                if(!qualifiers.length)return true;
+                if(!qualifiers.length)continue;
                 const applicable=new Map(purposeQualifierEvidenceForMember(id,evidence).map(e=>[e.id,e]));
-                return qualifiers.every(q=>{
+                for(const q of qualifiers){
                     const verdict=verdicts.get(q.id);
-                    if(verdict?.implementation!=='supports'||verdict.evidenceRefs.some(ref=>!applicable.has(ref)))return false;
-                    const cited=verdict.evidenceRefs.map(ref=>applicable.get(ref)!);
-                    if(!cited.some(e=>e.side==='head'&&e.revision===spec.headSha))return false;
-                    if(qualifierAssessment==='member_v1')return true;
-                    if(!verdict.comparison||verdict.comparison==='uncertain')return false;
-                    const comparison=explicitlyRequiresPriorState(q.text)||verdict.comparison==='preservation';
-                    return !comparison||verdict.comparison==='preservation'&&
-                        cited.some(e=>e.side==='base'&&(e.revision===spec.baseSha||e.revision===diffBaseSha));
-                });
-            });
-            if(!qualified){
-                unit.implementation='unknown';
-                if(qualifierAssessment==='member_comparison_v2')comparisonWithheld.add(unit);
+                    const originalCount=verdict?.evidenceRefs.length??0;
+                    if(verdict)verdict.evidenceRefs=verdict.evidenceRefs.filter(ref=>applicable.has(ref));
+                    const cited=(verdict?.evidenceRefs??[]).map(ref=>applicable.get(ref)!);
+                    const head=cited.some(e=>e.side==='head'&&e.revision===spec.headSha);
+                    const base=cited.some(e=>e.side==='base'&&(e.revision===spec.baseSha||e.revision===diffBaseSha));
+                    const requiresPriorState=qualifierAssessment==='member_comparison_v2'&&explicitlyRequiresPriorState(q.text);
+                    const result=!verdict?'missing':verdict.implementation!=='supports'?'nonpositive':!head?'missing_head':
+                        qualifierAssessment==='member_v1'?'passed':
+                        !verdict.comparison||verdict.comparison==='uncertain'||requiresPriorState&&verdict.comparison!=='preservation'?'comparison_uncertain':
+                        verdict.comparison==='preservation'&&!base?'missing_base':'passed';
+                    if(result!=='passed')qualified=false;
+                    observePurposeMeasurement(()=>({
+                        kind:'qualifier',memberIds:[...unit.candidateClauseIds],memberId:id,qualifierId:q.id,qualifierKind:q.kind,
+                        requiresPriorState,comparison:verdict?.comparison??null,proposed:verdict?.implementation??null,
+                        head,base,removedRefs:originalCount-cited.length,evidenceRefs:cited.map(e=>e.id),result,
+                    }));
+                }
             }
-            else if(unit.implementation==='supports')unit.evidenceRefs=[...new Set([...unit.evidenceRefs,...[...verdicts.values()].flatMap(v=>v.evidenceRefs)])];
+            if(unit.implementation!=='contradicts'&&(qualifierAssessment==='member_comparison_v2'||unit.implementation==='supports')){
+                if(!qualified){
+                    unit.implementation='unknown';
+                    if(qualifierAssessment==='member_comparison_v2')comparisonWithheld.add(unit);
+                }
+                else if(unit.implementation==='supports'){
+                    unit.evidenceRefs=[...new Set([...unit.evidenceRefs,...[...verdicts.values()].flatMap(v=>v.evidenceRefs)])];
+                }
+            }
+            observePurposeMeasurement(()=>({
+                kind:'unit',unitIndex,memberIds:[...unit.candidateClauseIds],proposed,afterIntent,
+                afterQualifiers:unit.implementation,...(intent?{intent}:{}),
+            }));
         }
     }else for(const unit of proposal.units)delete unit.intentRelations;
     // Recheck existing bounds and same-unit retention after the union; never truncate to fit.
@@ -527,11 +547,12 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
 }
 function applyIntentRelations(
     unit:PurposeUnitProposal['units'][number],members:ReadonlyMap<string,PurposeClause>,spans:readonly PurposeAuthorSpan[],conflictingScopes:ReadonlySet<string>,
-) {
+):PurposeIntentObservation {
     const sides=compareAuthorSources(spans);
     const anchors=new Map(unit.candidateClauseIds.map(id=>[id,comparableMemberSpans(members.get(id)!,sides)]));
     const checked=new Set<string>(),coverage=new Set<string>();
-    let unresolved=false;
+    let ambiguous=false;
+    const confirmed:PurposeIntentObservation['confirmed']=[];
     for(const relation of unit.intentRelations??[]){
         const {memberId,prBodySpanId,linkedIssueSpanId}=relation;
         const owned=anchors.get(memberId),pair=intentPairRefIds(relation);
@@ -546,12 +567,15 @@ function applyIntentRelations(
             throw new Error('purpose_final_intent_reference');
         checked.add(duplicateKey);
         owned!.filter(id=>pair.includes(id)).forEach(id=>coverage.add(JSON.stringify([memberId,id])));
-        if(relation.relation==='conflicting'||relation.relation==='ambiguous')unresolved=true;
+        if(relation.relation==='conflicting')confirmed.push({memberId,prBodySpanId,linkedIssueSpanId});
+        if(relation.relation==='ambiguous')ambiguous=true;
     }
-    if(unresolved||[...anchors].some(([memberId,ids])=>ids.some(id=>!coverage.has(JSON.stringify([memberId,id]))))){
+    const missing=[...anchors].some(([memberId,ids])=>ids.some(id=>!coverage.has(JSON.stringify([memberId,id]))));
+    if(confirmed.length||ambiguous||missing){
         unit.implementation='unknown';
         comparisonWithheld.add(unit);
     }
+    return {confirmed,ambiguous,missing};
 }
 
 function retainPurposeUnitSources(proposal:PurposeUnitProposal,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>):void {
