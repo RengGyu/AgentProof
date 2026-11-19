@@ -22,8 +22,8 @@ capturePurposeDiffIndex(input,input.changedFiles.map((f:any)=>({filename:f.path,
 const source=buildPurposeSources(input),ref=source.spans[0].id;
 const spec=compilePurposeSpec(input,{goals:[{sourceRefs:[ref],clauses:['Keep pending work','Retain work for retry','Standalone background'].map((expectedObservable,i)=>({sourceRefs:[ref],expectedObservable,conditions:i===0?['unless cancelled']:i===1?['when retrying']:[],exceptions:i===1?['except expired work']:[],obligation:'required',evidenceNeed:'behavioral'}))}],contextRefs:source.spans.slice(1).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[]});
 const ids=spec.goals[0].clauses.map(c=>c.id);
-function backend(sourceNote='pending until complete',headSource='retain()'){
- const read=(revision:string)=>revision===head?`${headSource}\n# ${sourceNote}\n`:'discard()\n';
+function backend(sourceNote='pending until complete',headSource='retain()',baseSource='discard()'){
+ const read=(revision:string)=>revision===head?`${headSource}\n# ${sourceNote}\n`:baseSource+'\n';
  return {manifest:async(_s:any,revision:string)=>{const content=read(revision);return {repository:'example/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'queue.py',mode:'100644' as const,size:Buffer.byteLength(content),blobSha:createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex')}]};},readBlob:async(e:any,revision:string)=>{const content=read(revision);return {path:e.path,revision,blobSha:e.blobSha,content,complete:true,bytesRead:Buffer.byteLength(content)};}};
 }
 
@@ -31,19 +31,19 @@ function backend(sourceNote='pending until complete',headSource='retain()'){
 function wireV2(evidence:any[],clauseIds=ids):any{const id=evidence[0]?.id;return {units:[{candidateClauseIds:clauseIds.slice(0,2),purpose:'Retain work until completion',implementation:'supports',evidenceRefs:[id],counterEvidenceRefs:[],changeSummary:{text:'Keep unfinished work',evidenceRefs:[id]},scopeNotes:[],
  readerPoints:[{text:'Pending work stays queued unless cancelled; retries keep it except expired work.',evidenceRefs:[id],memberRefs:[{clauseId:clauseIds[0],part:'condition',index:0},{clauseId:clauseIds[1],part:'exception',index:0}]}],
  evidenceNotes:[{kind:'mechanism',explainsPointIndexes:[0],text:'The queue path now calls retain() instead of discard().',evidenceRefs:[id]}]}],contextClauseIds:[clauseIds[2]]};}
-async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false,options:Pick<PurposeAssessmentOptions,'readerWriter'|'frozenSpec'|'qualifierAssessment'|'readCurrentInput'>&{sourceNote?:string;onFinal?:(q:any)=>void;shareEvidence?:boolean;shareBase?:boolean;headSource?:string}={}){
- const {frozenSpec=spec,readerWriter,sourceNote,qualifierAssessment,onFinal,shareEvidence=true,shareBase=false,headSource,readCurrentInput=async()=>input}=options,clauseIds=frozenSpec.goals[0].clauses.map(c=>c.id);
+async function runV2(edit=(v:any,_evidence?:any[])=>v,locale:'en'|'ko'='ko',acquired=false,options:Pick<PurposeAssessmentOptions,'readerWriter'|'frozenSpec'|'qualifierAssessment'|'readCurrentInput'>&{sourceNote?:string;onFinal?:(q:any)=>void;shareEvidence?:boolean;shareBase?:boolean;headSource?:string;baseSource?:string;fixtureInput?:typeof input}={}){
+ const {frozenSpec=spec,readerWriter,sourceNote,qualifierAssessment,onFinal,shareEvidence=true,shareBase=false,headSource,baseSource,fixtureInput=input,readCurrentInput=async()=>fixtureInput}=options,clauseIds=frozenSpec.goals[0].clauses.map(c=>c.id);
  const provider=vi.fn(async(q:any)=>{if(q.stage==='locate'){const l=q.localization;return l.round===0?{actions:l.initial.changed.filter((f:any)=>f.side==='head'||acquired).map((f:any)=>({targetId:f.id,startLine:1,endLine:f.side==='head'?2:1,clauseId:clauseIds[0]})),clauses:[],stopReason:'continue'}:{actions:[],clauses:clauseIds.map((clauseId,i)=>({clauseId,evidenceRefs:shareEvidence||i===0?l.selectionSources.filter((e:any)=>e.side==='head').map((e:any)=>e.id):[],counterEvidenceRefs:acquired&&(i===1||shareBase&&i===0)?l.selectionSources.filter((e:any)=>e.side==='base').map((e:any)=>e.id):[]})),stopReason:'selected'};}
   expect(q.finalFormat).toBe('purpose_units_v2');onFinal?.(q);return contract.parsePurposeUnitsWire(edit(wireV2(q.evidence.filter((e:any)=>e.side==='head'),clauseIds),q.evidence),'purpose_units_v2');});
- return assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',frozenSpec,provider,readerWriter,qualifierAssessment,reportLanguage:locale,readCurrentInput,localization:{mode:'ai',backend:backend(sourceNote,headSource)}});
+ return assessPurpose(fixtureInput,generateVerificationReportV2FromInput(fixtureInput),{mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',frozenSpec,provider,readerWriter,qualifierAssessment,reportLanguage:locale,readCurrentInput,localization:{mode:'ai',backend:backend(sourceNote,headSource,baseSource)}});
 }
 
 const attestingSource='SETTING = "設定と履歴"; NAME = "王小明"';
-async function signReaderReport(result:Awaited<ReturnType<typeof runV2>>) {
+async function signReaderReport(result:Awaited<ReturnType<typeof runV2>>,fixtureInput:typeof input=input) {
  const {prepareTenantDetailReportForStorage}=await import('./server-report-store');
  const {projectTenantPersistedReport,decodeTenantPersistedReport}=await import('./tenant-report-validation');
  const {validateRuntimeReportBoundary}=await import('./report-runtime-validation');
- expect(validateRuntimeReportBoundary({boundary:'generated_private_full',input,report:result.report}).valid).toBe(true);
+ expect(validateRuntimeReportBoundary({boundary:'generated_private_full',input:fixtureInput,report:result.report}).valid).toBe(true);
  const signingSecret='fixture-signing-secret',stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(result.report,'verified_agentproof',signingSecret),signingSecret);
  const decoded=decodeTenantPersistedReport(stored,{signingSecret,createdAt:'2026-10-29T00:00:00Z'});
  if(decoded.status!=='valid')throw new Error('fixture_report_invalid');
@@ -444,4 +444,179 @@ it('retains an actual counterexample with its cited evidence when qualifier cove
  const stored=await signReaderReport(result);
  expect(stored.purposeReview?.clauses[0]).toMatchObject({implementation:'contradicts',counterEvidenceRefs:[expect.any(String)]});
  expect(purposeTableRows(stored.purposeReview!)[0].verdict[0]).toBe('conflict');
+});
+
+const comparisonMode={qualifierAssessment:'member_comparison_v2' as const};
+function compileComparisonFixture(fixtureInput:typeof input, members:{purpose:string;refs:string[];conditions?:string[];exceptions?:string[]}[]){
+ const source=buildPurposeSources(fixtureInput),used=new Set(members.flatMap(m=>m.refs));
+ return compilePurposeSpec(fixtureInput,{
+  goals:[{sourceRefs:[...used],clauses:members.map(m=>({sourceRefs:m.refs,expectedObservable:m.purpose,conditions:m.conditions??[],exceptions:m.exceptions??[],obligation:'required',evidenceNeed:'behavioral'}))}],
+  contextRefs:source.spans.filter(s=>!used.has(s.id)).map(s=>s.id),unprocessedSourceRefs:[],ambiguities:[],
+ });
+}
+function pinnedInput(fields:object,diffBaseSha=base){
+ const fixture=structuredClone({...input,...fields});
+ capturePurposeDiffIndex(fixture,fixture.changedFiles.map((f:any)=>({filename:f.path,patch:f.patch})),{baseRefSha:base,diffBaseSha,headSha:head});
+ return fixture;
+}
+function comparisonWire(v:any){
+ for(const unit of v.units){delete unit.readerPoints[0].memberRefs;unit.qualifierVerdicts=[];unit.intentRelations=[];}
+ v.contextClauseIds=v.contextClauseIds.filter(Boolean);
+ return v;
+}
+it.each([
+ ['missing-base','unknown'],['wrong-member-base','unknown'],['misclassified','unknown'],
+ ['uncertain','unknown'],['ko-current-head-only','unknown'],['en-current-head-only','unknown'],['verified-diff-base','supports'],['plain-new-output','supports'],
+] as const)('checks prior behavior in the same original member at both revisions (%s)',async (scenario,expected)=>{
+ const fixture=pinnedInput({},'e'.repeat(40));
+ const frozen=compileComparisonFixture(fixture,[
+  {purpose:'Keep output cleanup',refs:[ref],conditions:[scenario==='plain-new-output'?'Preserve original bytes in new output':scenario==='ko-current-head-only'?'동작이 바뀌지 않는다.':scenario==='en-current-head-only'?'Behavior stays the same.':'기존 동작을 그대로 유지한다.']},
+  {purpose:'Keep retry output',refs:[ref],exceptions:['do not retry expired work']},
+  {purpose:'Context',refs:[ref]},
+ ]);
+ const [first,second]=frozen.goals[0].clauses,compare=scenario!=='plain-new-output';
+ const final=vi.fn();
+ const out=await runV2((v,e)=>{
+  comparisonWire(v);
+  const unit=v.units[0],headRef=e!.find(x=>x.side==='head').id,baseRef=e!.find(x=>x.side==='base');
+  unit.qualifierVerdicts=[
+   {qualifierId:contract.purposeMemberQualifiers(first)[0].id,implementation:'supports',comparison:scenario==='uncertain'?'uncertain':scenario==='misclassified'||!compare||scenario.endsWith('head-only')?'current':'preservation',evidenceRefs:[headRef,...(baseRef?[baseRef.id]:[])]},
+   {qualifierId:contract.purposeMemberQualifiers(second)[0].id,implementation:'supports',comparison:'current',evidenceRefs:[headRef]},
+  ];
+  unit.readerPoints[0].text='The head controls what the cleanup writes.';
+  return v;
+ },'en',compare&&scenario!=='missing-base'&&!scenario.endsWith('head-only'),{
+  ...comparisonMode,frozenSpec:frozen,fixtureInput:fixture,shareBase:scenario!=='wrong-member-base',
+  onFinal:final,headSource:'cleanup(inputEnabled, preserveBytes)',baseSource:'cleanup(inputEnabled, preserveBytes)',
+ });
+ const wire=JSON.parse(String(purposeProviderInput(final.mock.calls[0][0])[1].content));
+ expect(wire.spec.goals[0].clauses[0].qualifiers[0].requiresPriorState).toBe(compare);
+ const signed=await signReaderReport(out,fixture);
+ expect(signed.purposeReview?.clauses[0].implementation).toBe(expected);
+ expect(signed.purposeAssessmentSummary?.goals[0].implementation).toBe(expected);
+ if(scenario==='verified-diff-base')expect(signed.purposeReview?.references).toContainEqual(expect.objectContaining({side:'base',revision:'e'.repeat(40)}));
+});
+it('retains a real negative judgment with base and head source instead of inferring equality from two references',async()=>{
+ const fixture=pinnedInput({});
+ const frozen=compileComparisonFixture(fixture,[{purpose:'Keep cleanup unchanged',refs:[ref],conditions:['Cleanup remains unchanged.']},{purpose:'Retry',refs:[ref]},{purpose:'Context',refs:[ref]}]);
+ const out=await runV2((v,e)=>{
+  comparisonWire(v);const u=v.units[0],headRef=e!.find(x=>x.side==='head').id;
+  u.implementation='contradicts';u.counterEvidenceRefs=[headRef];
+  u.qualifierVerdicts=[{qualifierId:contract.purposeMemberQualifiers(frozen.goals[0].clauses[0])[0].id,implementation:'contradicts',comparison:'preservation',evidenceRefs:e!.map(x=>x.id)}];
+  return v;
+ },'en',true,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture,shareBase:true,headSource:'skip_cleanup(noInput)',baseSource:'always_cleanup()'});
+ expect((await signReaderReport(out,fixture)).purposeReview?.clauses[0].implementation).toBe('contradicts');
+});
+
+function authorPairFixture(relation='conflicting',split=false){
+ const issueRequirements=relation==='compatible'
+  ?['For interactive output, produce color for debug sessions.','Keep the slash separator for imported names.']
+  :relation==='independent'
+  ?['Print monochrome output on paper.','For exported names, require an underscore separator.']
+  :[split?'For interactive output, suppress color when debug is enabled and keep network records in memory.':'For interactive output, suppress color when debug is enabled.','For imported names, require an underscore separator.'];
+ const fixture=pinnedInput({
+  description:'- For interactive output, show color when debug is enabled'+(split?' and write logs to disk.':'.')+'\n- For imported names, retain a slash separator.',
+  taskText:issueRequirements.map(text=>'- '+text).join('\n'),
+  taskSource:'issue',
+ });
+ const author=buildPurposeSources(fixture),pr=author.spans.filter(s=>s.kind==='pr_body'),issue=author.spans.filter(s=>s.kind==='linked_issue');
+ expect(pr).toHaveLength(2);expect(issue).toHaveLength(2);
+ const frozen=compileComparisonFixture(fixture,[
+  {purpose:'Choose interactive color',refs:[pr[0].id]},
+  {purpose:split?'Suppress interactive color':'Retain an import separator',refs:[issue[split?0:1].id]},
+  {purpose:'Background',refs:[author.spans.find(s=>s.kind==='pr_title')!.id]},
+ ]);
+ const ids=frozen.goals[0].clauses.map(c=>c.id);
+ const pairs=[
+  {memberId:ids[0],prBodySpanId:pr[0].id,linkedIssueSpanId:issue[0].id,prBodyMeaning:'  Show color for enabled debug.\n',linkedIssueMeaning:relation==='conflicting'?'\tSuppress color for enabled debug.　':issueRequirements[0]},
+  {memberId:ids[1],prBodySpanId:pr[1].id,linkedIssueSpanId:issue[1].id,prBodyMeaning:'Retain a slash for imports.',linkedIssueMeaning:issueRequirements[1]},
+ ];
+ return {fixture,frozen,author,pr,issue,pairs,ids};
+}
+it.each([['en','supports'],['ko','contradicts']] as const)('freezes both conflicting member pairs as an unknown fit through saved %s rendering (%s proposal)',async (locale,implementation)=>{
+ const {fixture,frozen,author,pairs}=authorPairFixture(),final=vi.fn();
+ const out=await runV2(v=>{
+  comparisonWire(v);const unit=v.units[0];unit.implementation=implementation;
+  if(implementation==='contradicts')unit.counterEvidenceRefs=unit.evidenceRefs;
+  unit.intentRelations=pairs.map(pair=>({...pair,relation:'conflicting'}));
+  return v;
+ },locale,false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture,onFinal:final,
+  ...(locale==='ko'?{readerWriter:writerFixture('処理が完了しました。','기록을 추가한다.')}:{}),
+ });
+ const saved=await signReaderReport(out,fixture),review=saved.purposeReview!,row=review.clauses[0];
+ expect(row.implementation).toBe('unknown');
+ expect(saved.purposeAssessmentSummary?.goals[0].implementation).toBe('unknown');
+ expect(row.sourceConflicts?.map(p=>p.memberId)).toEqual(pairs.map(p=>p.memberId));
+ expect(row.sourceConflicts?.[0].prBodyMeaning).toBe('Show color for enabled debug.');
+ if(locale==='ko')expect(review.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'language_mismatch'}]);
+ expect(review.authorReferences?.map(r=>r.id)).toEqual(pairs.flatMap(p=>[p.prBodySpanId,p.linkedIssueSpanId]));
+ const q=final.mock.calls[0][0],provider=JSON.parse(String(purposeProviderInput(q)[1].content));
+ expect(provider.sources.documents.filter((doc:any)=>doc.kind==='pr_body'||doc.kind==='linked_issue').flatMap((doc:any)=>doc.spans.map((s:any)=>s.id))).toEqual(expect.arrayContaining(pairs.flatMap(p=>[p.prBodySpanId,p.linkedIssueSpanId])));
+ expect(provider.spec.goals[0].clauses.map((c:any)=>c.comparisonSourceRefs)).toEqual([[pairs[0].prBodySpanId],[pairs[1].linkedIssueSpanId],[]]);
+ const requests=purposeRequestSchema(q) as any;
+ expect(requests.properties.units.items.required).toContain('intentRelations');
+ const pairProps=requests.properties.units.items.properties.intentRelations.items.properties;
+ expect(pairProps.prBodySpanId.enum).toEqual(author.spans.filter(s=>s.kind==='pr_body').map(s=>s.id));
+ expect(pairProps.linkedIssueSpanId.enum).toEqual(author.spans.filter(s=>s.kind==='linked_issue').map(s=>s.id));
+ const label=locale==='ko'?'PR 본문과 연결 이슈 충돌':'PR body and linked issue conflict';
+ expect(purposeTableRows(review)[0].verdict).toEqual(['partial',label]);
+ const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:saved} as any));
+ expect(html).toContain(label);expect(html).toContain('show color when debug is enabled');expect(html).toContain('suppress color when debug is enabled');
+ const md=formatPurposeReview(review,{format:'markdown'});expect(md).toContain(label);expect(md).toContain('Suppress color for enabled debug.');
+ const tampered=structuredClone(review);tampered.clauses[0].sourceConflicts![0].linkedIssueSpanId=pairs[1].prBodySpanId;expect(isPurposeReview(tampered)).toBe(false);
+});
+it.each([['compatible','supports'],['independent','supports'],['missing-member','unknown'],['ambiguous','unknown']] as const)('tests same, disjoint and unresolved intent per merged member (%s)',async(scenario,expected)=>{
+ const {fixture,frozen,pairs}=authorPairFixture(scenario==='ambiguous'?'conflicting':scenario==='missing-member'?'compatible':scenario);
+ const out=await runV2(v=>{
+  comparisonWire(v);
+  v.units[0].intentRelations=(scenario==='missing-member'?pairs.slice(0,1):pairs).map(pair=>({...pair,relation:scenario==='missing-member'?'compatible':scenario}));
+  return v;
+ },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture});
+ const stored=await signReaderReport(out,fixture);
+ expect(stored.purposeReview?.clauses[0].implementation).toBe(expected);
+ expect(stored.purposeReview?.clauses[0]).not.toHaveProperty('sourceConflicts');
+});
+it.each(['foreign-unit','unissued','wrong-side','duplicate','missing-anchor'] as const)('fails closed on %s author relation evidence',async scenario=>{
+ const {fixture,frozen,pairs,ids}=authorPairFixture();
+ await expect(runV2(v=>{
+  comparisonWire(v);const u=v.units[0],entry={...pairs[0],relation:'compatible'};
+  u.intentRelations=[entry];
+  if(scenario==='foreign-unit'){u.candidateClauseIds=[ids[0]];v.units.push({...structuredClone(u),purpose:'Other unit',candidateClauseIds:[ids[1]],intentRelations:[]});entry.linkedIssueSpanId=pairs[1].linkedIssueSpanId;}
+  if(scenario==='unissued')entry.linkedIssueSpanId='gpsp_unissued';
+  if(scenario==='wrong-side')entry.linkedIssueSpanId=entry.prBodySpanId;
+  if(scenario==='duplicate')u.intentRelations.push({...entry});
+  if(scenario==='missing-anchor')entry.prBodySpanId=pairs[1].prBodySpanId;
+  return v;
+ },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture})).rejects.toThrow('purpose_final_intent_reference');
+});
+
+it.each([false,true])('keeps the same conflict between split requirements regardless of unit order (%s)',async reverse=>{
+ const {fixture,frozen,pairs,ids}=authorPairFixture('conflicting',true);
+ const out=await runV2(v=>{
+  comparisonWire(v);const first=v.units[0],pair=pairs[0];
+  first.candidateClauseIds=[ids[0]];
+  first.intentRelations=[{...pair,relation:'conflicting'}];
+  const second={...structuredClone(first),purpose:'Suppress interactive color',candidateClauseIds:[ids[1]],intentRelations:[{...pair,memberId:ids[1],relation:'compatible'}]};
+  v.units.push(second);if(reverse)v.units.reverse();
+  return v;
+ },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture});
+ const stored=await signReaderReport(out,fixture);
+ expect(stored.purposeReview?.clauses.map(c=>c.implementation)).toEqual(['unknown','unknown']);
+ expect(stored.purposeReview?.clauses.map(c=>c.sourceConflicts![0].memberId)).toEqual(reverse?[ids[1],ids[0]]:ids.slice(0,2));
+ expect(stored.purposeReview?.authorReferences).toHaveLength(2);
+});
+
+it('does not transfer a conflict to a different obligation described in the same author spans',async()=>{
+ const {fixture,frozen,pairs,ids}=authorPairFixture('conflicting',true);
+ const out=await runV2(v=>{
+  comparisonWire(v);const first=v.units[0],pair=pairs[0];
+  first.candidateClauseIds=[ids[0]];first.intentRelations=[{...pair,relation:'conflicting'}];
+  v.units.push({...structuredClone(first),purpose:'Handle an unrelated scope',candidateClauseIds:[ids[1]],intentRelations:[
+   {...pair,memberId:ids[1],relation:'independent',prBodyMeaning:'Write logs to disk.',linkedIssueMeaning:'Keep network records in memory.'},
+  ]});
+  return v;
+ },'en',false,{...comparisonMode,frozenSpec:frozen,fixtureInput:fixture});
+ const stored=await signReaderReport(out,fixture);
+ expect(stored.purposeReview?.clauses.map(c=>c.implementation)).toEqual(['unknown','supports']);
+ expect(stored.purposeReview?.clauses[1].sourceConflicts).toBeUndefined();
 });

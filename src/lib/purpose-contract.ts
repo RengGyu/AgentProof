@@ -1,3 +1,5 @@
+import {comparableMemberSpans,compareAuthorSources,explicitlyRequiresPriorState,intentPairRefIds,purposeIntentScopeKey,type PurposeAuthorSpan,type PurposeIntentPair,type PurposeIntentRelation,type PurposeQualifierAssessment} from './purpose-intent-comparison';
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import { createHash } from 'node:crypto';
 import Ajv from 'ajv';
 import { containsSecretPattern } from './redact';
@@ -6,6 +8,7 @@ export { str, strings, enumeration, object, array, contract } from './purpose-sc
 import { isPurposeSummary, purposeSummaryFailure } from './purpose-summary';
 import { annotatePurposeFailure } from './purpose-failure';
 import {purposeComparisonBasisSchema,purposeSourceNoteSchema,sourceAssessmentSchema,sourceAssessmentWireSchema,sourceAssessmentRefs,validSourceRequirementRefs,type PurposeSourceAssessment} from './purpose-source-assessment';
+import {safePurposeReviewText} from './purpose-summary';
 export { isPurposeSummary } from './purpose-summary';
 export const purposeContentHash = (text: string) => createHash("sha256").update(text).digest("hex");
 export const purposeHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -69,7 +72,7 @@ export interface PurposeObservation {
 export type PurposeComparisonBasis = {version:1;policy:'pr_body_first_v1';primaryKind:'provided_requirement'|'pr_body'|'linked_issue'|'pr_title'|null};
 export type PurposeSourceNote = {text:string;sourceRefs:string[];evidenceRefs:string[]};
 export type PurposeAuthorReference = {id:string;sourceUnitId:string;kind:'provided_requirement'|'pr_body'|'linked_issue'|'pr_title';start:number;end:number;textHash:string;excerpt:string;url?:string};
-type AuthorSources={spans:readonly {id:string}[]};
+type AuthorSources={spans:readonly PurposeAuthorSpan[]};
 export interface PurposeCitedDescription { text: string; evidenceRefs: string[]; }
 /** Code/test explanation linked to the reader points (main-body descriptions) it supports; detail only. */
 export interface PurposeEvidenceNote { kind: 'mechanism' | 'test'; explainsPointIndexes: number[]; text: string; evidenceRefs: string[]; }
@@ -93,10 +96,10 @@ export interface PurposeFinalProposal {
 }
 export interface PurposeIntentMember { clauseId: string; purpose: string; conditions: string[]; exceptions: string[]; }
 export interface PurposeUnitProposal {
-    units: Array<Omit<PurposeFinalProposal['clauses'][number], 'clauseId'> & {candidateClauseIds: string[]; purpose: string; readerPointMemberRefs?: PurposeMemberRef[][]; qualifierVerdicts?: PurposeQualifierVerdict[]}>;
+    units: Array<Omit<PurposeFinalProposal['clauses'][number], 'clauseId'> & {candidateClauseIds: string[]; purpose: string; readerPointMemberRefs?: PurposeMemberRef[][]; qualifierVerdicts?: PurposeQualifierVerdict[]; intentRelations?: PurposeIntentRelation[]}>;
     contextClauseIds: string[];
 }
-type PurposeQualifierVerdict = {qualifierId:string;implementation:'supports'|'contradicts'|'unknown';evidenceRefs:string[]};
+type PurposeQualifierVerdict = {qualifierId:string;implementation:'supports'|'contradicts'|'unknown';evidenceRefs:string[];comparison?:'current'|'preservation'|'uncertain'};
 export const purposeMemberQualifiers = (clause:PurposeClause) =>
     (['condition','exception'] as const).flatMap(kind => (kind==='condition'?clause.conditions:clause.exceptions).map((text,index)=>({
         id:`${clause.id}:${kind}:${index}`,kind,text,
@@ -121,7 +124,7 @@ export interface PurposeCoverage {
 /** Request-local private detail only. Portable/persisted summary never contains these observations. */
 export interface PurposeFacts {
     version: 1;
-    clauses: Array<PurposeFinalProposal['clauses'][number] & {purpose: string; intentMembers?: PurposeIntentMember[]}>;
+    clauses: Array<PurposeFinalProposal['clauses'][number] & {purpose: string; intentMembers?: PurposeIntentMember[]; sourceConflicts?:PurposeIntentPair[]}>;
     coverage: PurposeCoverage;
 }
 export interface PurposeAssessment {
@@ -166,7 +169,7 @@ export interface PurposeReview {
     clauses: {
  /** One short reader row for this existing purpose: the confirmed change and the notes needed to read it; refs derive from its own statements. */
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
- readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]}[];
+ readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
 }
 export interface PurposeUnreadChange {
@@ -211,7 +214,7 @@ export function normalizePurposeExploreWire(value: unknown): unknown {
         if(record(goal)&&Array.isArray(goal.clauses))goal.clauses=goal.clauses.map(c=>pick(c,Object.keys(purposeClauseSchema.properties)));
         return goal;
     });
-    return root;
+    return normalizePurposeGeneratedProse(root,'purpose');
 }
 
 export function purposeExploreRequestSchema(sources: unknown): object {
@@ -295,8 +298,13 @@ const unitV2RequestSchema: any = structuredClone(unitV2WireSchema);
 delete unitV2RequestSchema.properties.units.items.properties.readerPoints.items.properties.memberRefs;
 unitV2RequestSchema.properties.units.items.properties.readerPoints.items.required = ['text', 'evidenceRefs'];
 const unitV2ReadSchema: any = structuredClone(unitV2WireSchema);
-const qualifierVerdictsSchema={type:'array',items:object({qualifierId:str,implementation,evidenceRefs:strings(4)}),maxItems:512};
-unitV2ReadSchema.properties.units.items.properties.qualifierVerdicts=qualifierVerdictsSchema;
+const qualifierFields={qualifierId:str,implementation,evidenceRefs:strings(4)};
+const qualifierComparison=enumeration('current','preservation','uncertain');
+const qualifierVerdictsSchema={type:'array',items:{...object({...qualifierFields,comparison:qualifierComparison}),required:Object.keys(qualifierFields)},maxItems:512};
+const intentPairFields={memberId:str,prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:str,linkedIssueMeaning:str};
+const intentRelationFields={...intentPairFields,relation:enumeration('compatible','independent','ambiguous','conflicting')};
+const intentRelationsSchema={type:'array',items:object(intentRelationFields),maxItems:32};
+Object.assign(unitV2ReadSchema.properties.units.items.properties,{qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema});
 unitV2ReadSchema.properties.units.items.required = unitV2ReadSchema.properties.units.items.required.filter((key:string)=>key!=='sourceAssessment'&&key!=='sourceNotes');
 unitV2ReadSchema.properties.units.items.properties.readerPoints.items.required = ['text', 'evidenceRefs'];
 const validUnitV2Wire = contract<{units: WireUnitV2[]; contextClauseIds: string[]}>(unitV2ReadSchema);
@@ -315,6 +323,7 @@ function parseUnitV2(value:{units:WireUnitV2[];contextClauseIds:string[]}):Purpo
         ...(readerPoints.some(p => p.memberRefs) ? {readerPointMemberRefs: readerPoints.map(p => (p.memberRefs ?? []).map(m => ({...m})))} : {})})), contextClauseIds: [...value.contextClauseIds]};
 }
 export function parsePurposeUnitsWire(value: unknown, format: PurposeFinalFormat = 'purpose_units_v1', validateLanguage?: (value: unknown) => void): PurposeUnitProposal {
+    value=normalizePurposeGeneratedProse(value,format==='purpose_units_v3'?'unitsV3':'units');
     if (format === 'purpose_units_v3') {
         if (!validUnitV3Wire(value)) throw new Error('purpose_final_wire_schema');
         validateLanguage?.(value);
@@ -336,12 +345,13 @@ export function parsePurposeUnitsWire(value: unknown, format: PurposeFinalFormat
     return {units: value.units.map(({changeSummary, ...u}) => ({...u, ...(changeSummary ? {changeSummary} : {}), testRelation: 'unknown', remainingQuestions: [], changeObservations: u.changeObservations.map(parsedObservation), testObservations: u.testObservations.map(parsedObservation)})), contextClauseIds: [...value.contextClauseIds]};
 }
 export function parsePurposeFinalWire(value: unknown, validateLanguage?: (value: unknown) => void): PurposeFinalProposal {
+    value=normalizePurposeGeneratedProse(value,'final');
     if (!validFinalWire(value)) throw new Error('purpose_final_wire_schema');
     validateLanguage?.(value);
     return {clauses: value.clauses.map(({changeSummary, ...c}) => ({...c, ...(changeSummary ? {changeSummary} : {}), testRelation: 'unknown', remainingQuestions: [], changeObservations: c.changeObservations.map(parsedObservation), testObservations: c.testObservations.map(parsedObservation)}))};
 }
 /** Wire constraint only: local source closure remains the trust boundary. */
-export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, format?: PurposeFinalFormat, sources?:AuthorSources, qualifierAssessment?:'member_v1'): object {
+export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, format?: PurposeFinalFormat, sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment): object {
     const schema: any = structuredClone(format === 'purpose_units_v3' ? unitV3WireSchema : format === 'purpose_units_v2' ? unitV2RequestSchema : format ? unitWireSchema : purposeFinalWireSchema);
     const clauseIds = (spec as PurposeSpec | undefined)?.goals?.flatMap(g => g.clauses.map(c => c.id)) ?? [];
     const evidenceIds = Array.isArray(evidence) ? evidence.map(e => e.id) : [];
@@ -365,12 +375,27 @@ export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, form
     row.scopeNotes.items.properties.evidenceRefs = {...refs(), minItems: 1};
     if (!evidenceIds.length) { row.changeSummary = {type: 'null'}; row.scopeNotes.maxItems = 0; }
     if (format === 'purpose_units_v2') {
-        if(qualifierAssessment==='member_v1'){
+        if(qualifierAssessment){
             const issued=(spec as PurposeSpec|undefined)?.goals?.flatMap(g=>g.clauses.flatMap(purposeMemberQualifiers)).map(q=>q.id)??[];
             const verdicts=structuredClone(qualifierVerdictsSchema);
             verdicts.maxItems=issued.length;
             verdicts.items.properties.qualifierId=issued.length?enumeration(...issued):str;
             verdicts.items.properties.evidenceRefs=evidenceIds.length?{...strings(4),items:enumeration(...evidenceIds)}:{...strings(4),maxItems:0};
+            if(qualifierAssessment==='member_comparison_v2'){
+                verdicts.items.required.push('comparison');
+                const sides=compareAuthorSources(sources?.spans??[]);
+                const specMembers=(spec as PurposeSpec|undefined)?.goals?.flatMap(g=>g.clauses)??[];
+                const eligible=specMembers.filter(c=>comparableMemberSpans(c,sides).length).map(c=>c.id);
+                const relations=structuredClone(intentRelationsSchema);
+                if(eligible.length){
+                    const fields=relations.items.properties as typeof intentRelationFields;
+                    fields.memberId={...str,...enumeration(...eligible)};
+                    fields.prBodySpanId={...str,...enumeration(...sides.prBody)};
+                    fields.linkedIssueSpanId={...str,...enumeration(...sides.linkedIssue)};
+                }else relations.maxItems=0;
+                row.intentRelations=relations;
+                schema.properties.units.items.required.push('intentRelations');
+            }else delete (verdicts.items.properties as {comparison?:unknown}).comparison;
             row.qualifierVerdicts=verdicts;
             schema.properties.units.items.required.push('qualifierVerdicts');
         }
@@ -412,7 +437,7 @@ function validateFinalReferences(clauses: PurposeFinalProposal['clauses'], evide
     }
 }
 const {clauseId: _unitInternalClauseId, ...unitInternalFields} = finalClauseProperties;
-const unitProposalSchema = object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},16),contextClauseIds:strings(32)});
+const unitProposalSchema = object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},16),contextClauseIds:strings(32)});
 const unitProposalShape = contract<PurposeUnitProposal>(unitProposalSchema);
 export function validatePurposeUnits(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], counterByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources): PurposeUnitProposal {
     if (!unitProposalShape(value)) throw new Error('purpose_final_schema');
@@ -455,15 +480,24 @@ function validatePurposeUnitIntegrity(value:PurposeUnitProposal,spec:PurposeSpec
     }
 }
 
+// A single-source canonical check cannot certify a withheld cross-source or
+// prior-state comparison. The server mark does not enter the generated wire.
+const comparisonWithheld = new WeakSet<PurposeUnitProposal['units'][number]>();
+export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][number])=>comparisonWithheld.has(unit);
+
 /** Active v2 only: retain acquired candidate sources as neutral unit refs, never as claim citations or counters. */
-export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:'member_v1'): PurposeUnitProposal {
+export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, diffBaseSha?:string): PurposeUnitProposal {
     // Validate the untouched proposal first, including every supplied ID, quote, assignment, note and member.
     const proposal = structuredClone(validatePurposeUnits(value, spec, evidence, [], sources));
     retainPurposeUnitSources(proposal,spec,evidence,acquiredByCandidate);
-    if(qualifierAssessment==='member_v1'){
+    if(qualifierAssessment){
         const members=new Map(spec.goals.flatMap(g=>g.clauses.map(c=>[c.id,c] as const)));
+        const conflictingScopes=new Set(proposal.units.flatMap(unit=>(unit.intentRelations??[])
+            .filter(pair=>pair.relation==='conflicting').map(purposeIntentScopeKey)));
         for(const unit of proposal.units){
-            if(unit.implementation!=='supports')continue;
+            if(qualifierAssessment==='member_comparison_v2') applyIntentRelations(unit,members,sources?.spans??[],conflictingScopes);
+            else delete unit.intentRelations;
+            if(unit.implementation==='contradicts'||qualifierAssessment==='member_v1'&&unit.implementation!=='supports')continue;
             const verdicts=new Map(unit.qualifierVerdicts?.map(q=>[q.qualifierId,q]));
             const qualified=unit.candidateClauseIds.every(id=>{
                 const qualifiers=purposeMemberQualifiers(members.get(id)!);
@@ -471,17 +505,55 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
                 const applicable=new Map(purposeQualifierEvidenceForMember(id,evidence).map(e=>[e.id,e]));
                 return qualifiers.every(q=>{
                     const verdict=verdicts.get(q.id);
-                    return verdict?.implementation==='supports'&&verdict.evidenceRefs.every(ref=>applicable.has(ref))&&
-                        verdict.evidenceRefs.some(ref=>{const e=applicable.get(ref);return e?.side==='head'&&e.revision===spec.headSha;});
+                    if(verdict?.implementation!=='supports'||verdict.evidenceRefs.some(ref=>!applicable.has(ref)))return false;
+                    const cited=verdict.evidenceRefs.map(ref=>applicable.get(ref)!);
+                    if(!cited.some(e=>e.side==='head'&&e.revision===spec.headSha))return false;
+                    if(qualifierAssessment==='member_v1')return true;
+                    if(!verdict.comparison||verdict.comparison==='uncertain')return false;
+                    const comparison=explicitlyRequiresPriorState(q.text)||verdict.comparison==='preservation';
+                    return !comparison||verdict.comparison==='preservation'&&
+                        cited.some(e=>e.side==='base'&&(e.revision===spec.baseSha||e.revision===diffBaseSha));
                 });
             });
-            if(!qualified)unit.implementation='unknown';
-            else unit.evidenceRefs=[...new Set([...unit.evidenceRefs,...[...verdicts.values()].flatMap(v=>v.evidenceRefs)])];
+            if(!qualified){
+                unit.implementation='unknown';
+                if(qualifierAssessment==='member_comparison_v2')comparisonWithheld.add(unit);
+            }
+            else if(unit.implementation==='supports')unit.evidenceRefs=[...new Set([...unit.evidenceRefs,...[...verdicts.values()].flatMap(v=>v.evidenceRefs)])];
         }
-    }
+    }else for(const unit of proposal.units)delete unit.intentRelations;
     // Recheck existing bounds and same-unit retention after the union; never truncate to fit.
     return validatePurposeUnits(proposal, spec, evidence, acquiredByCandidate, sources);
 }
+function applyIntentRelations(
+    unit:PurposeUnitProposal['units'][number],members:ReadonlyMap<string,PurposeClause>,spans:readonly PurposeAuthorSpan[],conflictingScopes:ReadonlySet<string>,
+) {
+    const sides=compareAuthorSources(spans);
+    const anchors=new Map(unit.candidateClauseIds.map(id=>[id,comparableMemberSpans(members.get(id)!,sides)]));
+    const checked=new Set<string>(),coverage=new Set<string>();
+    let unresolved=false;
+    for(const relation of unit.intentRelations??[]){
+        const {memberId,prBodySpanId,linkedIssueSpanId}=relation;
+        const owned=anchors.get(memberId),pair=intentPairRefIds(relation);
+        const scope=purposeIntentScopeKey(relation),duplicateKey=JSON.stringify([memberId,scope]);
+        if(conflictingScopes.has(scope))relation.relation='conflicting';
+        const anchor=owned?.some(id=>pair.includes(id));
+        const foreign=relation.relation==='compatible'&&pair.some(span=>!owned?.includes(span)&&
+            [...members.values()].some(other=>!anchors.has(other.id)&&other.sourceRefs.includes(span)));
+        if(!anchor||foreign||checked.has(duplicateKey)||!sides.prBody.includes(prBodySpanId)||
+            !sides.linkedIssue.includes(linkedIssueSpanId))throw new Error('purpose_final_intent_reference');
+        if(!safePurposeReviewText(relation.prBodyMeaning)||!safePurposeReviewText(relation.linkedIssueMeaning))
+            throw new Error('purpose_final_intent_reference');
+        checked.add(duplicateKey);
+        owned!.filter(id=>pair.includes(id)).forEach(id=>coverage.add(JSON.stringify([memberId,id])));
+        if(relation.relation==='conflicting'||relation.relation==='ambiguous')unresolved=true;
+    }
+    if(unresolved||[...anchors].some(([memberId,ids])=>ids.some(id=>!coverage.has(JSON.stringify([memberId,id]))))){
+        unit.implementation='unknown';
+        comparisonWithheld.add(unit);
+    }
+}
+
 function retainPurposeUnitSources(proposal:PurposeUnitProposal,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>):void {
     if(proposal.units.some(u=>u.implementation==='contradicts'&&!u.counterEvidenceRefs.length))throw new Error('purpose_final_counter_reference');
     const candidates = new Set(spec.goals.flatMap(g => g.clauses.map(c => c.id)));
@@ -497,6 +569,7 @@ function retainPurposeUnitSources(proposal:PurposeUnitProposal,spec:PurposeSpec,
 
 /** v2 classification only. All non-prose shape and provenance checks stay strict. */
 export function purposeUnitsProseShapeFailure(value:unknown,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>,sources?:AuthorSources):PurposeUnitProposal|undefined {
+    value=normalizePurposeGeneratedProse(value,'units');
     const onlyPurposeLength=(schema:object,candidate:unknown)=>{
         const check=new Ajv({allErrors:true}).compile(schema);
         return !check(candidate)&&Boolean(check.errors?.length)&&check.errors!.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&/^\.units\[\d+\]\.purpose$/.test(e.dataPath))&&!containsSecretPattern(JSON.stringify(candidate));

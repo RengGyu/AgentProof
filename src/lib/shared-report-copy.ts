@@ -51,6 +51,7 @@ export function purposeReviewSections(review:PurposeReview) {
 
 /** The verdict of one assessed purpose as stored; no overall fit is derived. */
 export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>):['fit'|'partial'|'conflict'|'none',string] {
+  if(clause.sourceConflicts?.length)return ['partial',t.intentConflict];
   if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
   const implementation=sourceFitImplementation(clause);
   return implementation==='supports'?['fit',t.fit.supports]:implementation==='contradicts'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
@@ -135,6 +136,16 @@ export function formatPurposeReview(review: PurposeReview, options: {
       for(const anchor of [...new Set(links.map(g=>g.anchor))])lines.push((markdown?'  ':'')+escape(t.sameEvidenceAs.replace('{n}',String(anchor+1))),'');
     });}
     if(!d.readerRow&&!d.readerPresentation&&d.primaryTests.length){lines.push(heading(t.relatedTests,4),'');d.primaryTests.forEach(description);}
+    if(clause.sourceConflicts?.length){
+      lines.push(heading(t.intentConflict,4),'');
+      for(const pair of clause.sourceConflicts){
+        for(const [id,meaning] of [[pair.prBodySpanId,pair.prBodyMeaning],[pair.linkedIssueSpanId,pair.linkedIssueMeaning]]){
+          const r=review.authorReferences!.find(r=>r.id===id)!;
+          lines.push(heading(t.sourceKind[r.kind],5),escape(meaning),escape(r.excerpt),
+            ...(r.url?[markdown?'['+escape(t.openOnGitHub)+']('+r.url+')':r.url]:[]),'');
+        }
+      }
+    }
     if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const [index,note] of clause.sourceNotes.entries()){if(contextInMain)lines.push(escape(t.sourceNotes+' '+(index+1)),...cite(note.evidenceRefs),'');else description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
     if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach((item,index)=>{if(contextInMain)lines.push(escape(t.unconfirmed+' '+(index+1)),...cite(item.evidenceRefs),'');else description(item);});}
     if(!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');

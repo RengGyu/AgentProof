@@ -1,3 +1,4 @@
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
 /** DeepSeek syntax adapter for the common purpose wire; no model-specific instructions. */
 import Ajv from 'ajv';
@@ -88,6 +89,7 @@ export function decodeDeepSeekPurposeResponse(prepared:ReturnType<typeof prepare
   let value:unknown;
   try{value=JSON.parse(text);}catch(error){throw schemaFailure('json',undefined,jsonSyntaxMetadata(text,error,body.output));}
   if(prepared.stage==='purpose')value=normalizePurposeExploreWire(value);
+  if(prepared.stage==='assess')value=normalizePurposeGeneratedProse(value,prepared.finalFormat==='purpose_units_v3'?'unitsV3':prepared.finalFormat?'units':'final');
   const validate=new Ajv().compile(JSON.parse(prepared.schemaJson));
   if(!validate(value))throw schemaFailure('schema',validate.errors?.[0]?.keyword);
   signal.throwIfAborted();

@@ -34,7 +34,7 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
  capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
- vi.stubGlobal('fetch',purposeRuntimeFetch(budget,'owner/repo',path,{onRequest:(body,count)=>requests.push({body,count}),onBudget:b=>actions.push(b)}));
+ vi.stubGlobal('fetch',purposeRuntimeFetch(budget,'owner/repo',path,{paddedProse:true,onRequest:(body,count)=>requests.push({body,count}),onBudget:b=>actions.push(b)}));
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});
  const result=await withPaidAnalysis('runtime-luna-signed',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
  const generation=requests.filter(r=>!r.count),analysis=generation.filter(r=>JSON.parse(r.body.input[1].content).stage);
@@ -45,9 +45,13 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  expect(assessCount.input).toEqual(assess.input);
  expect(assessCount.text).toEqual(assess.text);
  const unitSchema=assess.text.format.schema.properties.units.items;
- expect(unitSchema.required).toContain('qualifierVerdicts');
+ expect(unitSchema.required).toEqual(expect.arrayContaining(['qualifierVerdicts','intentRelations']));
  expect(unitSchema.properties.qualifierVerdicts.maxItems).toBe(0);
- expect(result.report.purposeReview?.clauses[0].implementation).toBe('supports');
+ expect(result.report.purposeReview?.clauses[0]).toMatchObject({
+  implementation:'supports',purpose:'대기 중인 작업 유지',
+  changeDescriptions:[{text:'변경된 소스는 대기 중인 작업을 유지합니다.'}],
+  readerRow:{change:{text:'대기 중인 작업을 완료할 때까지 유지합니다.'}},
+ });
  for(const {body} of analysis)expect(body).toMatchObject({model:LUNA_PURPOSE_PROFILE.model,reasoning:{effort:'high'},max_output_tokens:32768,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'},text:{verbosity:'low',format:{strict:true,type:'json_schema'}}});
  expect(generation.at(-1).body).toMatchObject({model:'gpt-6.1-terra',reasoning:{effort:'high'},max_output_tokens:32768,text:{format:{strict:true,schema:{type:'object',required:['result'],additionalProperties:false}}}});expect(generation).toHaveLength(5);
  expect(result.report.purposeReview?.readerWriting?.model).toBe('gpt-6.1-terra');

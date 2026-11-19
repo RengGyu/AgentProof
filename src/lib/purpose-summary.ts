@@ -1,3 +1,4 @@
+import {intentPairRefIds,purposeIntentScopeKey} from './purpose-intent-comparison';
 // Stored summary validation is shared by server and browser readers.
 import type { PurposeAssessmentSummary, PurposeReview } from './purpose-contract';
 import { enumeration, object, array, contract, str } from './purpose-schema';
@@ -44,7 +45,8 @@ const readerPresentation=object({version:{const:1},title:{anyOf:[readerBlock,{ty
 const count={type:'integer',minimum:0,maximum:1048576};
 const readerWriting=object({version:{const:1},model:enumeration('deepseek-flash','gpt-6-luna','gpt-6.1-terra'),effort:{const:'high'},wallMs:{type:'integer',minimum:0,maximum:3600000},totalMs:{type:'integer',minimum:0,maximum:3600000},input:count,output:{...count,maximum:32768},reasoning:{anyOf:[{...count,maximum:32768},{type:'null'}]}});
 const unconfirmed=object({text:prose,evidenceRefs:array(id('pe'),16)});
-const clauseShape=object({sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
+const sourceConflicts={...array(object({memberId:id('pc'),prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:prose,linkedIssueMeaning:prose}),32),minItems:1};
+const clauseShape=object({sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
 const authorReference=object({id:str,sourceUnitId:str,kind:enumeration('provided_requirement','pr_body','linked_issue','pr_title'),start:{type:'integer',minimum:0},end:{type:'integer',minimum:1},textHash:{type:'string',pattern:'^[a-f0-9]{64}$'},excerpt:{type:'string',minLength:1,maxLength:160},url:{type:'string',maxLength:600}});
 const authorReferenceRead={...authorReference,required:Object.keys(authorReference.properties).filter(k=>k!=='url')};
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
@@ -77,7 +79,8 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
   }
  }
  const ids=new Set(value.references.map(e=>e.id));
- const authorRefs=value.authorReferences??[],noteIds=value.clauses.flatMap(c=>(c.sourceNotes??[]).flatMap(n=>n.sourceRefs));
+ const authorRefs=value.authorReferences??[];
+ const noteIds=value.clauses.flatMap(c=>[...(c.sourceNotes??[]).flatMap(n=>n.sourceRefs),...(c.sourceConflicts??[]).flatMap(intentPairRefIds)]);
  if(new Set(authorRefs.map(r=>r.id)).size!==authorRefs.length||noteIds.some(id=>!authorRefs.some(r=>r.id===id))||authorRefs.some(r=>!noteIds.includes(r.id)))return 'purpose_projection_refs';
  for(const r of authorRefs){
   if(r.end<=r.start||r.excerpt.length>r.end-r.start||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(r.excerpt))return 'purpose_projection_source';
@@ -104,6 +107,17 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
  if(value.clauses.some(c=>c.readerRow)&&value.clauses.some(c=>purposeClauseHasInterpretation(c)&&!c.readerRow))return 'purpose_projection_shape';
  for(const c of value.clauses){
   if((c.sourceNotes??[]).some(n=>!safePurposeReviewText(n.text)))return 'purpose_projection_text';
+  if(c.sourceConflicts){
+   if(c.implementation!=='unknown')return 'purpose_projection_shape';
+   const pairs=new Set<string>();
+   for(const pair of c.sourceConflicts){
+    if(!safePurposeReviewText(pair.prBodyMeaning)||!safePurposeReviewText(pair.linkedIssueMeaning))return 'purpose_projection_text';
+    const pr=authorRefs.find(r=>r.id===pair.prBodySpanId),issue=authorRefs.find(r=>r.id===pair.linkedIssueSpanId);
+    const key=JSON.stringify([pair.memberId,purposeIntentScopeKey(pair)]);
+    if(!c.intentMembers?.some(m=>m.clauseId===pair.memberId)||pr?.kind!=='pr_body'||issue?.kind!=='linked_issue'||pr.sourceUnitId===issue.sourceUnitId||pairs.has(key))return 'purpose_projection_refs';
+    pairs.add(key);
+   }
+  }
   if(c.sourceAssessment){
    if([...c.sourceAssessment.additionalRequirements,...c.sourceAssessment.excludedClaims].some(r=>!safePurposeReviewText(r.text)))return 'purpose_projection_text';
    if(!validSourceRequirementRefs(c.sourceAssessment))return 'purpose_projection_refs';

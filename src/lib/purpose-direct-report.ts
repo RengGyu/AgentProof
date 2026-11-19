@@ -1,3 +1,4 @@
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import Ajv from 'ajv';
 import {array, enumeration, object, str} from './purpose-schema';
 import {purposeHash, purposeContentHash, type PurposeCoverage, type PurposeEvidence, type PurposeReview} from './purpose-contract';
@@ -64,6 +65,7 @@ export function directReportNextSchema(p:DirectReportPacket,protocol:DirectReadP
     return object({next:protocol.readsRemaining&&actions.length?{anyOf:[report,read]}:report});
 }
 export function parseDirectReportNext(value:unknown,p:DirectReportPacket,protocol:DirectReadProtocol):DirectReportNext {
+    value=normalizePurposeGeneratedProse(value,'directNext');
     if(!new Ajv().compile(directReportNextSchema(p,protocol))(value)||containsSecretPattern(JSON.stringify(value)))fail('protocol');
     const next=(value as {next:DirectReportNext}).next;
     if(next.kind==='read'&&next.actions.some(a=>a.kind==='inspect'&&a.endLine<a.startLine))fail('protocol');
@@ -166,6 +168,7 @@ export async function reportWithSourceReads(initial:DirectReportPacket,repositor
 }
 /** Projection retains only source locations and model prose, never raw author/source text. */
 export function projectDirectReport(value:unknown,p:DirectReportPacket):{review:PurposeReview;purposeSources:{clauseId:string;sourceRefs:string[]}[]} {
+    value=normalizePurposeGeneratedProse(value,'direct');
     const schema=directReportSchema(p);
     if(!new Ajv().compile(schema)(value)||containsSecretPattern(JSON.stringify(value)))fail('schema');
     const wire=value as DirectReportWire,used=new Set<string>(),identities=new Set<string>(),purposeSources:{clauseId:string;sourceRefs:string[]}[]=[];

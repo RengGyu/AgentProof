@@ -182,11 +182,13 @@ describe('initial purpose prose and stored review validation',()=>{
    const b=backend();
    const assess=()=>run(provider,b,{frozenSpec:undefined,localization:{mode:'hunk',backend:b}});
    const compile=[()=>compilePurposeSpec(input,legacy),()=>compilePurposeSpec(input,explore,'explore_final_v1')];
-   if(accepted){
-    for(const entry of compile)expect(entry().goals[0].clauses[0]).toMatchObject(clause);
+   const canonical=text.trim(),generated=safePurposeReviewText(canonical);
+   if(generated){
+    const normalized={...clause,[field]:field==='expectedObservable'?canonical:[canonical]};
+    for(const entry of compile)expect(entry().goals[0].clauses[0]).toMatchObject(normalized);
     const result=await assess();
     expect(result.report.purposeReview!.clauses[0]).toMatchObject({
-     purpose:clause.expectedObservable,conditions:clause.conditions,exceptions:clause.exceptions,
+     purpose:normalized.expectedObservable,conditions:normalized.conditions,exceptions:normalized.exceptions,
     });
     expect(isPurposeReview(result.report.purposeReview)).toBe(true);
     expect(provider.mock.calls.map(([q])=>q.stage)).toEqual(['purpose','assess']);

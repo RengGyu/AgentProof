@@ -32,10 +32,10 @@ it('projects source refs into the existing row contract without changing purpose
  expect(review.references).toEqual([{id:ref,path:'src/handler.ts',side:'head',revision:head,startLine:1,endLine:2}]);
  expect(JSON.stringify(review)).not.toContain(p.evidence[0].content);expect(JSON.stringify(p)).toBe(before);expect(JSON.stringify(w)).toBe(wireBefore);
 });
-it.each(['span','ref','purposeWhitespace','newline','duplicate','supportWithoutResult','conflictWithoutCounter','unknownWithoutReason','ancillaryWithoutRefs'] as const)('rejects %s without a repair or weakening the stored review validator',kind=>{
+it.each(['span','ref','newline','duplicate','supportWithoutResult','conflictWithoutCounter','unknownWithoutReason','ancillaryWithoutRefs'] as const)('rejects %s without a repair or weakening the stored review validator',kind=>{
  const p=packet(),w=wire(),u=w.units[0];
  if(kind==='span')u.sourceRefs=['gpsp_not_sent'];if(kind==='ref')u.result!.evidenceRefs=[other];
- if(kind==='purposeWhitespace')u.purpose+=' ';if(kind==='newline')u.notes=[{text:'condition\nmore',evidenceRefs:[ref]}];
+ if(kind==='newline')u.notes=[{text:'condition\nmore',evidenceRefs:[ref]}];
  if(kind==='duplicate')w.units.push(structuredClone(u));if(kind==='supportWithoutResult')u.result=null;
  if(kind==='conflictWithoutCounter')u.implementation='contradicts';if(kind==='unknownWithoutReason')u.implementation='unknown';
  if(kind==='ancillaryWithoutRefs')u.additionalRequirements=[{text:'Other request',implementation:'supports',evidenceRefs:[]}];
@@ -62,4 +62,15 @@ it('uses Terra high with identical counted/generated source packets and the exis
  expect(isPurposeReview(result.review)).toBe(true);expect(actions).toEqual(['config','reserve','settle','close']);expect(requests).toHaveLength(2);expect(requests[0].input).toEqual(requests[1].input);expect(requests[0].text).toEqual(requests[1].text);expect(requests[1]).toMatchObject({model:'gpt-6.1-terra',reasoning:{effort:'high'},max_output_tokens:32768,store:false});
  const denied=vi.fn(),privateProvider=createPurposeProvider({model:'gpt-6.1-terra',apiKey:'fixture-key',contractConfirmed:true,fetchFn:denied,authorizePrivate:async()=>false});
  await expect(withPaidAnalysis('direct-denied',()=>privateProvider({stage:'assess',flow:'explore_final_v1',directReport:packet()},new AbortController().signal))).rejects.toThrow('purpose_private_consent_required');expect(denied).not.toHaveBeenCalled();
+});
+
+it('normalizes direct generated prose before ID construction without changing the wire or the saved contract',()=>{
+ const p=packet(),plain=wire(),padded=wire();
+ padded.units[0].purpose='\t'+plain.units[0].purpose+'　\n';
+ padded.units[0].result!.text='　'+plain.units[0].result!.text+' \t';
+ const before=JSON.stringify(padded);
+ expect(projectDirectReport(padded,p)).toEqual(projectDirectReport(plain,p));
+ expect(JSON.stringify(padded)).toBe(before);
+ const saved=projectDirectReport(plain,p).review;saved.clauses[0].purpose+=' ';
+ expect(isPurposeReview(saved)).toBe(false);
 });

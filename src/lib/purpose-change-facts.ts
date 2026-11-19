@@ -1,3 +1,4 @@
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 /** Optional facts-to-rows boundary. Source truth remains a model/human question; placement and provenance are deterministic. */
 import {createHash} from 'node:crypto';
 import {object,array,str,strings,enumeration,contract} from './purpose-schema';
@@ -52,6 +53,7 @@ export function prepareChangeFacts(f:Frozen,sources:readonly Source[],c:ChangeFa
 const labels={ko:{add:'추가',remove:'삭제',modify:'수정',implementation:'구현',configuration:'설정',documentation:'문서',static_test:'정적 테스트',type:'타입',example:'예제',condition:'적용',except:'예외',before:'이전 소스',unresolved:'미확인',preserved:'유지 동작',proof:'근거 설명',procedure:'처리 절차',scope:'범위',uncertainty:'미확인',counter:'반대 근거'},en:{add:'Add',remove:'Remove',modify:'Modify',implementation:'Implementation',configuration:'Configuration',documentation:'Documentation',static_test:'Static test',type:'Type',example:'Example',condition:'Applies when',except:'Exception',before:'Base source',unresolved:'Unconfirmed',preserved:'Preserved behavior',proof:'Evidence detail',procedure:'Procedure',scope:'Scope',uncertainty:'Unconfirmed',counter:'Counterevidence'}};
 /** Formatting is field order only. No semantic regex, automatic summarization or truncation. */
 export function projectChangeFacts(f:Frozen,sources:readonly Source[],c:ChangeFactsContext,value:unknown){
+ value=normalizePurposeGeneratedProse(value,'writerFacts');
  context(f,sources,c);const invalid=()=>new Error('purpose_change_facts_invalid');if(!valid(value))throw invalid();if(value.status==='cannot_write')return {status:value.status,reason:value.reason,analysisHash:f.hash} as const;
  if(value.rows.length!==f.view.units.length||new Set(value.rows.map(r=>r.clauseId)).size!==value.rows.length)throw invalid();
  const l=labels[f.view.locale==='ko'?'ko':'en'];

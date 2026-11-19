@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 /** Remote fixtures only; the entry, compiler, source validator, ledger and storage remain real. */
-export function purposeRuntimeFetch(original:typeof fetch,repo:string,path:string,options:{privateRepository?:boolean;variant?:'test_only'|'quote_only'|'ref_only'|'observation_refs'|'partial_hunk';freshness?:'ci'|'body';finish?:'implicit'|'partial';failure?:'count'|'price'|'model'|'quote'|'usage'|'empty'|'sha'|'execution'|'locate';onRequest?:(body:any,count:boolean)=>void;onBudget?:(body:any)=>void;afterFinal?:()=>void}={}) : typeof fetch {
+export function purposeRuntimeFetch(original:typeof fetch,repo:string,path:string,options:{paddedProse?:boolean;privateRepository?:boolean;variant?:'test_only'|'quote_only'|'ref_only'|'observation_refs'|'partial_hunk';freshness?:'ci'|'body';finish?:'implicit'|'partial';failure?:'count'|'price'|'model'|'quote'|'usage'|'empty'|'sha'|'execution'|'locate';onRequest?:(body:any,count:boolean)=>void;onBudget?:(body:any)=>void;afterFinal?:()=>void}={}) : typeof fetch {
  let finalDone=false;
  const head='a'.repeat(40),base='b'.repeat(40),tree='d'.repeat(40);
  const content='pending = retain()\n';const blob=createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0${content}`).digest('hex');
@@ -31,8 +31,14 @@ export function purposeRuntimeFetch(original:typeof fetch,repo:string,path:strin
     // v2 final requests carry candidate IDs only; reuse the fixture's own purpose-stage wording for the unit purpose.
     if(q.finalFormat==='purpose_units_v2'){const purposeOf=(_id:string)=>q.reportLanguage==='ko'?'대기 중인 작업 유지':'Retain pending work';
      proposal={units:proposal.clauses.map(({clauseId,changeObservations,testObservations,...c}:any)=>{const points=[...changeObservations,...(changeObservations.length?[]:testObservations)].filter((o:any)=>o.basis==='model_interpretation').map((o:any)=>({text:o.text,evidenceRefs:o.evidenceRefs}));
-      return {...c,candidateClauseIds:[clauseId],purpose:purposeOf(clauseId),...(body.text.format.schema.properties.units.items.required.includes('qualifierVerdicts')?{qualifierVerdicts:[]}:{}),readerPoints:points,evidenceNotes:points.length&&options.failure==='quote'?[{kind:'test',explainsPointIndexes:[points.length],text:'Synthetic invalid point index fixture.',evidenceRefs:[q.evidence[0].id]}]:[]};}),contextClauseIds:[]};}
+      return {...c,candidateClauseIds:[clauseId],purpose:purposeOf(clauseId),...(body.text.format.schema.properties.units.items.required.includes('qualifierVerdicts')?{qualifierVerdicts:[]}:{}),...(body.text.format.schema.properties.units.items.required.includes('intentRelations')?{intentRelations:[]}:{}),readerPoints:points,evidenceNotes:points.length&&options.failure==='quote'?[{kind:'test',explainsPointIndexes:[points.length],text:'Synthetic invalid point index fixture.',evidenceRefs:[q.evidence[0].id]}]:[]};}),contextClauseIds:[]};}
     if(q.finalFormat==='purpose_units_v1')proposal={units:proposal.clauses.map(({clauseId,...c}:any)=>({...c,candidateClauseIds:[clauseId],purpose:q.spec.goals.flatMap((g:any)=>g.clauses).find((s:any)=>s.id===clauseId).expectedObservable})),contextClauseIds:[]};
+   }
+   if(options.paddedProse){
+    const pad=(text:string)=>'\t　'+text+'\n ';
+    if(q.stage==='purpose')for(const goal of proposal.goals)for(const clause of goal.clauses)clause.expectedObservable=pad(clause.expectedObservable);
+    if(q.stage==='assess'&&q.finalFormat==='purpose_units_v2')for(const unit of proposal.units){unit.purpose=pad(unit.purpose);for(const point of unit.readerPoints)point.text=pad(point.text);}
+    if(q.draftAnalysis)for(const row of proposal.result.rows)row.result.text=pad(row.result.text);
    }
    return Response.json({model:options.failure==='model'?'gpt-6.1-sol':body.model,status:'completed',usage:options.failure==='usage'?undefined:{input_tokens:100,output_tokens:2,total_tokens:102,output_tokens_details:{reasoning_tokens:1},input_tokens_details:{cached_tokens:0,cache_write_tokens:0}},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(proposal)}]}]});
   }

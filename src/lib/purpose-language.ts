@@ -33,7 +33,7 @@ function prose(value: unknown, key = ''): {text:string;fieldCategory:ProseKey}[]
  if (!value || typeof value !== 'object') return [];
  const object = value as Record<string, unknown>;
  if (object.basis === 'source_text') return []; // schema-validated original quote, not generated prose
- return Object.entries(object).flatMap(([k, v]) => ['quote', 'quotedText', 'sourceText'].includes(k) ? [] : prose(v, k));
+ return Object.entries(object).flatMap(([k, v]) => ['quote', 'quotedText', 'sourceText'].includes(k) ? [] : prose(v, ['prBodyMeaning','linkedIssueMeaning'].includes(k)?'text':k));
 }
 function needsKoreanFraming(literal: string, code: boolean): boolean {
  const text = literal.trim();

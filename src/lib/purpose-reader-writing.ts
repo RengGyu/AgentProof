@@ -1,3 +1,4 @@
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {assertPurposeLanguage} from './purpose-language';
 /** Shared reader-only writing. Original analysis and source authority stay server-owned. */
 import {createHash} from 'node:crypto';
@@ -39,6 +40,7 @@ const writerSchema={anyOf:[object({status:enumeration('ok'),units:array(object({
 type WriterWire={status:'ok';units:({clauseId:string}&Presentation)[]}|{status:'cannot_write';reason:'analysis_ambiguous'|'insufficient_description'};
 const validWriter=contract<WriterWire>(writerSchema);
 export function projectWriter(f:FrozenAnalysis,value:unknown){
+ value=normalizePurposeGeneratedProse(value,'writerUnits');
  const invalid=()=>new Error('comparison_writer_invalid');
  if(!validWriter(value))throw invalid();
  if(value.status==='cannot_write')return {status:value.status,reason:value.reason,analysisHash:f.hash} as const;
@@ -85,6 +87,7 @@ function bindRows(f:FrozenAnalysis,rows:StoredRow[],invalid:(reason:SummaryRejec
  });
 }
 export function projectRowsWriter(f:FrozenAnalysis,raw:unknown){
+ raw=normalizePurposeGeneratedProse(raw,'writerRows');
  const {value,duplicates}=dedupeRowAddresses(raw);
  const invalid=(reason:SummaryRejection['reason'],detail:Partial<SummaryRejection>={})=>rejected('comparison_writer_invalid',{reason,...detail},value);
  if(!validRows(value)){
@@ -124,6 +127,7 @@ function schemaDetail(value:unknown):Pick<SummaryRejection,'keyword'|'field'>{
  return {...(e&&SCHEMA_KEYWORDS.has(e.keyword)?{keyword:e.keyword}:{}),...(SCHEMA_FIELDS.has(field)?{field}:{})};
 }
 export function projectSummaryWriter(f:FrozenAnalysis,value:unknown){
+ value=normalizePurposeGeneratedProse(value,'writerSummary');
  const invalid=(reason:SummaryRejection['reason'],detail:Partial<SummaryRejection>={})=>rejected('comparison_writer_invalid',{reason,...detail},value);
  if(!validSummary(value)){const detail=schemaDetail(value);throw detail.keyword||!containsSecretPattern(JSON.stringify(value)??'')?invalid('schema',detail):invalid('secret_pattern');}
  if(value.status==='cannot_write')return {status:value.status,reason:value.reason,analysisHash:f.hash} as const;
@@ -295,6 +299,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     phase='parse';if(raw.status!=='completed')throw new Error('purpose_provider_incomplete');
     const text=purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
+    value=normalizePurposeGeneratedProse(value,options.changeFacts?'writerFacts':format==='rows'?'writerRows':format==='summary'?'writerSummary':'writerUnits',luna?'result':undefined);
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}
     if(new Ajv().compile(JSON.parse(prepared.schemaJson))(value)){
      const supplied=JSON.parse(prepared.bodyJson).input.filter((m:{role:string})=>m.role==='user').map((m:{content:string})=>f.view.locale==='ko'?JSON.parse(m.content):m.content);

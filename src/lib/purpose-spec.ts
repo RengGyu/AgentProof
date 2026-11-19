@@ -1,3 +1,4 @@
+import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import { selectCanonicalSelectedSourceBundle } from "./extractors";
 import { createHash } from "node:crypto";
 import Ajv from 'ajv';
@@ -5,7 +6,7 @@ import { buildGeneralPrObservationSeedV2 } from './general-pr-observation-source
 import { redactSecrets, containsSecretPattern } from './redact';
 import type { PullRequestInput } from './types';
 import {annotatePurposeValidationFailure} from './purpose-failure';
-import { isPurposeProposal, isPurposeExploreProposal, purposeProposalSchema, purposeExploreRequestSchema, purposeHash, type PurposeExploreProposal, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
+import { isPurposeProposal, isPurposeExploreProposal, purposeProposalSchema, purposeExploreRequestSchema, purposeHash, purposeUnitComparisonWithheld, type PurposeExploreProposal, type PurposeProposal, type PurposeSpec, type PurposeComparisonBasis, type PurposeAuthorReference } from './purpose-contract';
 import { safePurposeReviewText } from './purpose-summary';
 /** Comparison priority is independent of canonical/receipt authority. */
 export function comparisonBasisForInput(input:PullRequestInput):PurposeComparisonBasis {
@@ -34,6 +35,7 @@ export function buildPurposeSources(input: PullRequestInput) {
     return { ...({comparisonBasis:comparisonBasisForInput(input)} as {comparisonBasis?:PurposeComparisonBasis}), sourceBundleHash: seed.seedHash, headSha: seed.headSha, baseSha: seed.baseSha, complete: seed.parseState === 'complete' && seed.spans.length <= 256 && seed.sources.every(s => (views.get(s.id)?.length ?? 0) <= 24000), spans };
 }
 export function compilePurposeSpec(input: PullRequestInput, value: unknown, flow?: 'explore_final_v1'): PurposeSpec {
+    value=normalizePurposeGeneratedProse(value,'purpose');
     const source = buildPurposeSources(input);
     let proposal: PurposeProposal;
     if (flow === 'explore_final_v1') {
@@ -61,6 +63,7 @@ function exploreProposal(source:ReturnType<typeof buildPurposeSources>,value:Pur
 }
 /** Classification only: never repair prose or return a spec accepted through a relaxed schema. */
 export function purposeProseShapeFailure(input:PullRequestInput,value:unknown,flow?:'explore_final_v1'):boolean {
+    value=normalizePurposeGeneratedProse(value,'purpose');
     const source=buildPurposeSources(input),check=new Ajv({allErrors:true}).compile(flow?purposeExploreRequestSchema(source):purposeProposalSchema);
     if(check(value)||!check.errors?.length||containsSecretPattern(JSON.stringify(value)))return false;
     if(!check.errors.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&/^\.goals\[\d+\]\.clauses\[\d+\]\.expectedObservable$/.test(e.dataPath)))return false;
@@ -108,9 +111,10 @@ export function compilePurposeUnitSpec(original: PurposeSpec, proposal: import('
         const identity=[original.sourceBundleHash,[...unit.candidateClauseIds].sort(),unit.purpose];
         const clauseId='pc_'+purposeHash(identity).slice(0,24), goalId='pg_'+purposeHash(identity).slice(0,24);
         const exact=members.length===1&&members[0].expectedObservable===unit.purpose;
-        const clause: import('./purpose-contract').PurposeClause={id:clauseId,sourceRefs,canonicalRequirementIds:exact?[...members[0].canonicalRequirementIds]:[],expectedObservable:unit.purpose,conditions:[],exceptions:[],obligation:members.some(c=>c.obligation==='ambiguous')?'ambiguous':members.some(c=>c.obligation==='required')?'required':'optional',evidenceNeed:exact?members[0].evidenceNeed:members.every(c=>c.evidenceNeed==='static')?'static':'behavioral'};
-        const {candidateClauseIds:_ids,readerPointMemberRefs:_memberRefs,qualifierVerdicts:_qualifiers,purpose,...row}=unit;
-        rows.push({...row,clauseId,purpose,intentMembers:members.map(m=>({clauseId:m.id,purpose:m.expectedObservable,conditions:[...m.conditions],exceptions:[...m.exceptions]}))});
+        const clause: import('./purpose-contract').PurposeClause={id:clauseId,sourceRefs,canonicalRequirementIds:exact&&!purposeUnitComparisonWithheld(unit)?[...members[0].canonicalRequirementIds]:[],expectedObservable:unit.purpose,conditions:[],exceptions:[],obligation:members.some(c=>c.obligation==='ambiguous')?'ambiguous':members.some(c=>c.obligation==='required')?'required':'optional',evidenceNeed:exact?members[0].evidenceNeed:members.every(c=>c.evidenceNeed==='static')?'static':'behavioral'};
+        const {candidateClauseIds:_ids,readerPointMemberRefs:_memberRefs,qualifierVerdicts:_qualifiers,intentRelations,purpose,...row}=unit;
+        const sourceConflicts=intentRelations?.filter(pair=>pair.relation==='conflicting').map(({relation:_relation,...pair})=>pair);
+        rows.push({...row,clauseId,purpose,...(sourceConflicts?.length?{sourceConflicts}:{}),intentMembers:members.map(m=>({clauseId:m.id,purpose:m.expectedObservable,conditions:[...m.conditions],exceptions:[...m.exceptions]}))});
         return {id:goalId,sourceRefs,authority:sourceRefs.every(r=>spans.get(r)!.authority==='authoritative')?'authoritative' as const:'author_claim' as const,clauses:[clause]};
     });
     return {spec:{...original,goals},rows};

@@ -1,3 +1,4 @@
+import {purposeIntentScopeKey} from '@/lib/purpose-intent-comparison';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink, CircleCheck, CircleX, CircleHelp } from 'lucide-react';
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
@@ -79,6 +80,17 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     {!d.readerRow&&d.readerPresentation?<section className="report-primary-changes">{d.readerPresentation.title?<div>{d.changeSummary?<p>{d.readerPresentation.title.text}</p>:null}{refs(d.readerPresentation.title.evidenceRefs,{clauseId:c.clauseId,kind:'reader_title',index:0})}</div>:null}{d.readerPresentation.changes.map((b,i)=>readerBlock(c,b,'reader_change',i))}{d.readerPresentation.essentials.map((b,i)=>readerBlock(c,b,'reader_essential',i))}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.primaryDescriptions.length?<section className="report-primary-changes"><h4>{d.primaryKind==='change'?t.changes:t.relatedTests}</h4>{d.primaryDescriptions.map((item,i)=>description(c,item,d.primaryKind,i))}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.primaryTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.primaryTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
+    {c.sourceConflicts?.length?<section className="report-primary-changes" aria-label={t.intentConflict}>
+      {c.sourceConflicts.map(pair=><div className="report-claim" key={JSON.stringify([pair.memberId,purposeIntentScopeKey(pair)])}>
+        {[[pair.prBodySpanId,pair.prBodyMeaning],[pair.linkedIssueSpanId,pair.linkedIssueMeaning]].map(([id,meaning])=>{
+          const source=saved.authorReferences!.find(author=>author.id===id)!;
+          return <div key={id}><h4>{t.sourceKind[source.kind]}</h4><p>{meaning}</p>
+            <blockquote>{source.excerpt}</blockquote>
+            {source.url?<a href={source.url} target="_blank" rel="noopener noreferrer">{t.openOnGitHub}</a>:null}
+          </div>;
+        })}
+      </div>)}
+    </section>:null}
     {c.sourceNotes?.length?<PointNotes id={'source-notes-'+c.clauseId} keepOpen={false} label={t.sourceNotes}>{c.sourceNotes.map((note,i)=><div className="report-claim" key={i}><p>{contextLink('source',i,t.sourceNotes)??note.text}</p>{refs(note.evidenceRefs)}<ul>{note.sourceRefs.map(id=>{const a=saved.authorReferences!.find(a=>a.id===id)!;return <li key={id}>{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{t.sourceKind[a.kind]}</a>:<span>{t.sourceKind[a.kind]}</span>}<blockquote>{a.excerpt}</blockquote></li>;})}</ul></div>)}</PointNotes>:null}
     {d.unconfirmed.length?<section className="report-primary-changes report-unconfirmed"><h4>{t.unconfirmed}</h4>{d.unconfirmed.map((item,i)=>i<(c.unconfirmed?.length??0)?description(c,item,'unconfirmed',i,contextLink('unconfirmed',i,t.unconfirmed)):<div className="report-claim" key={'requirement-'+i}><p>{contextLink('unconfirmed',i,t.unconfirmed)??item.text}</p>{refs(item.evidenceRefs)}</div>)}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length?<div className="report-summary-evidence" aria-label={t.summaryEvidence}>{refs(d.summaryRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}

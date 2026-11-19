@@ -149,7 +149,7 @@ it('keeps the public writer error codes and records a closed rejection reason wi
   [v(w=>w.summary[0].from=[]),'schema',{blocks:1,keyword:'minItems',field:'from'}],
   [v(w=>w.summary[0].text='api_key=fixture_secret_value'),'secret_pattern',{blocks:1}],
   [v(w=>w.summary[0].text=LONG),'schema',{blocks:1,maxTextChars:601,keyword:'maxLength',field:'text'}],
-  [v(w=>w.summary[0].text=' leading space'),'unsafe_text',{blocks:1}],
+  [v(w=>w.summary[0].text='internal\nline'),'unsafe_text',{blocks:1}],
   [v(w=>w.summary[0].from.push({clauseId:A,address:'change:0'})),'duplicate_from',{blocks:1}],
   [v(w=>w.summary[0].from[1].address='scope:3'),'unknown_pair',{blocks:1}],
   [v(w=>{w.summary[0].from[0]={clauseId:B,address:'summary:0'};}),'unknown_pair',{blocks:1}]];
