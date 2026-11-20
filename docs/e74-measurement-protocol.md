@@ -1,0 +1,29 @@
+# E74 prospective measurement protocol
+
+Freeze the product commit, measurement harness and Git index, ordered inputs, and E72 blind rubric and grading artifacts before the first paid slot. Preserve the four E73 smoke inputs and all 50 main inputs in their original order. Record the exact expected provider, model, account, service tier and API operation.
+
+## Provider preflight and cost
+
+Before each episode, verify an official status report for the exact generation API, including the provider's reported scope and time. Verify the applicable official generation and count terms and current standard-tier prices for the pinned models, including cache and reasoning tokens. Use the E73 envelope. The official count endpoint counts the frozen generation input and schema, the application rejects input above 64,000 tokens, and the generation request limits output, including reasoning, to 32,768 tokens. Reserve using these bounds and the applicable worst-case input price, including the E73 1.25× cache-write multiplier, to cover a dispatch with no returned usage. Missing or inconclusive evidence leaves the episode unapproved.
+
+The cumulative cap is **20,000 KRW**, including both possible E74 episodes and the prior E73 carry of **11,895.520 KRW**. This carry includes 10,144.544 KRW in confirmed-usage estimates and 1,750.976 KRW in unresolved reservations. The opening headroom is 8,104.480 KRW. Keep estimates, unresolved holds and confirmed invoices distinct. Before every paid dispatch, including a retry, reserve its maximum possible exposure within the cumulative cap. A failed, canceled or interrupted dispatch with unknown usage keeps its reservation. A subsequent attempt or successful charge does not release the earlier hold. Stop if the next mandatory reservation would breach the cap.
+
+Confirm that the durable generation ledger is available before a paid run. Each generation attempt uses a separate reservation and settlement with one logical request ID. The first attempt's retry decision and measured backoff are durable, including an aborted wait. Local product verification used a PostgreSQL fixture. A remote database change requires separate approval.
+
+## Execution and restart
+
+Run smoke4, then main50. Advance when the current slot is terminal. A completion resets the consecutive-failure counter. Stop on the third consecutive terminal failure across both phases, a frozen input/code/index change, or a cumulative budget stop. Provider identity mismatches, source freshness unavailability and verified source changes remain failed slots. Record all completed, failed and unattempted slots. The qualifying model generation headers are 502, 503 and 504. The first response must be unconsumed. Wait on the 200 ms first exponential backoff, then at most one identical resend with its own admission under the original deadline. One logical generation makes one token-count request. The harness neither retries whole stages nor adds provider retry paths.
+
+An episode may restart at most once, only if it terminated on three consecutive failures, independent evidence attributes all three to a provider outage, and healthy recovery of the same API is verified. Retain the entire terminal episode. Freeze the same product, harness, ordered input set and rubric for the restart. Open a fresh episode ledger carrying all prior estimates and holds forward, then start at smoke1 and proceed through main50 under the same stopping rules. An unknown cause, any other stop, or lack of confirmed recovery leaves the episode terminal. Do not combine attempts across episodes for eligibility.
+
+## Acceptance and grading
+
+The beta requires at least **48 of 50** completed main reports, at most **one** incorrect source-fit judgment across all completed main reports, **zero** independent critical factual errors or omissions, and valid evidence for every positive row. The formal goal requires **zero** incorrect source-fit judgments with the other thresholds unchanged. Count wrong support and wrong contradiction once per scoped judgment and report the number of affected reports separately. Check every positive citation for issued identity, revision, range and substantive relevance. Report distinct undercalls separately and omit them from the wrong-fit total. Independent critical omissions and false explanations still count when established against fixed sources.
+
+After a full 50 main attempts, G1 and G2 independently blind-grade every completed main report using the original E72 rubric, including when completions are below 48. Seal their first top readings and original scores and flags. Reconcile disputes and material judgments against the fixed source and author spans. An episode that ends before all 50 main attempts has no blind grades.
+
+## Measurements
+
+Report smoke and main separately, and keep episode results separate. For model generation record the actual header counts by status, first 503 triggers, eligible 502/503/504 triggers, second dispatches, their terminal outcomes, and observed elapsed or aborted waits. Pair each wire attempt and settlement with its logical request ID. Give the appropriate denominators for trigger, retry and retry-success counts. Capture input collection and wait durations by substage where observed. Mark an unobserved wait or an unresolved reservation explicitly. Keep the normal breakdown of final report outcomes and completion limits.
+
+Retain the E73 rule observations for trimmed prose, applicable prior/current qualifier evidence and confirmed PR–issue intent conflicts, with unique saved-row joins, actual verdict changes and unresolved joins. Report visible unknown rows over all displayed rows in each applicable cohort and on the paired E72 inputs. Include distinct adjudicated undercalls when eligible for grading. A zero denominator leaves a rate undefined. B-1 and B-2 remain on hold.
