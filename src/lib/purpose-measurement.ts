@@ -1,9 +1,17 @@
+import type {PaidWireLedgerEvent} from './paid-budget';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash} from 'node:crypto';
 
 type Implementation = 'supports'|'contradicts'|'unknown';
 type Comparison = 'current'|'preservation'|'uncertain';
 export type PurposeIntentObservation={missing:boolean;ambiguous:boolean;confirmed:{memberId:string;prBodySpanId:string;linkedIssueSpanId:string}[]};
+export type PurposeGenerationStage='purpose'|'locate'|'assess'|'check'|'write';
+export type PurposeGenerationObservation =
+    | PaidWireLedgerEvent
+    | {transition:'headers';status:number}
+    | {transition:'retry_planned';status:number;plannedWaitMs:number}
+    | {transition:'retry_wait';status:number;waitMs:number;reason:'elapsed'|'aborted'}
+    | {transition:'finished';status?:number;reason:'processed'|'retry_planned'|'failed'};
 type MeasurementEvent =
     | {kind:'trim';variant:string;path:(string|number)[];normalizedHash:string;rowId?:string;readerRowPath?: (string|number)[]}
     | {kind:'spec';members:{goalIndex:number;clauseIndex:number;memberId:string}[]}
@@ -12,6 +20,7 @@ type MeasurementEvent =
        result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
     | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;intent?:PurposeIntentObservation}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
+    | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
     | {kind:'overflow'};
 export type PurposeMeasurementEvent = MeasurementEvent & {version:1};
 const scope = new AsyncLocalStorage<{emit:(event:PurposeMeasurementEvent)=>void;count:number}>();

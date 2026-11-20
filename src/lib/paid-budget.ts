@@ -1,5 +1,5 @@
 import {timeLocate} from './purpose-locate-timing';
-import {recordPurposeTimeout} from './purpose-timeout';
+import {checkPurposeDeadline,recordPurposeTimeout,untilSourceAbort} from './purpose-timeout';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { getControlPlaneSupabaseEnv } from './control-plane-supabase';
@@ -58,13 +58,14 @@ export async function withPaidAnalysis<T>(key: string, work: () => Promise<T>, m
   });
 }
 
-async function rpc(body: Record<string,unknown>): Promise<Record<string,unknown>> {
+async function rpc(body: Record<string,unknown>, endpoint='agentproof_paid_budget',deadline?:AbortSignal): Promise<Record<string,unknown>> {
   const config=getControlPlaneSupabaseEnv();
   if(!config.url || !config.serviceRoleKey)throw new PaidBudgetError('budget_store_unconfigured');
   try {
-    const response=await fetch(`${config.url.replace(/\/$/,'')}/rest/v1/rpc/agentproof_paid_budget`,{
+    const timeout=AbortSignal.timeout(5000);
+    const response=await fetch(`${config.url.replace(/\/$/,'')}/rest/v1/rpc/${endpoint}`,{
       method:'POST',headers:{'Content-Type':'application/json',apikey:config.serviceRoleKey,Authorization:`Bearer ${config.serviceRoleKey}`},
-      body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(5000)
+      body:JSON.stringify(body),cache:'no-store',signal:deadline?AbortSignal.any([deadline,timeout]):timeout
     });
     const result=await response.json();
     if(result && typeof result==='object' && result.allowed===false)throw new PaidBudgetError(['soft_stop','hard_pause','duplicate','unsupported_background'].includes(result.reason)?result.reason:'budget_unavailable');
@@ -72,6 +73,7 @@ async function rpc(body: Record<string,unknown>): Promise<Record<string,unknown>
     return result;
   } catch(error) {
     if(error instanceof PaidBudgetError)throw error;
+    deadline?.throwIfAborted();
     throw new PaidBudgetError('budget_store_unavailable');
   }
 }
@@ -111,16 +113,57 @@ function validateConfig(raw:unknown):BudgetConfig {
   return c;
 }
 
-export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'typesafe'|'deepseek';model:string;invoke:(signal:AbortSignal)=>Promise<T>;usage:(result:T)=>PaidUsage|null;admission?:PaidUsage;measurements?:ReviewMeasurementContext;deadlineSignal?:AbortSignal}):Promise<T> {
+const generationBudgetRpc='agentproof_paid_generation_budget';
+type GenerationDecision='processed'|'failed'|'retry_planned';
+export async function recordPaidGenerationRetryWait(callId:string,outcome:'elapsed'|'aborted',waitMs:number):Promise<void> {
+  const scope=scopes.getStore();
+  if(!scope)throw new PaidBudgetError('budget_scope_required');
+  try {
+    await rpc({p_action:'retry_wait',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_retry:{outcome,waitMs}},generationBudgetRpc);
+  }catch(error){
+    scope.failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');
+    throw scope.failure;
+  }
+}
+
+export type PaidWireLedgerEvent =
+  | {transition:'reserved';callId:string;reserveMilliKrw:number}
+  | {transition:'dispatched';callId:string}
+  | {transition:'settled';callId:string;reserveMilliKrw:number;chargeMilliKrw:number|null}
+  | {transition:'ledger_failed';callId:string;reason:'reserve'|'settle'|'retry_wait'};
+export async function paidProviderCall<T>(options:{
+  provider:'google'|'openai'|'typesafe'|'deepseek';model:string;
+  invoke:(signal:AbortSignal,markDispatched:()=>void)=>Promise<T>;usage:(result:T)=>PaidUsage|null;
+  admission?:PaidUsage;measurements?:ReviewMeasurementContext;deadlineSignal?:AbortSignal;
+  wireAttempt?:{
+    exposureCeiling:PaidUsage;
+    identity:{requestId:string;attempt:1|2;stage:'analysis'|'writer'};
+    settlement:()=>{decision:GenerationDecision;status:number|null};
+    observe:(event:PaidWireLedgerEvent)=>void;
+  };
+}):Promise<T> {
   const scope=scopes.getStore();
   if(!scope || scope.closed)throw new PaidBudgetError('budget_scope_required');
   if(scope.failure)throw scope.failure;
   const measurements=options.measurements??scope.measurements;
-  let price!:Price;
+  const {wireAttempt}=options;
+  const endpoint=wireAttempt?generationBudgetRpc:undefined;
+  const deadlineSignal=options.deadlineSignal;
+  const checkWireDeadline=()=>{if(wireAttempt&&deadlineSignal)checkPurposeDeadline(deadlineSignal);};
+  let price!:Price,reserve=0,dispatched=false;
   const callId=randomUUID();
+  const observe=(event:PaidWireLedgerEvent)=>{try{options.wireAttempt?.observe(event);}catch{/* Accounting does not depend on observers. */}};
+  const markDispatched=()=>{
+    if(dispatched)throw new PaidBudgetError('budget_wire_duplicate');
+    dispatched=true;
+    observe({transition:'dispatched',callId});
+  };
   try {
+    checkWireDeadline();
     await timeLocate('budget_reserve',()=>measureReviewAsync(measurements,'budget_reserve',async()=>{
-      scope.config ??= validateConfig((await rpc({p_action:'config'})).config);
+      const configRequest=()=>rpc({p_action:'config'},undefined,wireAttempt?deadlineSignal:undefined);
+      scope.config ??= validateConfig((await (wireAttempt&&deadlineSignal?untilSourceAbort(deadlineSignal,configRequest):configRequest())).config);
+      checkWireDeadline();
       price=scope.config.prices[`${options.provider}/${options.model}`];
       if(!price || typeof price.source!=='string' || !price.source.startsWith('https://'))throw new PaidBudgetError('budget_price_unconfigured');
       // TypeSafe's pinned model is input-billed; zero output cost is not missing usage.
@@ -133,19 +176,38 @@ export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'t
         price.source!=='https://api-docs.deepseek.com/quick_start/pricing/'||
         decimal(price.inputUsdPerMillion,6)<300000n||decimal(price.outputUsdPerMillion,6)<1200000n||
         options.admission?.input!==1048576||!token(options.admission.output)||options.admission.output<1||options.admission.output>DEEPSEEK_MAX_OUTPUT_TOKENS))throw new PaidBudgetError('budget_price_invalid');
-      const reserve=safeNumber(decimal(price.callReserveKrw,3));
+      reserve=safeNumber(decimal(price.callReserveKrw,3));
       if(reserve<=0)throw new PaidBudgetError('budget_reserve_invalid');
-      // Luna/Terra use the service's configured reservation estimate, not the output ceiling's cost.
-      // Actual usage is settled below, even when it exceeds that estimate; ledger stops still apply.
+      // Legacy Luna/Terra use the configured estimate. Strict generation also holds
+      // the maximum per-wire exposure below. Both settle verified actual usage.
       const serviceReservation=options.provider==='openai'&&(options.model==='gpt-6-luna'||options.model==='gpt-6.1-terra');
       if(options.admission && (!token(options.admission.input)||!token(options.admission.output)||
         (!serviceReservation&&reserve<calculateUsageMilliKrw(options.admission,price,scope.config.krwPerUsd))))throw new PaidBudgetError('budget_reserve_invalid');
       // Reserve the entire published 64k request ceiling; FX comes from the active config.
       if(options.provider==='typesafe'&&reserve<calculateUsageMilliKrw({input:64_000,output:0},price,scope.config.krwPerUsd))throw new PaidBudgetError('budget_reserve_invalid');
-      await rpc({p_action:'reserve',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_reserve:reserve,p_config:scope.config});
+      if(wireAttempt){
+        const ceiling=wireAttempt.exposureCeiling;
+        if(!token(ceiling.input)||!token(ceiling.output)||ceiling.input<(options.admission?.input??0)||ceiling.output<(options.admission?.output??0))
+          throw new PaidBudgetError('budget_reserve_invalid');
+        // Price unknown input at the previous experiment's worst-case 1.25× cache-write rate.
+        const weightedInput=Math.ceil(ceiling.input*5/4);
+        if(!token(weightedInput))throw new PaidBudgetError('budget_reserve_invalid');
+        reserve=Math.max(reserve,calculateUsageMilliKrw({input:weightedInput,output:ceiling.output},price,scope.config.krwPerUsd));
+      }
+      const reserveRequest=()=>rpc({
+        p_action:'reserve',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_reserve:reserve,p_config:scope.config,
+        ...(wireAttempt?{p_retry:wireAttempt.identity}:{}),
+      },endpoint,wireAttempt?deadlineSignal:undefined);
+      // If the deadline wins before a reserve receipt, a possibly accepted hold
+      // stays pending. No provider dispatch can follow an unacknowledged reserve.
+      if(wireAttempt&&deadlineSignal)await untilSourceAbort(deadlineSignal,reserveRequest);
+      else await reserveRequest();
       scope.started=true;
+      observe({transition:'reserved',callId,reserveMilliKrw:reserve});
     }));
   } catch(error) {
+    observe({transition:'ledger_failed',callId,reason:'reserve'});
+    if(wireAttempt&&deadlineSignal?.aborted&&error===deadlineSignal.reason)throw error;
     scope.failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');
     throw scope.failure;
   }
@@ -154,7 +216,7 @@ export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'t
   let done=false;
   const timeoutStarted=performance.now();
   // A caller-owned absolute deadline replaces the fixed call timer; its abort reason is kept as the cause.
-  const deadlineSignal=options.deadlineSignal,onDeadline=()=>controller.abort(deadlineSignal!.reason);
+  const onDeadline=()=>controller.abort(deadlineSignal!.reason);
   const timeout=deadlineSignal?undefined:setTimeout(()=>controller.abort(recordPurposeTimeout(new PaidBudgetError('budget_call_timeout'),'budget_call_timeout',CALL_TIMEOUT_MS,timeoutStarted)),CALL_TIMEOUT_MS);
   if(deadlineSignal?.aborted)onDeadline();else deadlineSignal?.addEventListener('abort',onDeadline,{once:true});
   let consecutiveCheckFailures=0;
@@ -175,21 +237,28 @@ export async function paidProviderCall<T>(options:{provider:'google'|'openai'|'t
     if(!done&&!controller.signal.aborted)timer=setTimeout(poll,PAUSE_POLL_MS);
   };
   timer=setTimeout(poll,PAUSE_POLL_MS);
-  let charge:number|null=null;
+  let charge:number|null=null,completed=false;
   try {
-    const result=await measureReviewAsync(measurements,'provider_transport',()=>Promise.race([
-      options.invoke(controller.signal),
-      new Promise<never>((_resolve,reject)=>controller.signal.addEventListener('abort',()=>reject(controller.signal.reason),{once:true}))
-    ]));
+    const result=await measureReviewAsync(measurements,'provider_transport',()=>untilSourceAbort(controller.signal,
+      ()=>options.invoke(controller.signal,markDispatched)));
     const usage=options.usage(result);
     charge=usage?calculateUsageMilliKrw(usage,price,scope.config!.krwPerUsd):null;
+    completed=true;
     return result;
   } finally {
     done=true;clearTimeout(timeout);deadlineSignal?.removeEventListener('abort',onDeadline);if(timer)clearTimeout(timer);
     // Missing usage, cancellation and provider/network failure retain the reservation.
     // A failed settlement also leaves the durable pending reservation in place.
-    try { await timeLocate('budget_settle',()=>measureReviewAsync(measurements,'budget_settle',()=>rpc({p_action:'settle',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_charge:charge}))); }
-    catch(error) { scope.failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');throw scope.failure; }
+    if(wireAttempt&&!dispatched)charge=0;
+    try {
+      const metadata=wireAttempt?.settlement();
+      const retry=metadata?{...metadata,decision:completed?metadata.decision:'failed',dispatched}:undefined;
+      await timeLocate('budget_settle',()=>measureReviewAsync(measurements,'budget_settle',()=>rpc({
+        p_action:'settle',p_run:scope.key,p_owner:scope.owner,p_call:callId,p_charge:charge,
+        ...(retry?{p_retry:retry}:{}),
+      },endpoint)));
+      observe({transition:'settled',callId,reserveMilliKrw:reserve,chargeMilliKrw:charge});
+    }catch(error) { observe({transition:'ledger_failed',callId,reason:'settle'});scope.failure=error instanceof PaidBudgetError?error:new PaidBudgetError('budget_unavailable');throw scope.failure; }
   }
 }
 

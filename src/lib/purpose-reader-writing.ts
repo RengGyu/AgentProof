@@ -10,7 +10,9 @@ import Ajv from 'ajv';
 import {purposeResponseText,boundedPurposeJson,purposeWireSchema,LUNA_PURPOSE_PROFILE} from './purpose-provider';
 import {readDeepSeekUsage,DEEPSEEK_PURPOSE_PROFILE} from './purpose-provider-deepseek';
 import type {PurposeReview} from './purpose-contract';
-import {assertPaidAnalysisScope,paidProviderCall,PaidBudgetError} from './paid-budget';
+import {paidPurposeGeneration} from './purpose-generation';
+import {untilSourceAbort} from './purpose-timeout';
+import {assertPaidAnalysisScope,PaidBudgetError} from './paid-budget';
 import {annotatePurposeFailure,annotatePurposeValidationFailure,closedProviderResponseMetadata,closedProviderFailure,type PurposeFailurePhase} from './purpose-failure';
 import type {LocateTimingAnchor} from './purpose-locate-timing';
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -237,10 +239,10 @@ export interface ReaderWritingResult {
  wallMs:number;
 }
 export type PurposeReaderWriter=(review:PurposeReview,signal:AbortSignal,sources?:readonly ReaderSource[])=>Promise<ReaderWritingResult>;
-/** One call inside the existing analysis scope and absolute deadline. No fallback, retry or independent timer. */
-export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof fetch;anchor?:LocateTimingAnchor;format?:ReaderWriterFormat;model?:ReaderModel;contractConfirmed?:boolean;changeFacts?:ChangeFactsContext;authorizePrivate?:(signal?:AbortSignal)=>Promise<boolean>}):PurposeReaderWriter {
+/** Generates reader prose inside the existing analysis scope and absolute deadline. */
+export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof fetch;anchor?:LocateTimingAnchor;format?:ReaderWriterFormat;model?:ReaderModel;contractConfirmed?:boolean;generationRetry?:boolean;changeFacts?:ChangeFactsContext;authorizePrivate?:(signal?:AbortSignal)=>Promise<boolean>}):PurposeReaderWriter {
  return async(review,signal,suppliedSource)=>{
-  const model=options.model??'deepseek-flash',started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
+  const model=options.model??'deepseek-flash',strictGeneration=options.generationRetry&&model===TERRA_READER_PROFILE.model,started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
   let outcome:'ok'|'failed'='failed';
   try{
    assertPaidAnalysisScope();signal.throwIfAborted();if(!options.apiKey.trim())throw new Error('purpose_key_missing');
@@ -254,13 +256,21 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
    phase='transport';
    const exchange=(async()=>{
     const fetchFn=options.fetchFn??fetch;
-    const authorize=async(active=signal)=>{active.throwIfAborted();if(options.authorizePrivate&&!await options.authorizePrivate(active))throw new Error('purpose_private_consent_required');active.throwIfAborted();};
+    const authorize=async(active=signal)=>{
+     active.throwIfAborted();
+     if(options.authorizePrivate){
+      const read=()=>options.authorizePrivate!(active);
+      if(!await (strictGeneration?untilSourceAbort(active,read):read()))throw new Error('purpose_private_consent_required');
+     }
+     active.throwIfAborted();
+    };
     let raw:any,luna:ReturnType<typeof prepareLunaReaderRequest>|undefined;
     if(model==='gpt-6-luna'||model==='gpt-6.1-terra'){
      const profile=model===TERRA_READER_PROFILE.model?TERRA_READER_PROFILE:LUNA_PURPOSE_PROFILE;
      luna=prepareLunaReaderRequest(f,signal,format,{...sourceOptions,model});const headers={'Content-Type':'application/json',Authorization:`Bearer ${options.apiKey}`};
      await authorize();phase='count';
-     const counted=await fetchFn('https://api.openai.com/v1/responses/input_tokens',{method:'POST',redirect:'error',signal,headers,body:luna.countBody});status=counted.status;
+     const countHeaders=()=>fetchFn('https://api.openai.com/v1/responses/input_tokens',{method:'POST',redirect:'error',signal,headers,body:luna!.countBody});
+     const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());status=counted.status;
      const count=await boundedPurposeJson(counted,signal);signal.throwIfAborted();
      if(!counted.ok)failureCode=closedProviderFailure(count);
      if(!counted.ok||count.model!==undefined&&count.model!==model||count.object!=='response.input_tokens'||!Number.isSafeInteger(count.input_tokens)||count.input_tokens<0||count.input_tokens>profile.maxInputTokens)throw new Error('purpose_token_count_unavailable');
@@ -275,13 +285,21 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
        return u;
       }catch{failureCode='purpose_usage_unconfirmed';return null;}
      };
-     const result=await paidProviderCall({provider:'openai',model,admission:{input:count.input_tokens,output:profile.maxOutputTokens},deadlineSignal:signal,invoke:async(budgetSignal)=>{
-      const joined=AbortSignal.any([signal,budgetSignal]);await authorize(joined);phase='transport';
-      const response=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',signal:joined,headers,body:luna!.generationBody});status=response.status;
-      const body=await boundedPurposeJson(response,joined);joined.throwIfAborted();
-      providerResponse=closedProviderResponseMetadata({status:body?.status,incompleteReason:body?.incomplete_details?.reason,inputTokens:body?.usage?.input_tokens,outputTokens:body?.usage?.output_tokens,totalTokens:body?.usage?.total_tokens,cachedInputTokens:body?.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body?.usage?.output_tokens_details?.reasoning_tokens});
-      return {ok:response.ok,body};
-     },usage:r=>{phase='usage';if(!r.ok){failureCode=closedProviderFailure(r.body)??'purpose_provider_http';return null;}const u=measured(r.body);return u?{input:u.input,output:u.output}:null;}});
+     const result=await paidPurposeGeneration({
+      stage:'write',model,signal,deadlineSignal:signal,admission:{input:count.input_tokens,output:profile.maxOutputTokens},
+      ...(strictGeneration?{retryExposureCeiling:{input:profile.maxInputTokens,output:profile.maxOutputTokens}}:{}),
+      authorize,
+      fetchHeaders:async joined=>{
+       phase='transport';
+       const response=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',signal:joined,headers,body:luna!.generationBody});
+       status=response.status;
+       return response;
+      },
+      process:async(response,joined)=>{
+       const body=await boundedPurposeJson(response,joined);joined.throwIfAborted();
+       providerResponse=closedProviderResponseMetadata({status:body?.status,incompleteReason:body?.incomplete_details?.reason,inputTokens:body?.usage?.input_tokens,outputTokens:body?.usage?.output_tokens,totalTokens:body?.usage?.total_tokens,cachedInputTokens:body?.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body?.usage?.output_tokens_details?.reasoning_tokens});
+       return {ok:response.ok,body};
+      },usage:r=>{phase='usage';if(!r.ok){failureCode=closedProviderFailure(r.body)??'purpose_provider_http';return null;}const u=measured(r.body);return u?{input:u.input,output:u.output}:null;}});
      if(!result.ok)throw new Error('purpose_provider_http');
      usage=measured(result.body)??undefined;if(!usage)throw new PaidBudgetError('purpose_usage_unconfirmed');
      raw=result.body;await authorize();
@@ -309,6 +327,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     if(presentation.status!=='ok')throw rejected('purpose_writer_cannot_write',{reason:'cannot_write',cannotWrite:presentation.reason});
     return {model,presentation,usage:usage!,wallMs:performance.now()-started};
    })();exchange.catch(()=>{});
+   if(strictGeneration){const result=await exchange;signal.throwIfAborted();outcome='ok';return result;}
    let onAbort=()=>{};
    const aborted=new Promise<never>((_resolve,reject)=>{onAbort=()=>reject(signal.reason);signal.addEventListener('abort',onAbort,{once:true});if(signal.aborted)onAbort();});aborted.catch(()=>{});
    try{const result=await Promise.race([exchange,aborted]);signal.throwIfAborted();outcome='ok';return result;}finally{signal.removeEventListener('abort',onAbort);}

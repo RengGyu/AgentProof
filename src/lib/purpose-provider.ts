@@ -2,13 +2,14 @@ import {comparableMemberSpans,compareAuthorSources,explicitlyRequiresPriorState,
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {assertPurposeLanguage} from './purpose-language';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {purposeDeadline} from './purpose-timeout';
+import {purposeDeadline,untilSourceAbort} from './purpose-timeout';
 import Ajv from 'ajv';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
 import {analysisDiagnostic,analysisHash,nextAnalysisDiagnosticCall} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
 import {annotatePurposeFailure, purposeFailureDiagnostic, closedProviderFailure, closedProviderResponseMetadata, type PurposeFailurePhase} from './purpose-failure';
-import { paidProviderCall, normalizePaidUsage, PaidBudgetError, assertPaidAnalysisScope } from './paid-budget';
+import {paidPurposeGeneration} from './purpose-generation';
+import { normalizePaidUsage, PaidBudgetError, assertPaidAnalysisScope } from './paid-budget';
 import { localizationRequestSchema } from './purpose-localization';
 import {directReportInput,directReportSchema,directReportNextSchema,parseDirectReportNext,projectDirectReport,type DirectReportPacket,type DirectReadProtocol,type DirectReportExamples} from './purpose-direct-report';
 import { purposeProposalSchema, purposeExploreRequestSchema, assessmentProposalSchema, checkerSchema, purposeHash, purposeFinalRequestSchema, parsePurposeFinalWire, parsePurposeUnitsWire, normalizePurposeExploreWire, purposeMemberQualifiers, purposeQualifierEvidenceForMember, type PurposeEvidence } from './purpose-contract';
@@ -220,6 +221,7 @@ export function createPurposeProvider(options: {
     model: 'gpt-6.1-sol' | 'gpt-6-luna' | 'gpt-6.1-terra';
     apiKey: string;
     contractConfirmed: boolean;
+    generationRetry?:boolean;
     fetchFn?: typeof fetch;
     authorizePrivate?: (signal?: AbortSignal) => Promise<boolean>;
     onDiagnostic?: (d: {
@@ -256,6 +258,7 @@ export function createPurposeProvider(options: {
         const text = { format: { type: 'json_schema', name: final ? 'purpose_final_v1' : `purpose_${request.stage}_v1`, strict: true, schema: purposeWireSchema(schema) }, verbosity: 'low' };
         // Exact same input/schema/settings for counting and generation; freeze the JSON strings before I/O.
         const fullProfile = options.model === LUNA_PURPOSE_PROFILE.model || options.model === 'gpt-6.1-terra';
+        const strictGeneration=options.generationRetry&&options.model===LUNA_PURPOSE_PROFILE.model;
         const maxOutputTokens = fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
         const countBody = JSON.stringify(common), generateBody = JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
@@ -266,12 +269,20 @@ export function createPurposeProvider(options: {
         // exploration still has its 60s call and 90s locate deadlines.
         const callerDeadline = fullProfile && request.flow === 'explore_final_v1' && (request.stage === 'purpose' || request.stage === 'assess');
         deadline=callerDeadline?{signal:parentSignal,dispose:()=>{}}:purposeDeadline(60000,'provider_timeout',parentSignal);const signal=deadline.signal;
-        const authorize = async () => {signal.throwIfAborted();if(options.authorizePrivate&&!await options.authorizePrivate(signal))throw new Error('purpose_private_consent_required');signal.throwIfAborted();};
+        const authorize=async(active=signal)=>{
+            active.throwIfAborted();
+            if(options.authorizePrivate){
+                const read=()=>options.authorizePrivate!(active);
+                if(!await (strictGeneration?untilSourceAbort(active,read):read()))throw new Error('purpose_private_consent_required');
+            }
+            active.throwIfAborted();
+        };
         await authorize();
         phase='count';
         analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash({model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
         const t = performance.now();
-        const counted = await fetchFn('https://api.openai.com/v1/responses/input_tokens', { method: 'POST', headers, body: countBody, signal, redirect: 'error' });
+        const countHeaders=()=>fetchFn('https://api.openai.com/v1/responses/input_tokens',{method:'POST',headers,body:countBody,signal,redirect:'error'});
+        const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());
         providerHTTPStatus=counted.status;
         const count = await boundedPurposeJson(counted, signal);
         const countMs = performance.now() - t;
@@ -282,32 +293,35 @@ export function createPurposeProvider(options: {
         await authorize();
         phase='budget'; providerHTTPStatus=null;
         const start = performance.now();
-        let transportMs = 0;
+        let transportMs = 0,transportStart=0;
         analysisDiagnostic('provider_budget','start',()=>({purposeStage:request.stage,counts:{call:diagnosticCall}}));
         // The pre-count only sizes the reservation. The provider's reported input is what is billed and settled,
         // so a different number is accepted as long as it stays inside the profile's input limit.
         const overInput = (tokens: unknown) => typeof tokens !== 'number' || tokens > LUNA_PURPOSE_PROFILE.maxInputTokens;
-        const result = await paidProviderCall({ provider: 'openai', model: options.model, admission: { input: count.input_tokens, output: maxOutputTokens }, ...(callerDeadline?{deadlineSignal:signal}:{}), invoke: async (budgetSignal) => {
-                const joined = AbortSignal.any([signal, budgetSignal]);
-                await authorize();
-                joined.throwIfAborted();
+        const result = await paidPurposeGeneration({
+            stage:request.stage,model:options.model,signal,admission:{input:count.input_tokens,output:maxOutputTokens},
+            ...(callerDeadline?{deadlineSignal:signal}:{}),
+            ...(strictGeneration?{retryExposureCeiling:{input:LUNA_PURPOSE_PROFILE.maxInputTokens,output:maxOutputTokens}}:{}),
+            authorize:strictGeneration?authorize:()=>authorize(),
+            fetchHeaders:async joined=>{
                 phase='transport';
-                const transportStart = performance.now();
+                transportStart=performance.now();
                 analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema)}}));
+                const response=await timeLocate('provider_transport',()=>fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers,body:generateBody,signal:joined,redirect:'error'}));
+                providerHTTPStatus=response.status;
+                return response;
+            },
+            process:async(response,joined)=>{
                 try {
-                    const response = await timeLocate('provider_transport',()=>fetchFn('https://api.openai.com/v1/responses', { method: 'POST', headers, body: generateBody, signal: joined, redirect: 'error' }));
-                    providerHTTPStatus=response.status;
                     if(!response.ok)failureCode='purpose_provider_http';
-                    const body=await timeLocate('provider_body',()=>boundedPurposeJson(response, joined));
+                    const body=await timeLocate('provider_body',()=>boundedPurposeJson(response,joined));
                     providerResponse=closedProviderResponseMetadata({status:body.status,incompleteReason:body.incomplete_details?.reason,inputTokens:body.usage?.input_tokens,outputTokens:body.usage?.output_tokens,totalTokens:body.usage?.total_tokens,cachedInputTokens:body.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body.usage?.output_tokens_details?.reasoning_tokens});
                     analysisDiagnostic('provider_generate',response.ok?'success':'failure',()=>({purposeStage:request.stage,counts:{call:diagnosticCall,status:response.status,transportMs:performance.now()-transportStart,inputTokens:body.usage?.input_tokens,outputTokens:body.usage?.output_tokens,reasoningTokens:body.usage?.output_tokens_details?.reasoning_tokens??null},hashes:{common:analysisHash(countBody),responseModel:analysisHash(body.model)}}));
                     if(!response.ok)failureCode=closedProviderFailure(body)??'purpose_provider_http';
-                    return { ok: response.ok, body };
-                }
-                finally {
-                    transportMs = performance.now() - transportStart;
-                }
-            }, usage: r => {
+                    return {ok:response.ok,body};
+                }finally{transportMs=performance.now()-transportStart;}
+            },
+            usage:r=>{
                 phase='usage';
                 const u = r.body.usage, detail = u?.input_tokens_details;
                 failureCode=!r.ok?(closedProviderFailure(r.body)??'purpose_provider_http'):r.body.model!==options.model?'purpose_model_mismatch':overInput(u?.input_tokens)?'purpose_usage_unconfirmed':detail?.cached_tokens!==0||detail?.cache_write_tokens!==0?'purpose_cache_usage_unconfirmed':undefined;

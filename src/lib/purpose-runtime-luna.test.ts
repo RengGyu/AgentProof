@@ -154,3 +154,103 @@ it('keeps the profile request hash equal to the verified lab profile and preserv
  expect(createHash('sha256').update(JSON.stringify(profile)).digest('hex')).toBe('f318025a0b42c63c3f89f0af529760eebd77bf402aae16fe6878b9095851d0c5');
  expect(purposeProviderInput(req)[0].role).toBe('developer');
 });
+
+it.each([502,503,504])('retries the exact Luna request and a Terra writer request once on eligible headers (%i)',async status=>{
+ const path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()',head='a'.repeat(40),base='b'.repeat(40);
+ const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+ const actions=remoteBudget(),remote=purposeRuntimeFetch(fetch,'owner/repo',path,{onBudget:b=>actions.push(b)});
+ const wire=new Map<string,RequestInit[]>(),counts:string[]=[],unread:ReturnType<typeof vi.fn>[]=[];
+ vi.stubGlobal('fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{
+  if(!String(url).startsWith('https://api.openai.com/'))return remote(url,init);
+  const body=JSON.parse(String(init?.body)),q=JSON.parse(body.input[1].content);
+  const key=q.stage??'write';
+  if(String(url).endsWith('/input_tokens'))counts.push(key);
+  else{
+   const attempts=wire.get(key)??[];
+   attempts.push(init!);wire.set(key,attempts);
+   if(attempts.length===1&&(key==='purpose'||key==='write')){
+    const response=new Response('ambiguous',{status});
+    unread.push(vi.spyOn(response.body!,'getReader'));
+    return response;
+   }
+  }
+  return remote(url,init);
+ });
+ const observed:PurposeMeasurementEvent[]=[];
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input});
+ const result=await withPurposeMeasurement(e=>observed.push(e),()=>withPaidAnalysis('retry-runtime',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
+ expect(result.report.purposeReview?.readerWriting?.model).toBe('gpt-6.1-terra');
+ expect(counts).toEqual(['purpose','locate','locate','assess','write']);
+ for(const stage of ['purpose','write']){
+  const [first,second]=wire.get(stage)!;
+  expect(second.body).toBe(first.body);
+  expect(second.headers).toEqual(first.headers);
+  expect(second.method).toBe(first.method);
+  expect(second.redirect).toBe(first.redirect);
+  expect(second.signal).not.toBe(first.signal);
+  const events=observed.filter(e=>e.kind==='generation').filter(e=>e.stage===stage);
+  const requests=new Set(events.map(e=>e.requestId));expect(requests.size).toBe(1);
+  const ordered=events.map(e=>[e.attempt,e.transition]);
+  expect(ordered).toEqual([[1,'reserved'],[1,'dispatched'],[1,'headers'],[1,'retry_planned'],[1,'settled'],[1,'finished'],[1,'retry_wait'],[2,'reserved'],[2,'dispatched'],[2,'headers'],[2,'settled'],[2,'finished']]);
+  expect(events).toContainEqual(expect.objectContaining({transition:'retry_wait',status,reason:'elapsed',waitMs:expect.any(Number)}));
+  const reserve=actions.filter(a=>a.p_action==='reserve'&&requests.has(a.p_retry?.requestId));
+  expect(reserve).toHaveLength(2);expect(reserve[0].p_call).not.toBe(reserve[1].p_call);
+  expect(actions).toContainEqual(expect.objectContaining({p_action:'settle',p_call:reserve[0].p_call,p_charge:null,p_retry:{decision:'retry_planned',status,dispatched:true}}));
+  expect(actions).toContainEqual(expect.objectContaining({p_action:'settle',p_call:reserve[1].p_call,p_charge:expect.any(Number)}));
+ }
+ for(const reader of unread)expect(reader).not.toHaveBeenCalled();
+});
+
+it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed','terminal-503','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'] as const)('blocks additional generation outside the bounded header rule (%s)',async kind=>{
+ const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'};
+ const actions=remoteBudget(),budget=fetch,deadline=purposeDeadline(kind==='deadline'?100:kind==='retry-reserve-deadline'?600:3500,'analysis_deadline');
+ let calls=0,counts=0;
+ vi.stubGlobal('fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{
+  const target=String(url);
+  if(!target.startsWith('https://api.openai.com/')){
+   const body=JSON.parse(String(init?.body));
+   if(kind==='retry-reserve-deadline'&&body.p_retry?.attempt===2){
+    actions.push(body);return new Promise<Response>(()=>{});
+   }
+   if((kind==='denied-retry'&&body.p_retry?.attempt===2)||(kind==='ledger-wait-failure'&&body.p_action==='retry_wait')){
+    actions.push(body);return Response.json({allowed:false,reason:'hard_pause'});
+   }
+   return budget(url,init);
+  }
+  if(target.endsWith('/input_tokens')){
+   counts++;return Response.json({object:'response.input_tokens',model:'gpt-6-luna',input_tokens:100});
+  }
+  calls++;
+  if(kind==='transport-timeout')throw new DOMException('unknown send state','TimeoutError');
+  if(kind==='malformed')return new Response('malformed');
+  if(kind==='consumed'){
+   const response=new Response('{}',{status:503});await response.text();return response;
+  }
+  return Response.json({error:{code:'fixture'}},{status:typeof kind==='number'?kind:503});
+ });
+ try{
+  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input});
+  const error=await withPaidAnalysis('bounded-retry-'+kind,()=>options.provider!(req,deadline.signal)).catch(e=>e);
+  expect(error).toBeInstanceOf(Error);
+  expect(calls).toBe(kind==='terminal-503'?2:1);
+  expect(counts).toBe(1);
+  const decisions=actions.filter(a=>a.p_action==='settle').map(a=>[a.p_retry.decision,a.p_charge]);
+  if(kind==='terminal-503')expect(decisions).toEqual([['retry_planned',null],['processed',null]]);
+  if(kind==='deadline'){
+   expect(purposeTimeoutMetadata(error)?.timeoutOrigin).toBe('analysis_deadline');
+   expect(actions.find(a=>a.p_action==='retry_wait')?.p_retry).toMatchObject({outcome:'aborted',waitMs:expect.any(Number)});
+  }
+  if(kind==='retry-reserve-deadline'){
+   expect(purposeTimeoutMetadata(error)?.timeoutOrigin).toBe('analysis_deadline');
+   expect(actions.find(a=>a.p_action==='retry_wait')?.p_retry.outcome).toBe('elapsed');
+   expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(2);
+  }
+  if(kind==='ledger-wait-failure'||kind==='denied-retry')expect(error).toMatchObject({code:'hard_pause'});
+  if(!['terminal-503','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'].includes(String(kind))){
+   expect(actions.some(a=>a.p_action==='retry_wait')).toBe(false);
+   expect(decisions).toHaveLength(1);
+   expect(decisions[0][1]).toBeNull();
+  }
+ }finally{deadline.dispose();}
+});
