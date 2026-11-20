@@ -8,7 +8,7 @@ E74 제품의 생성 재시도를 같은 입력으로 한 번 관찰한다. G1�
 |---|---|
 | 제품 | `ec67242291f89bb5f38a4f2c813c524c48e2c234`, Git 트리 `363b0b4f806b70dfcc7209ff26743f1a58cac02b` |
 | 실측 인덱스 | E74와 같은 분리된 측정 작업 트리, 문서 포함 HEAD `8096c7f428e2d27b3e721744e3094e20740f9bdc`, 인덱스 SHA-256 `a19d5368faabb19efdd3fed4f75fd26877d6caa9a46b34ae00953895518d093a` |
-| E75 측정기 | 실행 목록 `fa2c6a13f0686e1c1a183d7ab6f7fc933d9f6591ca9ed6fcce8266dd90b68f79`, 비공개 실행 파일 목록 `b218399984bad94ddcd7edde8fc9b2bd116cdca2c645e351092091945423d80b` |
+| E75 측정기 | 실행 목록 `3ea0d6bf37d94dfcec1af19198cc7298d0d7516be87b0f7c2cd8d431ff0a1c59`, 비공개 실행 파일 목록 `b218399984bad94ddcd7edde8fc9b2bd116cdca2c645e351092091945423d80b` |
 | 변경 범위 | 지정한 `correction.patch` SHA-256 `d2af183d7ab479000491848be8f54b2f51cfb7e5ef5a07c0281e7b2c9d25350e`와 결과 집계의 측정기 내부 오류 즉시 중단 |
 | 입력 | `cases.json` SHA-256 `8f389470896ed7c11d7a911bf76cc9c3f6da962a9cd915ca4a65df029aeccaea`, 전체 순서 `run-plan.json` SHA-256 `e434542b1252a47b80f6f365f7b0f41dcefdcfb91c41778877ab4b02aa70cc36` |
 | 순서 | 스모크 01–04, 본 01–13 → 15–39 → 41–52. E74에서 제외한 14·40을 건너뛰어 본 50건이다. 각 ID·case·반복 번호·reportId는 같은 순서 파일로 고정한다. |
