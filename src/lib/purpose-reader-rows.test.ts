@@ -118,6 +118,10 @@ it.each(['ko','en'] as const)('gives result, conditions and details separate job
  expect(text).toContain(locale==='ko'?'자체가 요청된 변경이면 그것이 핵심 결과':'are themselves requested changes, they are core results');
  expect(text).toContain(locale==='ko'?'인용 자료가 보여 주는 한정만':'Use limits shown by the cited material');
  expect(text).toContain(locale==='ko'?'빠지면 거짓이 되는 조건·부정·수치':'needed for result to be true on its own');
+ expect(text).toContain(locale==='ko'?'확인된 부분이나 정적 테스트가 단언하는 결과':'describe that part or what a static test asserts');
+ expect(text).toContain(locale==='ko'?'미확인 범위는 이를 뒷받침하는 주소와 함께':'unconfirmed scope that changes the meaning, with the addresses');
+ expect(text).toContain(locale==='ko'?'근거에 충실하게 쓸 수 없을 때만 cannot_write':'Return cannot_write only when a supplied unit cannot be written faithfully');
+
  for(const format of ['units','summary'] as const){const other=JSON.parse(prepareWriter(f,sig,format).bodyJson);expect(other.input[0].content).not.toContain('details:');expect(other.input[1].content).toBe(JSON.stringify(f.view));}
 });
 
