@@ -1,3 +1,4 @@
+import {sourceFileLines} from './source-file-lines';
 import {PURPOSE_DIFF_LIMITATIONS} from './purpose-summary';
 import { redactSecretsPreservingLines, redactSourceSecretsPreservingLines } from './redact';
 import type { PullRequestInput } from './types';
@@ -103,7 +104,7 @@ export function createGitHubPurposeReader(input: PullRequestInput, options: {
     const fetchFn = options.fetchFn ?? fetch;
     let largeRead = false, totalBytes = 0, attempts = 0;
     return async (req, signal) => {
-        if (!repo || !safePurposePath(req.path) || req.endLine < req.startLine || req.endLine - req.startLine >= 80 || req.revision !== (req.side === 'head' ? input.sourceProvenance?.headSha : input.sourceProvenance?.baseSha) || !/^[a-f0-9]{40}$/.test(req.revision) || attempts++ >= 8)
+        if (!repo || !safePurposePath(req.path) || req.startLine < 1 || req.endLine < req.startLine || req.endLine - req.startLine >= 80 || req.revision !== (req.side === 'head' ? input.sourceProvenance?.headSha : input.sourceProvenance?.baseSha) || !/^[a-f0-9]{40}$/.test(req.revision) || attempts++ >= 8)
             return null;
         signal.throwIfAborted();
         const url = `https://api.github.com/repos/${repo[1]}/${repo[2]}/contents/${req.path.split('/').map(encodeURIComponent).join('/')}?ref=${req.revision}`;
@@ -152,15 +153,16 @@ export function createGitHubPurposeReader(input: PullRequestInput, options: {
             await reader.cancel().catch(() => { });
         }
         prefix = prefix.replace(/\r\n?/g, '\n');
-        const lines = prefix.split('\n');
-        if (!complete && lines.length <= req.endLine || complete && lines.length < req.endLine)
+        const lines = sourceFileLines(prefix);
+        if (req.startLine > lines.length || !complete && req.endLine > lines.length)
             return null;
+        const endLine = Math.min(req.endLine, lines.length);
         // An open PEM at the stream boundary cannot be safely masked by a complete-block regex.
         const begins = [...prefix.matchAll(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g)].length, ends = [...prefix.matchAll(/-----END [A-Z ]*PRIVATE KEY-----/g)].length;
         if (begins !== ends)
             return null;
-        const rawWindow = lines.slice(req.startLine - 1, req.endLine).join('\n'), content = redactSourceSecretsPreservingLines(prefix, req.path).split('\n').slice(req.startLine - 1, req.endLine).join('\n');
-        return { path: req.path, revision: req.revision, content, startLine: req.startLine, complete: true, rawWindowHash: purposeContentHash(rawWindow), bytesRead };
+        const rawWindow = lines.slice(req.startLine - 1, endLine).join('\n'), content = sourceFileLines(redactSourceSecretsPreservingLines(prefix, req.path)).slice(req.startLine - 1, endLine).join('\n');
+        return { path: req.path, revision: req.revision, content, startLine: req.startLine, endLine, complete: true, rawWindowHash: purposeContentHash(rawWindow), bytesRead };
     };
 }
 async function readBounded(response: Response, cap: number, signal: AbortSignal) { const reader = response.body?.getReader(); if (!reader)

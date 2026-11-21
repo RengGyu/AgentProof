@@ -292,7 +292,7 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 guard();
                 const b = await repository.controlSource(f.id);
                 if (b)
-                    source.push({ path: f.path, headSha: f.revision, content: b.content });
+                    source.push({ path: f.path, headSha: f.revision, content: b.complete ? b.content : b.content + '\n' });
             }
             const chosen = await extractReviewSnippets(source, terms);
             if (chosen.limitations.length)
@@ -320,7 +320,8 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                     const source = await repository.controlSource(target.id);
                     if (!source)
                         continue;
-                    const end = Math.min(80, source.content.split('\n').length);
+                    const end = Math.min(80, source.lines.length);
+                    if (!end) continue;
                     await repository.collector.read({ path: target.path, side: 'head', startLine: 1, endLine: end, clauseId: first, reason: 'Structural import/test path candidate' });
                 }
             }

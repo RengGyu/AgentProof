@@ -1,3 +1,4 @@
+import {sourceFileLines} from './source-file-lines';
 import ts from "typescript";
 import path from "node:path";
 import { PaidBudgetError } from "./paid-budget";
@@ -12,6 +13,7 @@ export type PurposeSourceReader = (request: PurposeReadRequest & {
     content: string;
     complete: boolean;
     startLine?: number;
+    endLine?: number;
     rawWindowHash?: string;
     bytesRead?: number;
 } | null>;
@@ -53,16 +55,20 @@ export function createPurposeCollector(input: PullRequestInput, reader?: Purpose
             bytes += size;
             if (size > (blob.startLine === undefined ? 256 * 1024 : 2 * 1024 * 1024) || bytes > 4 * 1024 * 1024)
                 return limit('source_budget');
-            const raw = blob.content.replace(/\r\n?/g, '\n'), rawLines = raw.split('\n');
-            const offset = blob.startLine ?? 1;
-            if (offset > req.startLine || req.endLine > rawLines.length + offset - 1)
+            const raw = blob.content.replace(/\r\n?/g, '\n');
+            const split = blob.startLine === undefined ? sourceFileLines : (text: string) => text.split('\n');
+            const rawLines = split(raw), offset = blob.startLine ?? 1, lastLine = offset + rawLines.length - 1;
+            // A known complete source may clamp at EOF. Existing range-only readers
+            // must cover the requested interval unless they report the actual bound.
+            const endLine = blob.startLine === undefined || blob.endLine !== undefined ? Math.min(req.endLine, lastLine) : req.endLine;
+            if (offset > req.startLine || endLine < req.startLine || endLine > lastLine || blob.endLine !== undefined && blob.endLine !== lastLine)
                 return limit('interval_unavailable');
             // Redact complete bounded blob first, so a secret crossing the selected boundary cannot escape.
-            const content = redactSourceSecretsPreservingLines(raw, req.path).split('\n').slice(req.startLine - offset, req.endLine - offset + 1).join('\n');
+            const content = split(redactSourceSecretsPreservingLines(raw, req.path)).slice(req.startLine - offset, endLine - offset + 1).join('\n');
             if (Buffer.byteLength(content) > 8000)
                 return limit('artifact_budget');
-            const rawHash = blob.rawWindowHash ?? purposeContentHash(rawLines.slice(req.startLine - offset, req.endLine - offset + 1).join('\n')), contentHash = purposeContentHash(content);
-            const e: PurposeEvidence = { id: `pe_${purposeHash([input.url, req.path, revision, req.side, req.startLine, req.endLine, rawHash, contentHash]).slice(0, 24)}`, repositoryHash: purposeHash(input.url), path: req.path, revision, side: req.side, startLine: req.startLine, endLine: req.endLine, rawHash, contentHash, content, completeness: 'complete_interval', collection: 'exact_blob', clauseIds: [req.clauseId] };
+            const rawHash = blob.rawWindowHash ?? purposeContentHash(rawLines.slice(req.startLine - offset, endLine - offset + 1).join('\n')), contentHash = purposeContentHash(content);
+            const e: PurposeEvidence = { id: `pe_${purposeHash([input.url, req.path, revision, req.side, req.startLine, endLine, rawHash, contentHash]).slice(0, 24)}`, repositoryHash: purposeHash(input.url), path: req.path, revision, side: req.side, startLine: req.startLine, endLine, rawHash, contentHash, content, completeness: 'complete_interval', collection: 'exact_blob', clauseIds: [req.clauseId] };
             // Imports are locators only; resolve no dynamic imports and execute nothing.
             if(/\.[cm]?[jt]sx?$/.test(req.path))for(const ref of ts.preProcessFile(content,true,false).importedFiles){
                 if(!ref.fileName.startsWith('.'))continue;

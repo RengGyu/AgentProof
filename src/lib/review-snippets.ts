@@ -1,3 +1,4 @@
+import {sourceFileLines} from './source-file-lines';
 import { redactSecretsPreservingLines } from './redact';
 import { createHash } from 'crypto';
 import { recordReviewEvidence, reviewArtifactId, reviewFileId, type ReviewMeasurementContext } from './review-navigation-diagnostics';
@@ -32,8 +33,8 @@ export async function extractReviewSnippets(files:ReadFile[],goals:GoalHint[],me
   if(Buffer.byteLength(file.content)>REVIEW_FILE_BYTES){recordReviewEvidence(measurements,'read',{fileId:reviewFileId(file.path,file.headSha),bytes:Buffer.byteLength(file.content),reason:'file_budget_exceeded'});limitations.add('retrieval_file_budget_exceeded');continue;}
   // Masking can remove delimiters (for example password=password)), so use the
   // transient original only for boundaries. Matching, budgets and output stay redacted.
-  const sourceContent=file.content.replace(/\r\n?/g,'\n'),sourceLines=sourceContent.split('\n');
-  const content=redactSecretsPreservingLines(sourceContent),lines=content.split('\n');
+  const sourceContent=file.content.replace(/\r\n?/g,'\n'),sourceLines=sourceFileLines(sourceContent);
+  const content=redactSecretsPreservingLines(sourceContent),lines=sourceFileLines(content);
   let ranges:Range[]=[];
   const oversizedSymbols:Range[]=[];
   if(/\.[cm]?[jt]sx?$/.test(file.path)){

@@ -1,3 +1,4 @@
+import {sourceFileLines} from './source-file-lines';
 import {isPurposeImplementationPath} from './purpose-file-role';
 import {checkPurposeDeadline, purposeDeadline} from './purpose-timeout';
 import {startPurposeSourceTiming, type PurposeSourceReason, type PurposeSourceTimingSink} from './purpose-source-timing';
@@ -32,6 +33,7 @@ export interface PurposeRepositoryBackend {
         path: string;
         revision: string;
         blobSha: string;
+        /** A partial blob contains complete lines joined without a final terminator. */
         content: string;
         complete: boolean;
         bytesRead: number;
@@ -67,7 +69,8 @@ type Directory = {
 };
 type Loaded = {
     file: File;
-    raw: string;
+    rawLines: string[];
+    lines: string[];
     content: string;
     complete: boolean;
     source?: ts.SourceFile;
@@ -189,7 +192,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         if (cache.has(f.id)) {
             const previous = await cache.get(f.id)!;
             await authorize(active);
-            if (!previous || previous.complete || previous.content.split('\n').length >= endLine) {analysisDiagnostic('cache','reused',()=>({hashes:{path:analysisHash(f.path),head:analysisHash(f.revision)},counts:{cacheHits:1,endLine},reason:previous?.complete?'complete':'partial'}));return previous;}
+            if (!previous || previous.complete || previous.lines.length >= endLine) {analysisDiagnostic('cache','reused',()=>({hashes:{path:analysisHash(f.path),head:analysisHash(f.revision)},counts:{cacheHits:1,endLine},reason:previous?.complete?'complete':'partial'}));return previous;}
             // A cached prefix is not the complete blob. A wider explicit request spends another read.
             cache.delete(f.id);
         }
@@ -251,7 +254,9 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                         readStops.set(f.id, 'source_redaction_incomplete');
                         return null;
                     }
-                    const b: Loaded = { file: f, raw, content: redactSourceSecretsPreservingLines(raw, f.path), complete: blob.complete };
+                    const content = redactSourceSecretsPreservingLines(raw, f.path);
+                    const split = blob.complete ? sourceFileLines : (text: string) => text.split('\n');
+                    const b: Loaded = { file: f, rawLines: split(raw), lines: split(content), content, complete: blob.complete };
                     readStops.delete(f.id);
                     loaded.set(f.id, b);
                     sourceVersion++;
@@ -298,7 +303,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
     }
     function materialize(b: Loaded, start: number, end: number, clauseId: string, expand = false, maxEvidenceBytes?: number) {
         guard();
-        const lines = b.content.split('\n');
+        const lines = b.lines;
         if (start < 1 || end < start || start > lines.length || end > lines.length && !b.complete)
             return null;
         end = Math.min(end, lines.length);
@@ -316,7 +321,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             if (unit) {
                 const a = s.getLineAndCharacterOfPosition(unit.getStart(s)).line + 1, z = s.getLineAndCharacterOfPosition(unit.getEnd()).line + 1;
                 // Expansion may add context but must never remove any requested source line.
-                const expandedStart = Math.min(start, a), expandedEnd = Math.max(end, z);
+                const expandedStart = Math.min(start, a), expandedEnd = Math.min(lines.length, Math.max(end, z));
                 if (expandedEnd - expandedStart < 80 && Buffer.byteLength(lines.slice(expandedStart - 1, expandedEnd).join('\n')) <= 8000) {
                     start = expandedStart;
                     end = expandedEnd;
@@ -346,7 +351,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             limit('localization_packet_budget');
             return null;
         }
-        const rawHash = purposeContentHash(b.raw.split('\n').slice(start - 1, end).join('\n')), contentHash = purposeContentHash(content);
+        const rawHash = purposeContentHash(b.rawLines.slice(start - 1, end).join('\n')), contentHash = purposeContentHash(content);
         const id = 'pe_' + purposeHash([input.url, b.file.path, b.file.revision, b.file.side, start, end, rawHash, contentHash]).slice(0, 24);
         let e = candidates.find(x => x.id === id);
         if (!e) {
@@ -423,9 +428,9 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             if (!b)
                 return { evidence: [], resolution: 'source_unavailable', reason: readStops.get(target.id) ?? 'source_unavailable', capabilities: capabilities() };
             if (a.view === 'outline')
-                return { path: target.path, lineCount: b.complete ? b.content.split('\n').length : null, occurrences: symbols(b), complete: b.complete, evidence: [], capabilities: capabilities(b) };
+                return { path: target.path, lineCount: b.complete ? b.lines.length : null, occurrences: symbols(b), complete: b.complete, evidence: [], capabilities: capabilities(b) };
             const selected = materialize(b, o?.startLine ?? a.startLine, o?.endLine ?? a.endLine, a.clauseId, Boolean(o));
-            return { lineCount: b.complete ? b.content.split('\n').length : null, evidence: selected ? [selected.evidence] : [], unitCompleteness: selected?.unitCompleteness ?? 'range_unavailable', requested: {startLine: a.startLine, endLine: a.endLine}, returned: selected ? [{startLine: selected.evidence.startLine, endLine: selected.evidence.endLine}] : [], capabilities: capabilities(b) };
+            return { lineCount: b.complete ? b.lines.length : null, evidence: selected ? [selected.evidence] : [], unitCompleteness: selected?.unitCompleteness ?? 'range_unavailable', requested: {startLine: a.startLine, endLine: a.endLine}, returned: selected ? [{startLine: selected.evidence.startLine, endLine: selected.evidence.endLine}] : [], capabilities: capabilities(b) };
         }
         if (a.kind === 'definition') {
             if (!o)
@@ -449,7 +454,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                     continue;
                 exposed.add(x.id);
                 if (a.kind === 'searchText') {
-                    const lines = b.content.split('\n');
+                    const lines = b.lines;
                     for (let i = 0; i < lines.length && hits.length < 16; i++)
                         if (lines[i].includes(a.literal))
                             hits.push({ fileId: x.id, path: x.path, startLine: i + 1, endLine: i + 1, resolution: 'literal_only' });
@@ -555,7 +560,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             const b=await load(file!,1000000,active);
             active.throwIfAborted();
             if (!b) return {evidence:[],resolution:'source_unavailable',reason:readStops.get(file!.id)??'source_unavailable'};
-            const hits=b.content.split('\n').flatMap((line,i)=>line.includes(action.literal)?[{fileId:file!.id,startLine:i+1,endLine:i+1}]:[]).slice(0,16);
+            const hits=b.lines.flatMap((line,i)=>line.includes(action.literal)?[{fileId:file!.id,startLine:i+1,endLine:i+1}]:[]).slice(0,16);
             await authorize(active);
             return {evidence:[],resolution:'literal_only',hits,complete:b.complete};
         }

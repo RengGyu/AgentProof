@@ -253,7 +253,11 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
                                 content += decoder.decode(value, { stream: true });
                                 return large && content.split('\n').length > endLine;
                             });
-                            if (reachedLine) return {content: content.slice(0, content.lastIndexOf('\n')), complete: false};
+                            if (reachedLine) {
+                                const terminator = content.lastIndexOf('\n');
+                                const end = content[terminator - 1] === '\r' ? terminator - 1 : terminator;
+                                return {content: content.slice(0, end), complete: false};
+                            }
                         }
                     }));
                 await checks('blob_checks', signal, () => authorize(signal));

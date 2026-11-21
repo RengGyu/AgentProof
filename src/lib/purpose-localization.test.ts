@@ -463,3 +463,26 @@ it('summarizes actual localization rounds and compiler-backed source read time w
   const events=sink.mock.calls.filter(c=>c[0]==='agentproof_locate_timing').map(c=>JSON.parse(String(c[1])));expect(events).toHaveLength(1);expect(events[0]).toMatchObject({pullRequestNumber:1,outcome:'success',totalMs:35});expect(events[0].operations).toEqual(expect.arrayContaining([expect.objectContaining({round:0,operation:'round_invoke',inclusiveMs:20}),expect.objectContaining({round:0,operation:'source_read',inclusiveMs:10,completed:1}),expect.objectContaining({round:1,operation:'round_invoke',inclusiveMs:5})]));expect(JSON.stringify(events)).not.toMatch(/src\/start|dispatch|retain|Preserve/);
  }finally{r.dispose();sink.mockRestore();vi.useRealTimers();}
 });
+
+it.each([
+ ['no final newline', 'first\n\nlast', ['first', '', 'last']],
+ ['one final newline', 'first\n\nlast\n', ['first', '', 'last']],
+ ['CRLF with a real trailing blank', 'first\r\n\r\nlast\r\n\r\n', ['first', '', 'last', '']],
+ ['blank-only', '\n\n', ['', '']],
+ ['empty', '', []],
+] as const)('issues and reports only physical lines for %s', async (_name, content, lines) => {
+ const r=await repo(fixture({'src/start.ts':content})),f=r.initial().changed.find(x=>x.side==='head')!;
+ try {
+  const outline=await r.execute(action('inspect',f.id,undefined,{view:'outline'}));
+  expect(outline.lineCount).toBe(lines.length);
+  const full=await r.execute(action('inspect',f.id,undefined,{view:'source',startLine:1,endLine:10}));
+  expect(full.lineCount).toBe(lines.length);
+  if(lines.length) {
+   expect(full.evidence).toEqual([expect.objectContaining({startLine:1,endLine:lines.length,content:lines.join('\n')})]);
+   const last=await r.collector.read({path:f.path,side:'head',startLine:lines.length,endLine:lines.length+1,clauseId:'c',reason:'Read the last actual line'});
+   expect(last).toMatchObject({startLine:lines.length,endLine:lines.length,content:lines.at(-1)});
+  } else expect(full.evidence).toEqual([]);
+  const beyond=await r.execute(action('inspect',f.id,undefined,{view:'source',startLine:lines.length+1,endLine:lines.length+1}));
+  expect(beyond.evidence).toEqual([]);
+ } finally {r.dispose();}
+});

@@ -371,3 +371,29 @@ it('emits the bounded timing contract from the normal runtime without verbose an
     }));
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE_|acme|source\.py|[a-f0-9]{40}/);
 });
+
+it('keeps actual blank lines in a CRLF prefix without inventing an EOF or skipping a wider reread',async()=>{
+ const prefix=['first\r\n\r','\n','last useful line\r','\n','unfinished'];
+ const content=prefix.join('')+'x'.repeat(270000),raw=Buffer.from(content);
+ const blobSha=createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex');
+ const fetchFn=vi.fn(async()=>new Response(new ReadableStream<Uint8Array>({
+  start(controller){for(const chunk of prefix)controller.enqueue(Buffer.from(chunk));controller.enqueue(raw.subarray(Buffer.byteLength(prefix.join(''))));controller.close();}
+ })));
+ const backend=createGitHubPurposeRepositoryBackend(input,{fetchFn});
+ const file={path:'source.py',blobSha,mode:'100644' as const,size:raw.length};
+ const repository=await createPurposeRepository({...input,changedFiles:[{path:file.path,status:'modified'}]},
+  {...backend,manifest:async(_side,revision)=>({repository:'acme/jobs',revision,treeSha:tree,complete:true,entries:[file]})},{signal:signal()});
+ try {
+  const target=repository.initial().changed.find(e=>e.side==='head')!;
+  const inspect=(startLine:number,endLine:number)=>repository.execute({kind:'inspect',targetId:target.id,clauseId:'c',view:'source',startLine,endLine,cursor:0,literal:''});
+  const prefixResult=await inspect(1,2);
+  expect(prefixResult.lineCount).toBeNull();
+  expect(prefixResult.evidence[0]).toMatchObject({startLine:1,endLine:2,content:'first\n'});
+  expect((await inspect(2,2)).evidence[0].content).toBe('');
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  const wider=await inspect(2,3);
+  expect(wider.lineCount).toBeNull();
+  expect(wider.evidence[0]).toMatchObject({startLine:2,endLine:3,content:'\nlast useful line'});
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+ } finally {repository.dispose();}
+});

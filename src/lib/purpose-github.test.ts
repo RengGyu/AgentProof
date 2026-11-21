@@ -25,3 +25,20 @@ it('reads a bounded exact-revision window of a large file, masks prefix secrets,
     expect(f.mock.calls[0][0]).toContain('ref=' + 'a'.repeat(40));
 });
 it('rejects symlinks before raw download and forwards cancellation', async () => { const f = vi.fn(async () => Response.json({ type: 'symlink', path: 'src/q.ts', size: 5, sha: 'c'.repeat(40), target: 'secret' })); const read = createGitHubPurposeReader(input, { fetchFn: f }); expect(await read({ path: 'src/q.ts', side: 'head', revision: 'a'.repeat(40), startLine: 1, endLine: 1, clauseId: 'c', reason: 'inspect' }, new AbortController().signal)).toBeNull(); expect(f).toHaveBeenCalledTimes(1); });
+
+it('reports an actual EOF bound to the collector and preserves genuine blank windows',async()=>{
+    const {createPurposeCollector} = await import('./purpose-evidence');
+    const path = 'src/q.ts', source = 'useful\r\n\r\n';
+    const snapshot = {...input,changedFiles:[{path,status:'modified' as const}],taskText:'',title:'',description:''};
+    const fetchFn:typeof fetch = async (_url,init)=>(init?.headers as Record<string,string>).Accept === 'application/vnd.github+json'
+        ? Response.json({type:'file',path,size:Buffer.byteLength(source),sha:'c'.repeat(40)})
+        : new Response(source);
+    const request = {path,side:'head' as const,startLine:1,endLine:3,clauseId:'c',reason:'Read through EOF'};
+    const reader = createGitHubPurposeReader(snapshot,{fetchFn});
+    const collector = createPurposeCollector(snapshot,reader);
+    expect(await collector.read(request)).toMatchObject({startLine:1,endLine:2,content:'useful\n'});
+    expect(await collector.read({...request,startLine:2})).toMatchObject({startLine:2,endLine:2,content:''});
+    expect(await collector.read({...request,startLine:3})).toBeNull();
+    const completeBlob = createPurposeCollector(snapshot,async req=>({path,revision:req.revision,content:source,complete:true}));
+    expect(await completeBlob.read(request)).toMatchObject({startLine:1,endLine:2,content:'useful\n'});
+});
