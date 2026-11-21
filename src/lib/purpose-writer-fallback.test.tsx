@@ -91,6 +91,34 @@ it.each([
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy).toContain(title);expect(copy).toContain(note);expect(copy).toContain(r.clauses[0].changeDescriptions[0].text);}
 });
 
+it('shows cited assessment text in the change cell when writing was limited by insufficient description',async()=>{
+ const f=fixture({reason:'insufficient_description',unknown:true});
+ const {report}=await f.run();
+ const review=report.purposeReview!,clause=review.clauses[0];
+ const observation=clause.changeDescriptions[0];
+ expect(observation.evidenceRefs.length).toBeGreaterThan(0);
+ const requestTitle='Implement the requested change';
+ clause.changeSummary={text:requestTitle,evidenceRefs:observation.evidenceRefs};
+ const html=renderToStaticMarkup(createElement(ReportTopSummary,{report}));
+ const changeCell=html.match(/<td class="report-row-change"[^>]*>([\s\S]*?)<\/td>/)?.[1];
+ expect(changeCell).toBe(renderToStaticMarkup(createElement('p',{className:'report-row-text'},observation.text)));
+ expect(purposeTableRows(review)[0].verdict[0]).toBe('partial');
+ for(const format of ['text','markdown'] as const){
+  const copy=formatPurposeReview(review,{format,part:'main'});
+  expect(copy).toContain(observation.text);
+  expect(copy).not.toContain(requestTitle);
+  expect(copy).toContain('Writing stage limited');
+ }
+ clause.changeDescriptions=[{text:'Uncited claim',evidenceRefs:[]}];
+ clause.testDescriptions=[observation];
+ expect(purposeTableRows(review)[0].change).toBe(observation.text);
+ clause.changeDescriptions=[];
+ clause.testDescriptions=[];
+ expect(purposeTableRows(review)[0].change).toBe('No interpreted change');
+ review.completionFallbacks=[{origin:'writer_cannot_write',reason:'analysis_ambiguous'}];
+ expect(purposeTableRows(review)[0].change).toBe(requestTitle);
+});
+
 it.each([
  {status:'cannot_write',reason:'not_a_valid_reason'},
  {status:'cannot_write',reason:'analysis_ambiguous',extra:'invalid'},

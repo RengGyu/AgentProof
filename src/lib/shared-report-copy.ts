@@ -72,11 +72,20 @@ export function purposeChangeParts(text:string):{lead:string;rest:string} {
 /** One row per stored assessed unit, in stored order: its purpose, its exact reader change (legacy title fallback), and its own verdict. */
 export function purposeTableRows(review:PurposeReview) {
   const t=reportCopy(review.locale);
+  const writerLackedDescription = review.completionFallbacks?.some(
+    fallback => fallback.origin === 'writer_cannot_write' && fallback.reason === 'insufficient_description'
+  );
   return purposeVisibleClauses(review).map((clause,i)=>{const d=purposeClauseDisplay(clause);
-    // The first saved sentence owns the primary cell; later sentences stay verbatim in that row's details.
-    // Reports without readerRow retain their existing title/details fallback.
     const parts=clause.readerRow?purposeChangeParts(clause.readerRow.change.text):null;
-    const change=parts?.lead??clause.changeSummary?.text??clause.readerPresentation?.title?.text??(d.hasInterpretation?t.changesInDetails.replace('{n}',String(clause.changeDescriptions.length+clause.testDescriptions.length)):t.noInterpretedChange);
+    const descriptions = [...clause.changeDescriptions, ...clause.testDescriptions];
+    const detailsLabel = descriptions.length
+      ? t.changesInDetails.replace('{n}', String(descriptions.length))
+      : t.noInterpretedChange;
+    // A refused writer can leave a request-like assessment title in the change column.
+    const fallbackChange = writerLackedDescription
+      ? descriptions.find(point => point.evidenceRefs.length > 0)?.text
+      : clause.changeSummary?.text ?? clause.readerPresentation?.title?.text;
+    const change = parts?.lead ?? fallbackChange ?? detailsLabel;
     const verdict=purposeVerdict(clause,t);
     // Surface stored context for a non-aligned verdict; never infer a reason from prose or references.
     // Author/code provenance remains in details, linked to the visible note.
