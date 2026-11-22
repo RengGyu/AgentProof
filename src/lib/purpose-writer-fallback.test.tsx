@@ -97,7 +97,7 @@ it('shows cited assessment text in the change cell when writing was limited by i
  const review=report.purposeReview!,clause=review.clauses[0];
  const observation=clause.changeDescriptions[0];
  expect(observation.evidenceRefs.length).toBeGreaterThan(0);
- const requestTitle='Implement the requested change';
+ const requestTitle='Implement the requested change so work remains queued until completion';
  clause.changeSummary={text:requestTitle,evidenceRefs:observation.evidenceRefs};
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report}));
  const changeCell=html.match(/<td class="report-row-change"[^>]*>([\s\S]*?)<\/td>/)?.[1];
@@ -112,6 +112,17 @@ it('shows cited assessment text in the change cell when writing was limited by i
  clause.changeDescriptions=[{text:'Uncited claim',evidenceRefs:[]}];
  clause.testDescriptions=[observation];
  expect(purposeTableRows(review)[0].change).toBe(observation.text);
+ clause.changeSummary={text:'Old title',evidenceRefs:observation.evidenceRefs};
+ const longObservation={text:'Blocks work only when verification fails.',evidenceRefs:observation.evidenceRefs};
+ clause.changeDescriptions=[longObservation];
+ const preview='Blocks…';
+ expect(purposeTableRows(review)[0].change).toBe(preview);
+ expect(renderToStaticMarkup(createElement(ReportTopSummary,{report}))).toContain(preview);
+ for(const format of ['text','markdown'] as const){
+  expect(formatPurposeReview(review,{format,part:'main'})).toContain(preview);
+  expect(formatPurposeReview(review,{format,part:'details'})).toContain(longObservation.text);
+ }
+ clause.changeSummary={text:requestTitle,evidenceRefs:observation.evidenceRefs};
  clause.changeDescriptions=[];
  clause.testDescriptions=[];
  expect(purposeTableRows(review)[0].change).toBe('No interpreted change');

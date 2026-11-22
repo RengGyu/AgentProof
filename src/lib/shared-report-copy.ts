@@ -69,6 +69,17 @@ export function purposeChangeParts(text:string):{lead:string;rest:string} {
   }
   return {lead:text,rest:''};
 }
+/** A refused writer leaves a cited observation in place of the title. Keep its full text in details. */
+function observationPreview(text: string | undefined, originalTitle: string | undefined) {
+  if (!text || !originalTitle) return text;
+  const characters = Array.from(text);
+  const limit = Array.from(originalTitle).length;
+  if (characters.length <= limit) return text;
+  const prefix = characters.slice(0, limit - 1).join('');
+  const boundary = /\s/.test(characters[limit - 1]) ? prefix : prefix.replace(/\s+\S*$/u, '');
+  return boundary.trimEnd().replace(/[,，、]$/u, '') + '…';
+}
+
 /** One row per stored assessed unit, in stored order: its purpose, its exact reader change (legacy title fallback), and its own verdict. */
 export function purposeTableRows(review:PurposeReview) {
   const t=reportCopy(review.locale);
@@ -82,9 +93,10 @@ export function purposeTableRows(review:PurposeReview) {
       ? t.changesInDetails.replace('{n}', String(descriptions.length))
       : t.noInterpretedChange;
     // A refused writer can leave a request-like assessment title in the change column.
+    const originalTitle = clause.changeSummary?.text ?? clause.readerPresentation?.title?.text;
     const fallbackChange = writerLackedDescription
-      ? descriptions.find(point => point.evidenceRefs.length > 0)?.text
-      : clause.changeSummary?.text ?? clause.readerPresentation?.title?.text;
+      ? observationPreview(descriptions.find(point => point.evidenceRefs.length > 0)?.text, originalTitle)
+      : originalTitle;
     const change = parts?.lead ?? fallbackChange ?? detailsLabel;
     const verdict=purposeVerdict(clause,t);
     // Surface stored context for a non-aligned verdict; never infer a reason from prose or references.
