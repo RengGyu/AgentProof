@@ -805,6 +805,7 @@ describe("buildPullRequestInput", () => {
   });
 
   it("uses bounded phase-specific timeouts for GitHub evidence fetches", async () => {
+    const deadlineTimers = vi.spyOn(globalThis, "setTimeout");
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
     const fetchMock = vi.fn((url: string) => {
       if (url.endsWith("/pulls/12")) {
@@ -864,7 +865,8 @@ describe("buildPullRequestInput", () => {
       2500,
       2000
     ]));
-    expect(timeoutSpy.mock.calls.filter(([timeoutMs]) => timeoutMs === 2500)).toHaveLength(3);
+    expect(timeoutSpy.mock.calls.filter(([timeoutMs]) => timeoutMs === 2500)).toHaveLength(1);
+    expect(deadlineTimers.mock.calls.filter(([, timeoutMs]) => timeoutMs === 2500)).toHaveLength(2);
   });
 
   it("keeps primary check-run evidence when annotation and Actions job metadata time out", async () => {
@@ -3126,6 +3128,49 @@ describe("buildPullRequestInput", () => {
     expect(input.limitations?.join(" ")).toContain("changed-file evidence unavailable");
     expect(input.sourceProvenance?.changedFileInventory?.completeness).toBe("incomplete");
     expect(JSON.stringify(input)).not.toContain("github_pat_1234567890abcdef1234567890");
+  });
+
+  it.each(["headers", "body"] as const)("keeps PR and check evidence when workflow %s stall", async (stalledAt) => {
+    vi.useFakeTimers();
+    try {
+      const headSha = "a".repeat(40);
+      const check = {
+        id: 6101, name: "unit-test", status: "completed", conclusion: "success", head_sha: headSha,
+        details_url: "https://github.com/acme/repo/actions/runs/4101/attempts/2/job/7101"
+      };
+      let workflowSignal: AbortSignal | null | undefined;
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Response> => {
+        if (url.endsWith("/pulls/17")) return Response.json({
+          title: "Retained PR", body: "Show the changes.", base: { ref: "main", sha: "b".repeat(40) },
+          head: { ref: "branch", sha: headSha }
+        });
+        if (url.includes("/files?")) return Response.json([]);
+        if (url.includes("/check-runs?")) return Response.json({ total_count: 1, check_runs: [check] });
+        if (url.endsWith("/status")) return Response.json({ statuses: [] });
+        if (url.endsWith("/actions/runs/4101/attempts/2")) {
+          workflowSignal = init?.signal;
+          if (stalledAt === "headers") return new Promise<Response>(() => {});
+          const response = Response.json({});
+          vi.spyOn(response, "json").mockImplementation(() => new Promise(() => {}));
+          return response;
+        }
+        if (url.includes("/actions/runs/4101/jobs?")) return Response.json({ jobs: [] });
+        return Response.json([]);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const pending = buildPullRequestInput({ prUrl: "https://github.com/acme/repo/pull/17" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(workflowSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(2500);
+      const input = await pending;
+      expect(workflowSignal?.aborted).toBe(true);
+      expect(input.title).toBe("Retained PR");
+      expect(input.checks[0]?.name).toBe("unit-test");
+      expect(input.checks[0]?.workflowExecutionIdentity).toBeUndefined();
+      expect(input.limitations?.join(" ")).toContain("workflow execution identity remained incomplete");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("attaches a complete transient workflow identity only through the exact REST join", async () => {

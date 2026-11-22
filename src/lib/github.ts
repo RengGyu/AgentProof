@@ -1942,6 +1942,20 @@ async function fetchWorkflowExecutionIdentities(input: {
   return { identitiesByCheckId, limitations: Array.from(new Set(limitations)) };
 }
 
+// A workflow body can stall after its headers arrive, even in a transport that ignores abort.
+async function fetchWorkflowJson(url: string, headers: Record<string, string>) {
+  const deadline = purposeDeadline(GITHUB_ACTION_JOB_TIMEOUT_MS, "source_attempt_timeout", collectionSignal.getStore());
+  try {
+    return await untilSourceAbort(deadline.signal, async () => {
+      const response = await fetch(url, { headers, cache: "no-store", signal: deadline.signal });
+      checkPurposeDeadline(deadline.signal);
+      return { response, payload: response.ok ? await response.json() : undefined };
+    });
+  } finally {
+    deadline.dispose();
+  }
+}
+
 async function fetchWorkflowIdentityGroup(input: {
   owner: string;
   repo: string;
@@ -1962,36 +1976,30 @@ async function fetchWorkflowIdentityGroup(input: {
   try {
     let runAttempt = input.runAttempt;
     if (!runAttempt) {
-      const runResponse = await githubFetch(
+      const { response: runResponse, payload: currentRun } = await fetchWorkflowJson(
         `https://api.github.com/repos/${input.owner}/${input.repo}/actions/runs/${input.runId}`,
-        input.headers,
-        GITHUB_ACTION_JOB_TIMEOUT_MS
+        input.headers
       );
       if (!runResponse.ok) return incomplete(githubFailureReason(runResponse, input.hasToken));
-      const currentRun = await runResponse.json();
       runAttempt = positiveGitHubInteger(currentRun?.run_attempt);
     }
     if (!runAttempt) return incomplete("the workflow run attempt number was unavailable");
 
-    const attemptResponse = await githubFetch(
+    const { response: attemptResponse, payload: runAttemptPayload } = await fetchWorkflowJson(
       `https://api.github.com/repos/${input.owner}/${input.repo}/actions/runs/${input.runId}/attempts/${runAttempt}`,
-      input.headers,
-      GITHUB_ACTION_JOB_TIMEOUT_MS
+      input.headers
     );
     if (!attemptResponse.ok) return incomplete(githubFailureReason(attemptResponse, input.hasToken));
-    const runAttemptPayload = await attemptResponse.json();
     const jobs: GitHubActionJobResponse[] = [];
     let totalCount: number | undefined;
     let jobsComplete = false;
 
     for (let page = 1; page <= GITHUB_MAX_PAGES; page += 1) {
-      const response = await githubFetch(
+      const { response, payload } = await fetchWorkflowJson(
         `https://api.github.com/repos/${input.owner}/${input.repo}/actions/runs/${input.runId}/attempts/${runAttempt}/jobs?per_page=${GITHUB_PAGE_SIZE}&page=${page}`,
-        input.headers,
-        GITHUB_ACTION_JOB_TIMEOUT_MS
+        input.headers
       );
       if (!response.ok) return incomplete(githubFailureReason(response, input.hasToken));
-      const payload = await response.json();
       totalCount = typeof payload?.total_count === "number" ? payload.total_count : totalCount;
       const pageJobs = Array.isArray(payload?.jobs) ? payload.jobs as GitHubActionJobResponse[] : [];
       jobs.push(...pageJobs);
@@ -2094,10 +2102,9 @@ async function fetchActionJobsForRun(
   changedFiles: GitHubFileResponse[]
 ): Promise<GitHubActionJobFetchResult> {
   try {
-    const response = await githubFetch(
+    const { response, payload: json } = await fetchWorkflowJson(
       `https://api.github.com/repos/${owner}/${repo}/actions/runs/${runId}/jobs?per_page=${GITHUB_PAGE_SIZE}`,
-      headers,
-      GITHUB_ACTION_JOB_TIMEOUT_MS
+      headers
     );
 
     if (!response.ok) {
@@ -2108,7 +2115,6 @@ async function fetchActionJobsForRun(
       };
     }
 
-    const json = await response.json();
     const jobs = ((json.jobs ?? []) as GitHubActionJobResponse[])
       .filter(isExecutionActionJob)
       .slice(0, GITHUB_MAX_ACTION_JOB_SUMMARIES);
