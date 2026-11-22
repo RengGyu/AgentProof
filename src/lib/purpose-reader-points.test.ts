@@ -316,14 +316,14 @@ it('keeps merged/multi-unit shared sources with their own candidates, stable ord
  const semantic=(v:typeof raw)=>v.units.map(({evidenceRefs:_refs,...u})=>u);expect(semantic(canonical)).toEqual(semantic(raw));
  const merged=retentionProposal();expect(contract.normalizePurposeUnitsV2(merged,spec,[retainedHead,retainedBase,other],links).units[0].evidenceRefs).toEqual([retainedHead.id,other.id,retainedBase.id]);
 });
-it.each(['required','extra','unknown_ref','quote','duplicate','missing','note','member','member_count'] as const)('v2 retention never repairs invalid raw %s',kind=>{
+it.each(['required','extra','unknown_ref','quote','duplicate','unissued_candidate','note','member','member_count'] as const)('v2 retention never repairs invalid raw %s',kind=>{
  const raw:any=retentionProposal(),u=raw.units[0];
  if(kind==='required')delete u.implementation;
  if(kind==='extra')u.authority='authoritative';
  if(kind==='unknown_ref')u.evidenceRefs.push('pe_unissued');
  if(kind==='quote')u.changeObservations=[{basis:'source_text',text:'not in the supplied source',evidenceRefs:[retainedHead.id]}];
  if(kind==='duplicate')raw.contextClauseIds.push(ids[0]);
- if(kind==='missing')raw.contextClauseIds=[];
+ if(kind==='unissued_candidate')raw.contextClauseIds=['pc_unissued'];
  if(kind==='note')u.evidenceNotes[0].explainsPointIndexes=[1];
  if(kind==='member')u.readerPointMemberRefs=[[{clauseId:ids[2],part:'purpose',index:0}]];
  if(kind==='member_count')u.readerPointMemberRefs=[];
@@ -594,12 +594,11 @@ it.each([['compatible','supports'],['independent','supports'],['missing-member',
  expect(events).toContainEqual(expect.objectContaining({kind:'unit',unitIndex:0,proposed:'supports',afterIntent:expected,afterQualifiers:expected,
   intent:{confirmed:[],missing:scenario==='missing-member',ambiguous:scenario==='ambiguous'}}));
 });
-it.each(['foreign-unit','unissued','wrong-side','duplicate','missing-anchor'] as const)('fails closed on %s author relation evidence',async scenario=>{
+it.each(['unissued','wrong-side','duplicate','missing-anchor'] as const)('fails closed on %s author relation evidence',async scenario=>{
  const {fixture,frozen,pairs,ids}=authorPairFixture();
  await expect(runV2(v=>{
   comparisonWire(v);const u=v.units[0],entry={...pairs[0],relation:'compatible'};
   u.intentRelations=[entry];
-  if(scenario==='foreign-unit'){u.candidateClauseIds=[ids[0]];v.units.push({...structuredClone(u),purpose:'Other unit',candidateClauseIds:[ids[1]],intentRelations:[]});entry.linkedIssueSpanId=pairs[1].linkedIssueSpanId;}
   if(scenario==='unissued')entry.linkedIssueSpanId='gpsp_unissued';
   if(scenario==='wrong-side')entry.linkedIssueSpanId=entry.prBodySpanId;
   if(scenario==='duplicate')u.intentRelations.push({...entry});
@@ -622,6 +621,65 @@ it.each([false,true])('keeps the same conflict between split requirements regard
  expect(stored.purposeReview?.clauses.map(c=>c.implementation)).toEqual(['unknown','unknown']);
  expect(stored.purposeReview?.clauses.map(c=>c.sourceConflicts![0].memberId)).toEqual(reverse?[ids[1],ids[0]]:ids.slice(0,2));
  expect(stored.purposeReview?.authorReferences).toHaveLength(2);
+});
+
+it.each(['supports', 'contradicts'] as const)('withholds only the unit citing another purpose, including a proposed %s', async proposed => {
+ const {fixture, frozen, pairs, ids} = authorPairFixture('compatible');
+ const out = await runV2(v => {
+  comparisonWire(v);
+  const first = v.units[0];
+  first.candidateClauseIds = [ids[0]];
+  const second = {...structuredClone(first), purpose: 'Retain the separator', candidateClauseIds: [ids[1]],
+   intentRelations: [{...pairs[1], relation: 'compatible'}]};
+  first.implementation = proposed;
+  if (proposed === 'contradicts') first.counterEvidenceRefs = [...first.evidenceRefs];
+  first.intentRelations = [{...pairs[0], linkedIssueSpanId: pairs[1].linkedIssueSpanId, relation: 'compatible'}];
+  v.units.push(second);
+  return v;
+ }, 'en', false, {...comparisonMode, frozenSpec: frozen, fixtureInput: fixture});
+ const saved = await signReaderReport(out, fixture);
+ expect(saved.purposeReview!.clauses.map(c => c.implementation)).toEqual(['unknown', 'supports']);
+ expect(purposeTableRows(saved.purposeReview!).map(row => row.verdict[0])).toEqual(['partial', 'fit']);
+ expect(saved.purposeReview!.clauses[0].sourceConflicts).toBeUndefined();
+ expect(out.metrics?.attemptFailures).toHaveLength(0);
+});
+
+it('restores an unassigned purpose in the signed report without judging it or reviving explicit context', async () => {
+ const fixture = pinnedInput({});
+ const frozen = compileComparisonFixture(fixture, [
+  {purpose:'Keep pending work',refs:[ref]}, {purpose:'Preserve its retry deadline',refs:[ref]},
+  {purpose:'Background',refs:[ref]},
+ ]);
+ const [present, absent, context] = frozen.goals[0].clauses;
+ const out = await runV2(v => {
+  comparisonWire(v);
+  v.units[0].candidateClauseIds = [present.id];
+  v.contextClauseIds = [context.id];
+  return v;
+ }, 'en', true, {...comparisonMode, frozenSpec: frozen, fixtureInput: fixture});
+ const saved = await signReaderReport(out, fixture);
+ const [valid, restored] = saved.purposeReview!.clauses;
+ expect(saved.purposeReview!.clauses).toHaveLength(2);
+ expect(valid.implementation).toBe('supports');
+ expect(restored).toMatchObject({purpose: absent.expectedObservable, intentMembers: [{clauseId: absent.id}],
+  implementation:'unknown', changeDescriptions:[], testDescriptions:[], counterEvidenceRefs:[]});
+ expect(purposeTableRows(saved.purposeReview!).map(row => row.verdict[0])).toEqual(['fit','partial']);
+ expect(out.metrics?.attemptFailures).toHaveLength(0);
+});
+
+it('keeps all issued purposes when restored rows take the report past sixteen units', async () => {
+ const fixture = pinnedInput({});
+ const frozen = compileComparisonFixture(fixture, Array.from({length:17}, (_, i) =>
+  ({purpose:'Keep item '+(i+1)+' pending',refs:[ref]})));
+ const out = await runV2(v => {
+  comparisonWire(v);
+  v.units[0].candidateClauseIds = [frozen.goals[0].clauses[0].id];
+  v.contextClauseIds = [];
+  return v;
+ }, 'en', false, {...comparisonMode, frozenSpec:frozen, fixtureInput:fixture});
+ const stored = await signReaderReport(out, fixture);
+ const rows = purposeTableRows(stored.purposeReview!);
+ expect(rows.map(r => r.verdict[0])).toEqual(['fit', ...Array(16).fill('partial')]);
 });
 
 it('does not transfer a conflict to a different obligation described in the same author spans',async()=>{

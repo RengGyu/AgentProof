@@ -438,8 +438,10 @@ function validateFinalReferences(clauses: PurposeFinalProposal['clauses'], evide
     }
 }
 const {clauseId: _unitInternalClauseId, ...unitInternalFields} = finalClauseProperties;
-const unitProposalSchema = object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},16),contextClauseIds:strings(32)});
-const unitProposalShape = contract<PurposeUnitProposal>(unitProposalSchema);
+const unitProposalSchema = (unitLimit: number) => object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},unitLimit),contextClauseIds:strings(32)});
+const unitProposalShape = contract<PurposeUnitProposal>(unitProposalSchema(16));
+// The wire allows 16 grouped units. The server can restore up to 32 originally issued members.
+const recoveredUnitShape = contract<PurposeUnitProposal>(unitProposalSchema(32));
 export function validatePurposeUnits(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], counterByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources): PurposeUnitProposal {
     if (!unitProposalShape(value)) throw new Error('purpose_final_schema');
     validatePurposeUnitIntegrity(value,spec,evidence,counterByCandidate,sources);
@@ -488,17 +490,34 @@ export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][nu
 
 /** Active v2 only: retain acquired candidate sources as neutral unit refs, never as claim citations or counters. */
 export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, diffBaseSha?:string): PurposeUnitProposal {
-    // Validate the untouched proposal first, including every supplied ID, quote, assignment, note and member.
-    const proposal = structuredClone(validatePurposeUnits(value, spec, evidence, [], sources));
+    if (!unitProposalShape(value)) throw new Error('purpose_final_schema');
+    const proposal = structuredClone(value);
+    const assigned = new Set([...proposal.units.flatMap(unit => unit.candidateClauseIds), ...proposal.contextClauseIds]);
+    const missing = spec.goals.flatMap(goal => goal.clauses).filter(clause => !assigned.has(clause.id));
+    for (const clause of missing) {
+        const unit: PurposeUnitProposal['units'][number] = {
+            candidateClauseIds: [clause.id], purpose: clause.expectedObservable, implementation: 'unknown',
+            testRelation: 'unknown', evidenceRefs: evidence.filter(item => item.clauseIds?.includes(clause.id)).map(item => item.id),
+            counterEvidenceRefs: [], changeObservations: [], testObservations: [], remainingQuestions: [],
+        };
+        comparisonWithheld.add(unit);
+        proposal.units.push(unit);
+    }
+    // Check the full assignment, including all original IDs, references and duplicates.
+    validatePurposeUnitIntegrity(proposal, spec, evidence, [], sources);
     retainPurposeUnitSources(proposal,spec,evidence,acquiredByCandidate);
     if(qualifierAssessment){
         const members=new Map(spec.goals.flatMap(g=>g.clauses.map(c=>[c.id,c] as const)));
+        const spans = sources?.spans ?? [];
+        const sides = compareAuthorSources(spans);
         const conflictingScopes=new Set(proposal.units.flatMap(unit=>(unit.intentRelations??[])
-            .filter(pair=>pair.relation==='conflicting').map(purposeIntentScopeKey)));
+            .filter(pair => pair.relation === 'conflicting' && unit.candidateClauseIds.includes(pair.memberId)
+                && comparableMemberSpans(members.get(pair.memberId)!, sides).some(id => intentPairRefIds(pair).includes(id)))
+            .map(purposeIntentScopeKey)));
         for(const [unitIndex,unit] of proposal.units.entries()){
             const proposed=unit.implementation;
             const intent=qualifierAssessment==='member_comparison_v2'
-                ?applyIntentRelations(unit,members,sources?.spans??[],conflictingScopes):undefined;
+                ?applyIntentRelations(unit,members,sides,conflictingScopes):undefined;
             if(!intent)delete unit.intentRelations;
             const afterIntent=unit.implementation;
             const verdicts=new Map(unit.qualifierVerdicts?.map(q=>[q.qualifierId,q]));
@@ -543,12 +562,13 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
         }
     }else for(const unit of proposal.units)delete unit.intentRelations;
     // Recheck existing bounds and same-unit retention after the union; never truncate to fit.
-    return validatePurposeUnits(proposal, spec, evidence, acquiredByCandidate, sources);
+    if (!recoveredUnitShape(proposal)) throw new Error('purpose_final_schema');
+    validatePurposeUnitIntegrity(proposal, spec, evidence, acquiredByCandidate, sources);
+    return proposal;
 }
 function applyIntentRelations(
-    unit:PurposeUnitProposal['units'][number],members:ReadonlyMap<string,PurposeClause>,spans:readonly PurposeAuthorSpan[],conflictingScopes:ReadonlySet<string>,
+    unit:PurposeUnitProposal['units'][number],members:ReadonlyMap<string,PurposeClause>,sides:ReturnType<typeof compareAuthorSources>,conflictingScopes:ReadonlySet<string>,
 ):PurposeIntentObservation {
-    const sides=compareAuthorSources(spans);
     const anchors=new Map(unit.candidateClauseIds.map(id=>[id,comparableMemberSpans(members.get(id)!,sides)]));
     const checked=new Set<string>(),coverage=new Set<string>();
     let ambiguous=false;
@@ -561,11 +581,19 @@ function applyIntentRelations(
         const anchor=owned?.some(id=>pair.includes(id));
         const foreign=relation.relation==='compatible'&&pair.some(span=>!owned?.includes(span)&&
             [...members.values()].some(other=>!anchors.has(other.id)&&other.sourceRefs.includes(span)));
-        if(!anchor||foreign||checked.has(duplicateKey)||!sides.prBody.includes(prBodySpanId)||
-            !sides.linkedIssue.includes(linkedIssueSpanId))throw new Error('purpose_final_intent_reference');
-        if(!safePurposeReviewText(relation.prBodyMeaning)||!safePurposeReviewText(relation.linkedIssueMeaning))
+        if(checked.has(duplicateKey)||!sides.prBody.includes(prBodySpanId)||!sides.linkedIssue.includes(linkedIssueSpanId)||
+            !safePurposeReviewText(relation.prBodyMeaning)||!safePurposeReviewText(relation.linkedIssueMeaning))
             throw new Error('purpose_final_intent_reference');
         checked.add(duplicateKey);
+        if (foreign || !anchor) {
+            const belongsElsewhere = members.has(memberId) && [...members.values()].some(other =>
+                (!owned || other.id !== memberId) && pair.some(id => other.sourceRefs.includes(id)));
+            if (!foreign && !belongsElsewhere) throw new Error('purpose_final_intent_reference');
+            // A real source attached to the wrong purpose cannot settle this unit or publish a conflict.
+            unit.intentRelations = unit.intentRelations!.filter(item => item !== relation);
+            ambiguous = true;
+            continue;
+        }
         owned!.filter(id=>pair.includes(id)).forEach(id=>coverage.add(JSON.stringify([memberId,id])));
         if(relation.relation==='conflicting')confirmed.push({memberId,prBodySpanId,linkedIssueSpanId});
         if(relation.relation==='ambiguous')ambiguous=true;
@@ -604,7 +632,7 @@ export function purposeUnitsProseShapeFailure(value:unknown,spec:PurposeSpec,evi
         validatePurposeUnitIntegrity(proposal,spec,evidence,[],sources);
         retainPurposeUnitSources(proposal,spec,evidence,acquiredByCandidate);
         // A union/ref-bound failure is not an original model prose defect.
-        if(!onlyPurposeLength(unitProposalSchema,proposal))return;
+        if(!onlyPurposeLength(unitProposalSchema(16),proposal))return;
         validatePurposeUnitIntegrity(proposal,spec,evidence,acquiredByCandidate,sources);
         return proposal;
     }catch{return;}
