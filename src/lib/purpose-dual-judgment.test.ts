@@ -167,3 +167,46 @@ it('W1 runtime turns dual judgment on by default and off only with the explicit 
  expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh}).dualJudgment).toBe(true);
  expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY',AGENTPROOF_PURPOSE_DUAL_JUDGMENT:'0'},readCurrentInput:f.fresh}).dualJudgment).toBe(false);
 });
+
+// ---- E82 W3: fit display and the one-line check note ----
+import {sourceFitImplementation} from './purpose-source-assessment';
+import {purposeRowNote} from './shared-report-copy';
+import {reportCopy} from '@/components/report-copy';
+import {isPurposeReview} from './purpose-summary';
+const assessmentOf=(...impl:('supports'|'contradicts'|'unknown')[])=>({version:1 as const,scope:'collected_source_at_snapshot' as const,additionalRequirements:impl.map(i=>({text:'Docs '+i,implementation:i,evidenceRefs:i==='unknown'?[]:['pe_'+'1'.repeat(24)]})),excludedClaims:[]});
+it('W3-1 keeps a supported core supported when only ancillary requests are unconfirmed',()=>{
+ expect(sourceFitImplementation({implementation:'supports',sourceAssessment:assessmentOf('unknown','supports')})).toBe('supports');
+ expect(sourceFitImplementation({implementation:'supports',sourceAssessment:assessmentOf('unknown','contradicts')})).toBe('unknown');
+ expect(sourceFitImplementation({implementation:'unknown',sourceAssessment:assessmentOf()})).toBe('unknown');
+ expect(sourceFitImplementation({implementation:'contradicts'})).toBe('contradicts');
+});
+it('W3-3 shows one short line in priority order and never describes the judging process',()=>{
+ for(const locale of ['ko','en'] as const){
+  const t=reportCopy(locale),base={clauseId:'pc_'+'a'.repeat(24),goalId:'pg_'+'a'.repeat(24),purpose:'P',implementation:'unknown' as const,changeDescriptions:[],testDescriptions:[]};
+  const all={...base,checkFocus:{text:'Only while pending. More detail.',kind:'condition' as const},unconfirmed:[{text:'Restart is unconfirmed.',evidenceRefs:[]}],sourceNotes:[{text:'Body differs.',sourceRefs:['s'],evidenceRefs:[]}]};
+  expect(purposeRowNote(all,'partial',t)).toMatchObject({kind:'focus',text:'Only while pending.',complete:false});
+  expect(purposeRowNote({...all,checkFocus:undefined},'partial',t)).toMatchObject({kind:'unconfirmed',text:'Restart is unconfirmed.',complete:true});
+  expect(purposeRowNote({...base,sourceNotes:all.sourceNotes},'partial',t)).toMatchObject({kind:'source'});
+  expect(purposeRowNote(base,'partial',t)).toMatchObject({kind:'focus',text:t.checkFocusDefault});
+  expect(purposeRowNote(base,'conflict',t)).toBeNull();
+  expect(purposeRowNote({...base,implementation:'supports',sourceAssessment:assessmentOf('unknown','unknown')},'fit',t)).toMatchObject({kind:'ancillary',text:t.ancillaryUnconfirmed.replace('{n}','2')});
+  expect(JSON.stringify(t)).not.toMatch(/갈렸|자동 판정이 달|samples disagree|judg(e|ment)s? differ/i);
+ }
+});
+it('W3 stores the open condition of a qualifier-gated row as checkFocus, and the review schema accepts it',async()=>{
+ const f=fixture({ai:true,mutate:(q,_n,w)=>{if(q.stage==='purpose')w.goals[0].clauses[0].conditions=['Only while work is pending'];}});
+ const r=await f.run({qualifierAssessment:'member_v1'});
+ const clause=r.report.purposeReview!.clauses[0];
+ expect(clause.implementation).toBe('unknown');
+ expect(clause.checkFocus).toEqual({text:'Only while work is pending',kind:'condition'});
+ expect(isPurposeReview(r.report.purposeReview)).toBe(true);
+ const bad=structuredClone(r.report.purposeReview!) as any;bad.clauses[0].checkFocus={text:'x',kind:'other'};expect(isPurposeReview(bad)).toBe(false);
+});
+it('W3 names the condition whose verdict differs between the two samples',()=>{
+ const member={id:'m1',expectedObservable:'Member m1',conditions:['Only on retry'],exceptions:['Unless cancelled']};
+ const s={goals:[{clauses:[member]}]} as any;
+ const a={units:[unit(['m1'],'supports',undefined,{qualifierVerdicts:[{qualifierId:'m1:condition:0',implementation:'supports',evidenceRefs:[]},{qualifierId:'m1:exception:0',implementation:'supports',evidenceRefs:[]}]})],contextClauseIds:[]};
+ const b={units:[unit(['m1'],'unknown',undefined,{qualifierVerdicts:[{qualifierId:'m1:condition:0',implementation:'supports',evidenceRefs:[]},{qualifierId:'m1:exception:0',implementation:'unknown',evidenceRefs:[]}]})],contextClauseIds:[]};
+ const merged=mergeDualUnitProposals(a,b,s,[]);
+ expect([...merged.focus.values()]).toEqual([{text:'Unless cancelled',kind:'exception'}]);
+});

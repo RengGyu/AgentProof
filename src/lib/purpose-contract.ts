@@ -93,8 +93,11 @@ export interface PurposeFinalProposal {
         evidenceNotes?: PurposeEvidenceNote[];
         sourceAssessment?: PurposeSourceAssessment;
         unconfirmed?: PurposeUnconfirmed[];
+        /** Server-set for an unconfirmed row: the original condition or exception sentence left open. Never model-written. */
+        checkFocus?: PurposeCheckFocus;
     }>;
 }
+export interface PurposeCheckFocus { text: string; kind: 'condition' | 'exception' }
 export interface PurposeIntentMember { clauseId: string; purpose: string; conditions: string[]; exceptions: string[]; }
 export interface PurposeUnitProposal {
     units: Array<Omit<PurposeFinalProposal['clauses'][number], 'clauseId'> & {candidateClauseIds: string[]; purpose: string; readerPointMemberRefs?: PurposeMemberRef[][]; qualifierVerdicts?: PurposeQualifierVerdict[]; intentRelations?: PurposeIntentRelation[]}>;
@@ -170,7 +173,7 @@ export interface PurposeReview {
     clauses: {
  /** One short reader row for this existing purpose: the confirmed change and the notes needed to read it; refs derive from its own statements. */
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
- readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]}[];
+ readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
 }
 export interface PurposeUnreadChange {
@@ -487,6 +490,9 @@ function validatePurposeUnitIntegrity(value:PurposeUnitProposal,spec:PurposeSpec
 // prior-state comparison. The server mark does not enter the generated wire.
 const comparisonWithheld = new WeakSet<PurposeUnitProposal['units'][number]>();
 export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][number])=>comparisonWithheld.has(unit);
+const unresolvedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], PurposeCheckFocus[]>();
+/** Original member conditions/exceptions that did not pass the server qualifier gate for this unit, in member order. */
+export const purposeUnitUnresolvedQualifiers=(unit:PurposeUnitProposal['units'][number])=>unresolvedQualifiers.get(unit)??[];
 /** A server-added unit (no model comparison) never inherits a canonical requirement outcome. */
 export const withholdPurposeUnitComparison=(unit:PurposeUnitProposal['units'][number])=>{comparisonWithheld.add(unit);};
 
@@ -540,7 +546,7 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
                         qualifierAssessment==='member_v1'?'passed':
                         !verdict.comparison||verdict.comparison==='uncertain'||requiresPriorState&&verdict.comparison!=='preservation'?'comparison_uncertain':
                         verdict.comparison==='preservation'&&!base?'missing_base':'passed';
-                    if(result!=='passed')qualified=false;
+                    if(result!=='passed'){qualified=false;unresolvedQualifiers.set(unit,[...(unresolvedQualifiers.get(unit)??[]),{text:q.text,kind:q.kind}]);}
                     observePurposeMeasurement(()=>({
                         kind:'qualifier',memberIds:[...unit.candidateClauseIds],memberId:id,qualifierId:q.id,qualifierKind:q.kind,
                         requiresPriorState,comparison:verdict?.comparison??null,proposed:verdict?.implementation??null,

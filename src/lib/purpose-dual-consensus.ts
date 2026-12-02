@@ -32,7 +32,7 @@ export function consensusFit(row: ConsensusRow, fitsB: ReadonlyMap<string, Conse
 }
 
 import {sourceFitImplementation} from './purpose-source-assessment';
-import {withholdPurposeUnitComparison,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
+import {purposeMemberQualifiers,purposeUnitUnresolvedQualifiers,withholdPurposeUnitComparison,type PurposeCheckFocus,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
 type Unit = PurposeUnitProposal['units'][number];
 
 /** The verdict a unit would show after projection: no interpretation or refs, or an author conflict, shows as unknown. */
@@ -66,20 +66,21 @@ export interface DualRowRecord { members: string[]; a: ConsensusFit; b: Consensu
  * Merge two validated unit proposals for the same spec and evidence. Units of A (the first-dispatched
  * sample) define the rows. Mutates the given proposals in place so server-owned unit markers survive.
  */
-export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[]): {proposal: PurposeUnitProposal; rows: DualRowRecord[]} {
-  const records: DualRowRecord[] = [];
+export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[]): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>} {
+  const records: DualRowRecord[] = [], focus = new Map<Unit, PurposeCheckFocus>();
   if (!b) {
     for (const unit of a.units) {
       const fit = unitDisplayedFit(unit);
       if (fit !== 'unknown') titleOnly(unit);
       records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: 'single_sample'});
     }
-    return {proposal: a, rows: records};
+    return {proposal: a, rows: records, focus};
   }
   const fitsB = memberFits(b.units.map(rowOf));
   const units: Unit[] = [];
   for (const unit of a.units) {
     const row = rowOf(unit), agreement = rowAgreement(row, fitsB);
+    const open = agreement === 'agreed' || agreement === 'unknown_in_a' ? undefined : disputedQualifier(unit, b, spec);
     records.push({members: [...row.members], a: row.fit, b: row.members.every(m => fitsB.get(m) === fitsB.get(row.members[0])) ? fitsB.get(row.members[0]) ?? null : 'unknown', agreement});
     if (agreement === 'agreed') {
       const members = new Set(row.members);
@@ -91,11 +92,12 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
       units.push(unit);
     } else if (agreement === 'b_unknown') {
       const same = b.units.find(other => other.candidateClauseIds.length === row.members.length && other.candidateClauseIds.every(m => row.members.includes(m)));
-      if (same) { same.implementation = 'unknown'; units.push(same); }
-      else { titleOnly(unit); units.push(unit); }
+      const kept = same ?? unit;
+      if (same) same.implementation = 'unknown'; else titleOnly(unit);
+      units.push(kept); if (open) focus.set(kept, open);
     } else {
       if (agreement !== 'unknown_in_a') titleOnly(unit);
-      units.push(unit);
+      units.push(unit); if (open) focus.set(unit, open);
     }
   }
   // A member that only B judged as a purpose stays visible as its own row.
@@ -111,7 +113,22 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
     units.push(unit);
     records.push({members: [id], a: 'unknown', b: fitsB.get(id) ?? null, agreement: 'b_only'});
   }
-  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records};
+  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records, focus};
+}
+
+/** First original condition/exception whose verdict differs between the samples or did not pass in either. */
+function disputedQualifier(unit: Unit, b: PurposeUnitProposal, spec: PurposeSpec): PurposeCheckFocus | undefined {
+  const members = new Map(spec.goals.flatMap(g => g.clauses.map(c => [c.id, c] as const)));
+  const unresolved = new Set([...purposeUnitUnresolvedQualifiers(unit), ...b.units.flatMap(purposeUnitUnresolvedQualifiers)].map(q => q.kind + '\u0000' + q.text));
+  for (const id of unit.candidateClauseIds) {
+    const member = members.get(id), other = b.units.find(u => u.candidateClauseIds.includes(id));
+    if (!member) continue;
+    for (const q of purposeMemberQualifiers(member)) {
+      const x = unit.qualifierVerdicts?.find(v => v.qualifierId === q.id)?.implementation, y = other?.qualifierVerdicts?.find(v => v.qualifierId === q.id)?.implementation;
+      if (x !== y || unresolved.has(q.kind + '\u0000' + q.text)) return {text: q.text, kind: q.kind};
+    }
+  }
+  return undefined;
 }
 
 /** Union by evidence ID; same-ID intervals merge their purpose associations. Over the cap, counter-evidence,

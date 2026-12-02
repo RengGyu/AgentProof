@@ -4,7 +4,7 @@ import { ChevronDown, ExternalLink, CircleCheck, CircleX, CircleHelp } from 'luc
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeChangeParts, purposeClauseDisplay, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
@@ -71,7 +71,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   const rowBody=(c:PurposeClause)=>{const d=purposeClauseDisplay(c),unbound=purposeUnboundReferences(c);
     const intent=d.intentDetails.filter(m=>m.purpose&&m.purpose!==c.purpose||m.conditions.length||m.exceptions.length);
     const contextInTable=purposeVerdict(c,t)[0]!=='fit';
-    const contextLink=(kind:'source'|'unconfirmed',index:number,label:string)=>contextInTable?<a href={`#purpose-context-${c.clauseId}-${kind}-${index}`}>{label} {index+1}</a>:undefined;
+    const contextLink=(kind:'source'|'unconfirmed',index:number,label:string)=>contextInTable&&purposeNoteShownInRow(c,t,kind,index)?<a href={`#purpose-context-${c.clauseId}-${kind}-${index}`}>{label} {index+1}</a>:undefined;
     return <div className="report-row-panel">
     {!d.readerRow&&d.readerPresentation&&d.changeSummary?<div className={`report-summary-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'summary',index:0})?' is-code-origin':''}`} data-claim="summary"><h4>{t.summaryEvidence}</h4>{refs(d.changeSummary.evidenceRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {d.readerRow?<section className={`report-row-reader-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'reader_row_change',index:0})?' is-code-origin':''}`} data-claim="reader_row_change">{purposeChangeParts(d.readerRow.change.text).rest?<p className="report-row-change-rest">{purposeChangeParts(d.readerRow.change.text).rest}</p>:null}<h4>{t.summaryEvidence}</h4>{refs(d.readerRow.change.evidenceRefs,{clauseId:c.clauseId,kind:'reader_row_change',index:0})}{d.readerRow.notes.length?<section className="report-primary-changes"><h4>{t.rowNotes}</h4>{d.readerRow.notes.map((b,i)=>readerBlock(c,b,'reader_row_note',i))}</section>:null}</section>:null}

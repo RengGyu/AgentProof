@@ -43,10 +43,15 @@ export function reportSourceStatus(clauses:Array<{implementation:SourceImplement
   return statuses.includes('needs_attention')?'needs_attention':statuses.includes('core_supported')?'core_supported':'supported';
 }
 
-/** The displayed fit uses the existing three values; an unresolved ancillary request is not a core conflict. */
+/** The displayed fit uses the existing three values. Core and all conditions decide it: a core that supports stays
+ * supported while ancillary requests are only unconfirmed (shown as a count); a contradicted ancillary request does not. */
 export function sourceFitImplementation(clause:{implementation:SourceImplementation;sourceAssessment?:PurposeSourceAssessment}):SourceImplementation {
  if(clause.implementation!=='supports')return clause.implementation;
- return clause.sourceAssessment?.additionalRequirements.some(r=>r.implementation!=='supports')?'unknown':'supports';
+ return clause.sourceAssessment?.additionalRequirements.some(r=>r.implementation==='contradicts')?'unknown':'supports';
+}
+/** Ancillary requests left unconfirmed under a supported core. */
+export function unconfirmedAncillaryRequests(clause:{implementation:SourceImplementation;sourceAssessment?:PurposeSourceAssessment}):SourceRequirement[] {
+ return clause.implementation==='supports'?(clause.sourceAssessment?.additionalRequirements??[]).filter(r=>r.implementation==='unknown'):[];
 }
 export const purposeComparisonBasisSchema=object({version:{const:1},policy:{const:'pr_body_first_v1'},primaryKind:{anyOf:[enumeration('provided_requirement','pr_body','linked_issue','pr_title'),{type:'null'}]}});
 export const purposeSourceNoteSchema=object({text:str,sourceRefs:{...strings(8),minItems:1},evidenceRefs:strings(16)});

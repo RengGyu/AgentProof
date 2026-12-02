@@ -1,5 +1,5 @@
 import type { PurposeReview } from './purpose-contract';
-import { sourceFitImplementation } from './purpose-source-assessment';
+import { sourceFitImplementation, unconfirmedAncillaryRequests } from './purpose-source-assessment';
 import { reportCopy } from '@/components/report-copy';
 import { isPurposeReview, purposeClauseHasInterpretation, purposeClauseReferences, purposeVisibleClauses } from './purpose-summary';
 
@@ -101,8 +101,29 @@ export function purposeTableRows(review:PurposeReview) {
     const verdict=purposeVerdict(clause,t);
     // Surface stored context for a non-aligned verdict; never infer a reason from prose or references.
     // Author/code provenance remains in details, linked to the visible note.
-    const verdictNotes=verdict[0]==='fit'?[]:[...(clause.sourceNotes??[]).map((n,index)=>({kind:'source' as const,index,label:t.sourceNotes,text:n.text})),...d.unconfirmed.map((n,index)=>({kind:'unconfirmed' as const,index,label:t.unconfirmed,text:n.text}))];
+    const note=purposeRowNote(clause,verdict[0],t);
+    const verdictNotes=note?[note]:[];
     return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict,verdictNotes,detailId:'purpose-row-'+clause.clauseId};});
+}
+
+export type PurposeRowNote={kind:'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
+/** At most one short line under a row: what is left to check. Priority for an unconfirmed row: the stored open
+ * condition/exception, the first unconfirmed point, the first source note, then a fixed line. A supported row
+ * only counts its unconfirmed ancillary requests. Never describes how the verdict was produced. */
+export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'fit'|'partial'|'conflict'|'none',t:ReturnType<typeof reportCopy>):PurposeRowNote|null {
+  // A conflict keeps its whole stored reason; an unconfirmed row shows the first sentence and the details keep the rest.
+  const short=(kind:PurposeRowNote['kind'],label:string,text:string,index=0):PurposeRowNote=>{const lead=verdict==='conflict'?text:purposeChangeParts(text).lead;return {kind,index,label,text:lead,complete:lead===text};};
+  if(verdict==='fit'){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
+  const d=purposeClauseDisplay(clause);
+  if(verdict!=='conflict'&&clause.checkFocus)return short('focus',t.checkFocus,clause.checkFocus.text);
+  if(d.unconfirmed.length)return short('unconfirmed',t.unconfirmed,d.unconfirmed[0].text);
+  if(clause.sourceNotes?.length)return short('source',t.sourceNotes,clause.sourceNotes[0].text);
+  return verdict==='conflict'?null:{kind:'focus',index:0,label:t.checkFocus,text:t.checkFocusDefault,complete:false};
+}
+/** Whether the details may point to the row note instead of repeating it: only the one complete note shown there. */
+export function purposeNoteShownInRow(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>,kind:'source'|'unconfirmed',index:number):boolean {
+  const note=purposeRowNote(clause,purposeVerdict(clause,t)[0],t);
+  return Boolean(note&&note.complete&&note.kind===kind&&note.index===index);
 }
 
 /** Compact display label only; full path, side, revision and ID still own the source link. */
@@ -167,8 +188,8 @@ export function formatPurposeReview(review: PurposeReview, options: {
         }
       }
     }
-    if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const [index,note] of clause.sourceNotes.entries()){if(contextInMain)lines.push(escape(t.sourceNotes+' '+(index+1)),...cite(note.evidenceRefs),'');else description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
-    if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach((item,index)=>{if(contextInMain)lines.push(escape(t.unconfirmed+' '+(index+1)),...cite(item.evidenceRefs),'');else description(item);});}
+    if(clause.sourceNotes?.length){lines.push(heading(t.sourceNotes,4),'');for(const [index,note] of clause.sourceNotes.entries()){if(contextInMain&&purposeNoteShownInRow(clause,t,'source',index))lines.push(escape(t.sourceNotes+' '+(index+1)),...cite(note.evidenceRefs),'');else description(note);for(const id of note.sourceRefs){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}}}
+    if(d.unconfirmed.length){lines.push(heading(t.unconfirmed,4),'');d.unconfirmed.forEach((item,index)=>{if(contextInMain&&purposeNoteShownInRow(clause,t,'unconfirmed',index))lines.push(escape(t.unconfirmed+' '+(index+1)),...cite(item.evidenceRefs),'');else description(item);});}
     if(!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');
     const unbound=purposeUnboundReferences(clause);if(unbound.length)lines.push(heading(t.selectedLocations,4),'',...cite(unbound),'');
     if(clause.counterEvidenceRefs?.length)lines.push(heading(t.counterEvidence,4),'',...cite(clause.counterEvidenceRefs),'');

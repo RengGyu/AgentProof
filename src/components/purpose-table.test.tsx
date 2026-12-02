@@ -99,9 +99,9 @@ it('uses stored source-only status, including core success with outstanding requ
  r.clauses[1].implementation='supports';r.clauses[1].sourceAssessment.additionalRequirements=[{text:'Keep the cancellation notice.',implementation:'unknown',evidenceRefs:[]}];
  r.clauses[0].sourceAssessment.excludedClaims=[{text:'Faster in production.',reason:'execution'}];
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),rows=purposeTableRows(r);
- expect(rows.map(x=>x.verdict[0])).toEqual(['fit','partial','partial','fit']);
+ expect(rows.map(x=>x.verdict[0])).toEqual(['fit','fit','partial','fit']); // E82 W3: an unconfirmed ancillary request no longer lowers a supported core
  expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).toContain('수집한 소스 기준');
- expect(top(html)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
+ expect(rows[1].verdictNotes).toEqual([{kind:'ancillary',index:0,label:'부가 요청',text:'1건 확인되지 않음',complete:false}]);expect(top(html)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep the cancellation notice.');expect(formatPurposeReview(r,{part:'details'})).toContain('Faster in production.');
  expect(JSON.stringify(r)).toBe(before);
  delete r.clauses[2].sourceAssessment;expect(purposeTableRows(r)[2].verdict).toEqual(['partial','확인 필요']);
@@ -197,7 +197,7 @@ it('keeps title evidence inside original analysis and qualifications outside it,
  expect(isPurposeReview(r)).toBe(true);const html=render(r),panel=rowOf(html,A),original=panel.match(/<details[^>]*id="row-analysis-[\s\S]*?<\/details>/)![0];
  expect(original).toContain('Format gate before handler');expect(original).toContain('data-claim="summary"');
  for(const text of ['Only while enabled.','Unless cancelled.']){expect(panel).toContain(text);expect(original).not.toContain(text);}
- for(const text of ['Timing remains unconfirmed.','Cancellation still needs evidence.']){expect(top(html)).toContain(text);expect(panel).not.toContain(text);expect(original).not.toContain(text);}
+ expect(purposeTableRows(r)[0].verdict[0]).toBe('fit');for(const text of ['Timing remains unconfirmed.','Cancellation still needs evidence.']){expect(top(html)).not.toContain(text);expect(panel).toContain(text);expect(original).not.toContain(text);}
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy.split('Reject unsupported formats')).toHaveLength(2);expect(copy).not.toContain('Unlisted or missing formats return 415.');expect(copy).toContain('Timing remains unconfirmed.');expect(copy).toContain('Cancellation still needs evidence.');}
 });
 
@@ -206,7 +206,7 @@ it.each(['ko','en'] as const)('uses three distinct source-fit labels/tones, with
  c.sourceNotes=[{text:'The body states a wider scope than the title.',sourceRefs:['author_body','author_title'],evidenceRefs:[r1]}];
  r.authorReferences=['pr_body','pr_title'].map((kind,i)=>({id:i?'author_title':'author_body',sourceUnitId:'doc_'+i,kind,start:0,end:40,textHash:'a'.repeat(64),excerpt:i?'Title scope':'Body scope',url:'https://github.com/example/work/pull/9'}));
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),rows=purposeTableRows(r);
- expect(rows[0].verdict).toEqual(['partial',locale==='ko'?'확인 필요':'Needs confirmation']);expect(rows[1].verdict).toEqual(['conflict',locale==='ko'?'불일치':'Conflicts']);expect(rows[2].verdict).toEqual(['partial',locale==='ko'?'확인 필요':'Needs confirmation']);
+ expect(rows[0].verdict).toEqual(['fit',locale==='ko'?'소스 부합':'Source aligned']);expect(rows[0].verdictNotes.map(n=>n.kind)).toEqual(['ancillary']);expect(rows[1].verdict).toEqual(['conflict',locale==='ko'?'불일치':'Conflicts']);expect(rows[2].verdict).toEqual(['partial',locale==='ko'?'확인 필요':'Needs confirmation']);
  delete c.sourceAssessment;expect(purposeTableRows(r)[0].verdict).toEqual(['fit',locale==='ko'?'소스 부합':'Source aligned']);
  c.sourceAssessment=JSON.parse(before).clauses[0].sourceAssessment;
  const html=renderToStaticMarkup(<ReportTopSummary report={{testing:{ciStatus:'unknown',lintStatus:'unknown',typecheckStatus:'unknown'},purposeReview:r} as any}/>);
@@ -225,11 +225,13 @@ it.each(['ko','en'] as const)('keeps stored verdict context visible before discl
   expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),main=top(html);
   const context=main.match(new RegExp('<tr[^>]*id="purpose-context-'+C+'"[\\s\\S]*?</tr>'))![0];
   expect(context).toBeTruthy();expect(context).not.toMatch(/hidden=|<details/);
-  for(const text of [sourceText,unconfirmed]){
-   expect(context).toContain(text);expect(rowOf(html,C)).not.toContain(text);
-   for(const format of ['text','markdown'] as const){expect(formatPurposeReview(r,{part:'main',format})).toContain(text);expect(formatPurposeReview(r,{part:'details',format})).toContain(text);expect(formatPurposeReview(r,{format}).split(text)).toHaveLength(2);}
+  // E82 W3: one row note. The first unconfirmed point is shown in the row; the source note stays whole in the details.
+  expect(context).toContain(unconfirmed);expect(rowOf(html,C)).not.toContain(unconfirmed);expect(context).not.toContain(sourceText);expect(rowOf(html,C)).toContain(sourceText);
+  for(const format of ['text','markdown'] as const){
+   expect(formatPurposeReview(r,{part:'main',format})).toContain(unconfirmed);expect(formatPurposeReview(r,{part:'main',format})).not.toContain(sourceText);
+   for(const text of [sourceText,unconfirmed]){expect(formatPurposeReview(r,{part:'details',format})).toContain(text);expect(formatPurposeReview(r,{format}).split(text)).toHaveLength(2);}
   }
-  expect(context).toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'확인되지 않음':'Not confirmed');
+  expect(context).not.toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'확인되지 않음':'Not confirmed');
   expect(main).not.toContain('Persist the parser cache.');expect(main).not.toContain('https://github.com/example/work/pull/9');
   const details=rowOf(html,C);expect(details).toContain('Persist the parser cache.');expect(details).toContain('https://github.com/example/work/pull/9');expect(details).toContain('data-reference-id="'+r3+'"');
   expect(main.indexOf('purpose-context-'+C)).toBeGreaterThan(main.indexOf('data-purpose-clause="'+C+'"'));expect(main.indexOf('purpose-context-'+C)).toBeLessThan(main.indexOf('data-purpose-clause="'+D+'"'));
@@ -244,9 +246,9 @@ it('uses the displayed verdict for context visibility, including an unresolved a
  expect(isPurposeReview(r)).toBe(true);expect(top(render(r))).not.toContain(note);expect(rowOf(render(r),A)).toContain(note);
  c.sourceAssessment={version:1,scope:'collected_source_at_snapshot',additionalRequirements:[{text:'Cache persistence remains unconfirmed.',implementation:'unknown',evidenceRefs:[]}],excludedClaims:[{text:'No execution logs were collected.',reason:'execution'}]};
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),main=top(render(r));
- expect(purposeTableRows(r)[0].verdict[0]).toBe('partial');expect(main).toContain(note);expect(main).toContain('Cache persistence remains unconfirmed.');expect(main).not.toContain('No execution logs were collected.');
+ expect(purposeTableRows(r)[0].verdict[0]).toBe('fit');expect(main).toContain('Additional requests');expect(main).not.toContain(note);expect(main).not.toContain('Cache persistence remains unconfirmed.');expect(main).not.toContain('No execution logs were collected.');
  c.unconfirmed=[{text:'Cache persistence remains unconfirmed.',evidenceRefs:[]}];
- expect(purposeTableRows(r)[0].verdictNotes.filter(n=>n.text==='Cache persistence remains unconfirmed.')).toHaveLength(1);
+ expect(purposeTableRows(r)[0].verdictNotes.map(n=>[n.kind,n.text])).toEqual([['ancillary','1 not confirmed']]);
  delete c.unconfirmed;expect(JSON.stringify(r)).toBe(before);
 });
 
@@ -255,10 +257,10 @@ it('shows conflict context in its own row, escapes prose, and leaves absent lega
  c.sourceNotes=[{text:note,sourceRefs:['author_body'],evidenceRefs:[r2]}];
  r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Keep retries enabled.'}];
  expect(isPurposeReview(r)).toBe(true);const main=top(render(r)),md=formatPurposeReview(r,{part:'main',format:'markdown'});
- expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).not.toContain('purpose-context-'+C);
+ expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).toContain('purpose-context-'+C); // E82 W3: an unconfirmed row without stored notes gets the fixed check line
  expect(md).toContain('\\<retry\\> \\| enabled. The inspected change disables retries.');
- expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([]);
- expect(top(render(review()))).not.toContain('report-purpose-row-context');
+ expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([{kind:'focus',index:0,label:'To check',text:'Check the core behavior in the evidence links.',complete:false}]);
+ expect(top(render(review())).match(/report-purpose-row-context/g)?.length).toBe(purposeTableRows(review()).filter(x=>x.verdict[0]==='partial').length);
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep retries enabled.');
 });
 
