@@ -362,6 +362,12 @@ diffevidence-writer-contract-live-claude-20261104
 - 검증: 새17회귀(7코드 표·0라운드·비복구6종·한/영 표시/내보내기·진단 경계), 관련198검사 및 보정 경로67검사 통과. 7코드 중 clause/tool/base 참조3종은 schema 선행 검사 또는 저장소 경계 상황 때문에 정확한 오류를 경계에 주입했다. 무취득0라운드는 기존 `purpose_no_citable_material`(assess/source)로 실패하며 평가·작성 호출과 저장이 없다. 예산·권한/접근·취소·무결성·분석 timeout은 실패를 유지한다. 최종 전체326파일/4,855검사 통과(기존4,838 대비+17), 9파일/106skip 동일; typecheck·diffcheck 통과. 최초 전체2실패는 과거 onInvalid 예외 기대와 불필요한 JSON 요약 전체 추가였으며, 비예외 계약 및 제한 코드만 내보내기로 고친 뒤 전체를 재검사했다.
 - 상태/한계: 제품·회귀 커밋 `b84d9e9e`. 실유료 생성/count·새 측정·push·배포0이며 실제50회 완성률·의미 품질 개선은 미측정이다. 이미 읽은 소스만 쓰므로 `확인 필요`가 늘 수 있다. 기존 원자료 봉인2,119개와 미추적69개 파일은 해시 불변. 근거=`/Users/jeonggyuju/.codex/artifacts/localization-invalid-recovery-20261116/`의 `product.patch`, `related-final.log`, `corrections.log`, `full.log`, `full-final.log`, `typecheck-final.log`.
 
+### E67 · 2026-11-16 — 무효 위치 찾기 응답의 측정 하네스 수집·집계
+
+- 차이/범위: E66 제품 복구를 다시 바꾸지 않고, `b84d9e9e` 이후 HEAD `5fc58dbe`용 새 하네스 복사본을 보강했다. 일반 analysis diagnostics는 OFF로 유지하며 기존 invalid 전용 콜백만 감싸 `results/<run>.json`의 `localizationInvalid[]`에 reason·원응답 hash·재마스킹한 최대64KiB 원문을 저장한다. 원문은 집계·공유 보고서에 넣지 않는다.
+- 지표: 서명·저장 보고서의 `purposeAssessmentSummary.limitations`를 run 결과 `reportLimitations`에 보존한다. `metrics.phases.{smoke,main}.localizationInvalid`와 terminal의 `{smoke,main}.localizationInvalid`에 완료 건수, 사유별 이벤트 수/고유 run 수, 해당 run별 및 합산 visible 확인 필요 행 비율을 추가했다. 실패·미실행은 분모 제외, 진단 부재는 별도 표시, 0행 비율은 null이며 기존 시간 제한 `localizationLimited`와 중복 가능하게 별도 집계한다.
+- 검증/상태: 오프라인 fixture 최종7/7 통과. 가짜 provider로 정상 읽기 후 무효 lf_ 복구·서명 저장·진단 전용 원문 보존, 7사유 재마스킹/UTF-8 상한, 일반 진단 OFF, 실제 aggregate/postrun 출력 일치를 확인했다. 합성 main: invalid 완료3건·이벤트3건(scope_expansion2/schema1)·고유 run은 각1건·진단 부재1건·확인 필요5/8(62.5%), 시간 제한2건. 초기 fixture 2회는 식별자에 합친 canary의 마스킹 경계와 secret 선행 schema 검증을 혼동한 기대 때문에 실패했고, 원 로그를 보존한 뒤 scope 위반과 비밀 마스킹 fixture를 분리해 수정했다. 외부 네트워크·실유료 생성/count·새 측정0. 기존 봉인2,119개·미추적69개 보존; 제품 소스 변경0. 근거=`/Users/jeonggyuju/.codex/artifacts/product-reliability-20261116-localization-invalid-harness/`의 `result.json`, `harness.patch`, `offline-fixture-final.log`, `offline-fixture/`. 실행 GO·계약·재정산/freeze를 갖춘 측정 준비본은 아니며 기존 회계 상수는 복사 원본 값 그대로다.
+
 ### E68 · 2026-11-16 — 소스 미취득 종료의 결정적 변경 hunk 근거 보완
 
 - 배경/차이: E67 재측정의 run-49는 locate round0/invocation2 provider timeout(60초) 뒤 source0으로 `purpose_no_citable_material` 종료했다. 이전 원자료·봉인(`60fccb0b…`)은 그대로 보존한다. 11/10의 일반 보충 seed 기본 OFF는 유지하며, 이번 보완은 정상/복구 가능한 `localizePurpose` 종료 시 실제 취득 source0이고 diff hunk가 있을 때만 기존 `seedUnreadChangedHunks`로 원본 근거를 읽는다. 첫 실패 원인에 한정하지 않으며 모델 호출·프롬프트·모델·한도를 추가/변경하지 않는다.
@@ -472,3 +478,35 @@ diffevidence-writer-contract-live-claude-20261104
 - **G3 FAILED.** 봉인된 드라이버가 요구하는 작업 경로에서 실제 진입은 `lab_operational_GO_absent`로 종료됐다. 합성 부모·소스를 사용한 하위 경로에서 워커, 예산 HTTP, SQL 원장, 결과 집계, 영수증의 해시 일치와 소켓 종료를 확인했다. 모두 200인 경우의 생성은 6건이었다. 503→200과 503→503에서는 각각 최초 홀드와 별도 2차 예약이 있었다. 추가로 실제 60초 기한의 만료를 관측했고, 해당 논리 요청의 대기 79ms에서 `aborted`, 최초 홀드 50원, 2차 예약 0·전송 0이었다. 규약은 ④에도 별도 2차 예약을 요구한다. [진입 및 하위 경로](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/g3/result.json) · [실제 기한과 SQL](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/g3/natural-deadline.json)
 - **G4 VERIFIED · G5 미측정.** 최종본의 기존 검증 81개 명령과 별도 봉인 fixture 2개가 모두 성공했다. 71개 TAP 검사와 의미 fixture 3개가 통과했다. G3 실패로 당일 Responses 상태·모델·가격·조건의 외부 조회는 실행하지 않았다. [기존 명령과 로그](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/g4/round2/results.json) · [추가 fixture](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/g4/final-supplement/results.json)
 - **비용과 품질.** E75 신규 사용량 환산 0원, 신규 미확정 예약 0원이다. 누적 환산 10,223.509원과 미확정 예약 1,750.976원의 합은 **11,974.485원**, 상한 20,000원 중 잔여는 **8,025.515원**이다. 실청구액은 미확정이다. 두 단계 모두 첫 응답 상태별 건수, 502·503·504 트리거, 2차 전송과 결과, 경과·중단 대기는 각각 0/0(분모 없음)이다. 실측 재시도 효과, 과소 판정, 핵심 오류, 긍정 행 인용, 결정적 규칙 및 E72와의 확인 필요 비율 변화는 미측정이며 E73 본 04의 원인은 미확인이다. [이월 검산](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/carry-check.json) · [사용자 대기 목록](/Users/jeonggyuju/.codex/artifacts/agentproof-e75-supervisor/queue.md)
+
+### E76 · 2026-11-21 — 서비스 수준 본 측정, 인용 줄 범위, 작성 거절 시 표시
+
+- **베타 NO_GO · 정식 NO_GO.** 제품 `ec672422`: 스모크 3/4, 본 48/50. 잘못된 부합 2건(09, 26), 잘못된 불일치 0건. 독립 핵심 오류·누락 4건: 07은 import 시점 즉시 접근 요청 누락, 12는 옵션 순서 오기술, 32는 `routergroup.go` 24–28행 미수집, 37은 "0 미만" 오기술. 인용까지 유효한 상단 부합은 34/38행, 확인 필요는 38/83행, 과소 판정은 6행. 비용 1,828.601원.
+- 수정: `cb4d5eed`는 줄 끝 개행 다음 위치를 실제 줄로 세던 인용 범위 오류를 고쳤다. `4bbf6b44`는 작성기가 거절해도 그 행의 인용된 평가 관측을 변경 칸에 표시한다(B-2). 작성기 지시 실험 `487f5dc2`는 독립 PR에서 효과가 불분명해 `35b36a7d`로 되돌렸다.
+- 영향 5슬롯 재측정: 완성 5/5, 파일 밖 인용 5/11→0/10행, 유효 부합 인용 5/6→6/6행. 전체 5,120건 통과. 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e76-supervisor/`의 `report.md`, `adjudication.json`.
+
+### E77 · 2026-11-22 — E76 오류 6건의 단계별 원인 판정
+
+- 당시 전송한 생성 요청과 SHA-256이 같은 요청으로 평가 단계만 한 번씩 다시 실행했다. 09·26·12·37은 평가 모델, 32는 소스 수집 누락, 07은 목적 추출과 평가 모델이 원인이다. 같은 입력에서 26의 핵심 부합 오류는 재현됐다.
+- 후보 `5f5c7ff3`(복합 평가에서 미해결 조건을 인용 행 옆에 유지, 브랜치 `codex/e77-scoped-condition-evidence`)를 만들었다. 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e77-supervisor/diagnosis-ko.md`, `diagnosis.json`.
+
+### E78 · 2026-11-22 — 후보 `5f5c7ff3` 표적 재평가
+
+- **FAILED · 후보 미채택, 본 50회 미실행.** 16사례 × 3회 × 기존 `4bbf6b44`/후보로 평가 96회를 실행했다. 기존에서 목표 오류가 재현된 빈도(09 0/3, 26 0/3, 12 1/3)가 사전 기준 2/3에 못 미쳐 개선을 입증할 수 없었다. 대조군 유지와 확인 필요 감소 조건도 충족하지 못했다.
+- 별도 표시 수정 `d6b3337c`: 작성 거절 시 제목 미리보기를 원래 제목 길이로 제한한다. 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e78-supervisor/report.md`, `protocol.json`.
+
+### E79 · 2026-11-22 — 평가 응답 계약 복구(오프라인)
+
+- `f2fdbb7c`: 근거를 다른 목적에 연결한 평가 행은 그 연결을 제거하고 확인 필요로 내린다. 평가 모델이 빠뜨린 목적은 서버 발급 제목으로 확인 필요 행을 복원한다. 이전에는 둘 다 `purpose_final_intent_reference`·`purpose_final_clause_reference`로 회차 전체가 실패했다. 추가 모델 호출은 0회다.
+- E76 실패 20·50회 원응답 재생에서 저장·표시까지 통과했다. E76 성공 48건과 E78 원응답 48건에서는 결과·행·표시가 바뀌지 않았다. 전체 5,123건 통과. 본 측정 0회. 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e79-supervisor/report.md`.
+
+### E80 · 2026-11-22 — `f2fdbb7c` 본 측정
+
+- **베타 NO_GO · 정식 NO_GO.** 스모크 4/4, 본 47/50. 오적합 4건: 09·26·44는 잘못된 부합, 50은 잘못된 불일치. 독립 핵심 오류 2건, 조건 전체를 입증하지 못한 부합 인용 5행. 비용 1,346.228원, 누적 노출 15,774.897원.
+- 공통 원인: 평가 단계가 인용 코드가 저자가 정한 상황·경계·시점에서 주장을 입증하는지 확인하지 않았다. 09는 비활성 입력 경로 정리, 26은 참조 해제 시점, 44는 1초 하한, 50은 옵션·설정 양쪽 경로가 빠졌다. 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e80-supervisor/report.md`, `/Users/jeonggyuju/.codex/artifacts/agentproof-e81-supervisor/common-cause.md`.
+
+### E81 · 2026-11-22 — 같은 전제 대조 지시와 workflow 본문 읽기 제한
+
+- `923469f5`: 평가 지시에 같은 전제 검사를 넣었다. 저자 원문의 제한까지 포함한 모든 핵심 주장에 대해, 부합은 인용 줄이 전제 아래에서 경계·순서·활성 경로를 거쳐 결과에 닿음을, 불일치는 같은 전제의 도달 가능한 반례를 요구한다. 어느 쪽도 정할 수 없으면 확인 필요로 두고 빠진 부분을 적는다. 예시 테스트는 그 사례만 입증한다. GitHub workflow 헤더·본문 읽기를 2.5초로 제한하고, 멈추면 PR·체크 근거를 유지한다.
+- **베타 NO_GO · 정식 NO_GO.** 스모크 4/4, 본 48/50. 실패 2건은 09(평가 응답 문장 661자 > 600자 스키마)와 18(목적 문장에 키릴 문자, `purpose_language_mismatch`)이다. 잘못된 부합 0건, 잘못된 불일치 1건(39.1), 독립 핵심 오류 1건(26.1: 실제 반례가 있는데 다른 구성 항목인 non-daemon으로 설명), 부합 34행 중 인용 충분 30행(13.1·23.2·28.1·31.1 부족), 확인 필요 33/77행, 과소 판정 14행. 베타 기준 중 완성·오판정은 충족했고, 핵심 오류 0과 전 부합 행 인용은 미달이다.
+- 비용 1,388.840원. 누적 노출 17,163.737원, 상한 20,000원 중 잔여 2,836.263원(실청구 미확정). 근거=`/Users/jeonggyuju/.codex/artifacts/agentproof-e81-supervisor/`의 `adjudication.json`, `supervisor-overrides.json`, `costs-final.json`, `failed-response-receipts.json`.
