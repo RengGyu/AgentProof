@@ -71,20 +71,21 @@ it('adds no call on first-pass success and leaves one freshness check after asse
  const f=fixture({ai:true}),r=await f.run();expect(f.generations.map(g=>g.q.stage)).toEqual(['purpose','locate','locate','assess']);
  expect(r.metrics!.attemptFailures).toEqual([]);expect(f.attempts()).toEqual([]);expect(f.fresh).toHaveBeenCalledOnce();assertIndependentCharges(f);
 });
-it.each([['purpose','language'],['purpose','shape'],['assess','language'],['assess','shape']] as const)('disables replay of %s %s failures with the normal runtime setting',async(stage,kind)=>{
+it.each([['purpose','language'],['purpose','shape'],['assess','language'],['assess','shape'],['assess','reader_length'],['assess','cyrillic']] as const)('replays %s %s failures once with the normal runtime setting',async(stage,kind)=>{
  const f=fixture({mutate:(q,n,w)=>{
   if(q.stage!==stage||n!==1)return;
   if(kind==='language')language(q,w);
+  else if(kind==='reader_length')w.units[0].readerPoints[0].text='x'.repeat(661);
+  else if(kind==='cyrillic')w.units[0].purpose='Сохранить незавершённую работу';
   else if(stage==='purpose')w.goals[0].clauses[0].expectedObservable='x'.repeat(601);
   else w.units[0].purpose='x'.repeat(601);
  }});
  const runtime=createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh});
- expect(runtime.validationReplay).toBe('disabled');
- const error=kind==='language'?'purpose_language_mismatch':stage==='purpose'?'purpose_provider_schema':'purpose_final_wire_schema';
- await expect(f.run({validationReplay:runtime.validationReplay})).rejects.toThrow(error);
- expect(f.generations.map(g=>g.q.stage)).toEqual(stage==='purpose'?['purpose']:['purpose','assess']);
- expect(f.requests.filter(r=>r.count)).toHaveLength(f.generations.length);
- expect(f.attempts()).toEqual([]);
+ expect(runtime.validationReplay).toBeUndefined();
+ const r=await f.run({validationReplay:runtime.validationReplay});
+ expect(f.generations.filter(g=>g.q.stage===stage)).toHaveLength(2);
+ expect(r.metrics!.attemptFailures).toHaveLength(1);
+ expect(f.attempts().map(a=>a.stage)).toEqual([stage]);
  assertIndependentCharges(f);
 });
 it.each(['language','shape'] as const)('repeats each stage once for proven %s failure, with identical real payloads and independent charges',async kind=>{
