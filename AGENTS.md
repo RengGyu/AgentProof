@@ -125,6 +125,14 @@ The task card activates one mode with `MODE: SILVER_ASTRA_A`,
 - Model assignment does not expand task scope or permissions and does not
   change the product's runtime AI model.
 
+## E82 worktrees (user instruction 2026-12-02, overrides the shared-worktree rule below for E82)
+
+- E82 work happens in separate worktrees under `.worktrees/e82-*` on `claude/e82-*` branches
+  (validation-replay, dual-judgment, fit-display, eval-holdout, beta-candidate). Do not edit
+  `.recovery-tools/e81-product`; it is the frozen E81 measurement build.
+- The E82 holdout cases and answers are selected and sealed by a separate session. The
+  implementation session does not read them.
+
 ## Four-role coordination (updated 2026-10-02)
 
 - Main: `019ffd47-bb30-7dc1-a3ae-2218a50da4dd`; implementation
