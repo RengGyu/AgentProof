@@ -28,7 +28,7 @@ function setup({reason='localization_scope_expansion',zero=false,hunks=true,loca
  vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.fixture');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','synthetic-service');vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','1');
  const info=vi.spyOn(console,'info').mockImplementation(()=>{}),requests:{stage:string;count:boolean}[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(async()=>{throw Error('unexpected_network');},'owner/repo','queue.py',{onRequest:(b,count)=>{const q=JSON.parse(b.input[1].content);requests.push({stage:q.stage??'write',count});}}));
- const opts=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:async()=>input,reportLanguage:locale}),provider=opts.provider!;
+ const opts=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:async()=>input,reportLanguage:locale}),provider=opts.provider!; opts.dualJudgment=false; // single-sample path under test
  // These three checks are guarded earlier by the cumulative wire schema or require
  // a repository race; inject their exact boundary errors after one real read.
  const injected=['localization_clause_reference','localization_tool_reference','localization_diff_base_unconfirmed'].includes(reason);

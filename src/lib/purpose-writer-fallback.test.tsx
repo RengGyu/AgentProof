@@ -21,7 +21,7 @@ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();vi.re
 const secret='synthetic-writer-fallback-signing-secret-32';
 const head='a'.repeat(40),base='b'.repeat(40);
 type Reason='analysis_ambiguous'|'insufficient_description';
-function fixture({reason='analysis_ambiguous',locale='en',unknown=false,wire,afterRefusal,privateRepository=false}: {
+function fixture({reason='analysis_ambiguous',locale='en',unknown=false,wire,afterRefusal,privateRepository=false,dual=false}: {dual?:boolean;
  reason?:Reason;locale?:'en'|'ko';unknown?:boolean;wire?:unknown;afterRefusal?:()=>void;privateRepository?:boolean;
 }={}){
  const input:PullRequestInput={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:privateRepository,
@@ -48,7 +48,7 @@ function fixture({reason='analysis_ambiguous',locale='en',unknown=false,wire,aft
   return Response.json(raw);
  }));
  // Test the assessment consent gate independently from the adapter's grant lookup.
- const fresh=vi.fn(async()=>input),options=createRuntimePurposeOptions({...input,repositoryPrivate:false},{env:{OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:fresh,reportLanguage:locale});
+ const fresh=vi.fn(async()=>input),options=createRuntimePurposeOptions({...input,repositoryPrivate:false},{env:{OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:fresh,reportLanguage:locale}); options.dualJudgment=dual; // single-sample path unless a test opts in
  let draft:PurposeReview|undefined;
  const writer=options.readerWriter!;
  options.readerWriter=vi.fn(async(r,s,sources)=>{draft=structuredClone(r);return writer(r,s,sources);});
@@ -232,4 +232,14 @@ it.each([
  expect(purposeFailureDiagnostic(error)).toMatchObject({phase:'freshness',code,sourceReason:code});
  expect(fresh).toHaveBeenCalledOnce();
  expect(f.requests.filter(r=>!r.count).map(r=>r.stage)).toEqual(['purpose','locate','locate','assess',...(writer?['write']:[])]);
+});
+
+it('E82 W1-3 runs the dual path through the writer once and stores a valid limited review',async()=>{
+ const f=fixture({reason:'insufficient_description',locale:'ko',dual:true}),out=await f.run();
+ requireCompletedPurpose(out.report);
+ expect(f.requests.filter(r=>!r.count).map(r=>r.stage).filter(s=>s==='assess')).toHaveLength(2);
+ expect(f.requests.filter(r=>!r.count&&r.stage==='locate').length).toBeGreaterThanOrEqual(2);
+ expect(f.options.readerWriter).toHaveBeenCalledOnce();
+ expect(out.metrics!.calls).toBeLessThanOrEqual(18);
+ expect((out.metrics as any).dual.rows.length).toBeGreaterThan(0);
 });

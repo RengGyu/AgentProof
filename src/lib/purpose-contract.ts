@@ -487,6 +487,8 @@ function validatePurposeUnitIntegrity(value:PurposeUnitProposal,spec:PurposeSpec
 // prior-state comparison. The server mark does not enter the generated wire.
 const comparisonWithheld = new WeakSet<PurposeUnitProposal['units'][number]>();
 export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][number])=>comparisonWithheld.has(unit);
+/** A server-added unit (no model comparison) never inherits a canonical requirement outcome. */
+export const withholdPurposeUnitComparison=(unit:PurposeUnitProposal['units'][number])=>{comparisonWithheld.add(unit);};
 
 /** Active v2 only: retain acquired candidate sources as neutral unit refs, never as claim citations or counters. */
 export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, diffBaseSha?:string): PurposeUnitProposal {

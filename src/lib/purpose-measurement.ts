@@ -20,9 +20,15 @@ type MeasurementEvent =
        result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
     | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;intent?:PurposeIntentObservation}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
+    | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
     | {kind:'overflow'};
-export type PurposeMeasurementEvent = MeasurementEvent & {version:1};
+export type PurposeMeasurementEvent = MeasurementEvent & {version:1;sample?:'A'|'B'};
+const sampleScope = new AsyncLocalStorage<'A'|'B'>();
+/** Tags events emitted while one of two parallel samples runs; no effect on the analysis. */
+export function withPurposeMeasurementSample<T>(sample:'A'|'B',work:()=>T):T {
+    return sampleScope.run(sample,work);
+}
 const scope = new AsyncLocalStorage<{emit:(event:PurposeMeasurementEvent)=>void;count:number}>();
 
 /** Explicit process-local instrumentation. Neither the runtime nor a request can enable it. */
@@ -36,6 +42,7 @@ export function observePurposeMeasurement(make:()=>MeasurementEvent):void {
     if(!current||current.count>8192)return;
     try{
         const event=current.count++===8192?{kind:'overflow' as const}:make();
-        current.emit({...event,version:1});
+        const sample=sampleScope.getStore();
+        current.emit({...event,version:1,...(sample?{sample}:{})});
     }catch{/* The subscriber cannot change the analyzed report. */}
 }

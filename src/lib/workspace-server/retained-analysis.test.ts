@@ -2,6 +2,8 @@ import {POST as receiveClientDiagnostic} from './analysis-client-diagnostics';
 import {purposeRuntimeFetch} from '../test-support/purpose-runtime-fixture';
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+// Queue and retention semantics are measured on the single-sample path (E82 dual judgment has its own tests).
+beforeEach(() => { vi.stubEnv('AGENTPROOF_PURPOSE_DUAL_JUDGMENT', '0'); });
 import { POST } from "./analyze";
 import { GET } from "./reports";
 import { createTenantAuthSessionForMember, clearTenantAuthSessionsForTests, revokeTenantAuthSession } from "../tenant-auth";

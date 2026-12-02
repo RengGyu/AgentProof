@@ -21,6 +21,8 @@ import {isPurposeReview,safePurposeReviewText,purposeReviewFailure} from './purp
 import { createStagedPurposeProvider, createPurposeProviderInvocation, type PurposeProviderCompletion, type PurposeProvider } from './purpose-provider';
 import type { PullRequestInput, VerificationReportV2 } from './types';
 import { redactSecrets } from './redact';
+import {isDualSampleFatal,mergeDualLocalizations,mergeDualUnitProposals} from './purpose-dual-consensus';
+import {observePurposeMeasurement as observeDual,withPurposeMeasurementSample} from './purpose-measurement';
 import { validateRuntimeReportBoundary, registerPurposeValidationContext } from './report-runtime-validation';
 export interface PurposeAssessmentOptions {
     mode?: PurposeMode;
@@ -40,6 +42,8 @@ export interface PurposeAssessmentOptions {
     frozenSpec?: PurposeSpec;
     /** Runtime and its measurement path disable validation replay. */
     validationReplay?: 'disabled';
+    /** Two parallel locate+assess samples over one purpose; definite verdicts only where both agree (units v2 only). */
+    dualJudgment?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -76,13 +80,15 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     if (options.frozenSpec) await authorizePrivate();
     const inputHash = purposeHash(input), sources = buildPurposeSources(input), finalOnly = options.flow === 'explore_final_v1', adaptive = !finalOnly && options.variant !== "fixed";
     let calls = 0;
+    const dual = options.dualJudgment === true && options.flow === 'explore_final_v1' && options.finalFormat === 'purpose_units_v2' && Boolean(options.localization);
+    const callCap = dual ? 18 : 9;
     const stageTimes: {
         stage: string;
         elapsedMs: number;
     }[] = [];
     const started = performance.now();
     type Completion=PurposeProviderCompletion;
-    const invoke = async (q: Parameters<PurposeProvider>[0], stageSignal=signal, completed?:(receipt:Completion)=>void, expectedPayloadHash?:string) => { failureStage=q.stage; const active=AbortSignal.any([signal,stageSignal]); await authorizePrivate(active); if (++calls > 9)
+    const invoke = async (q: Parameters<PurposeProvider>[0], stageSignal=signal, completed?:(receipt:Completion)=>void, expectedPayloadHash?:string) => { failureStage=q.stage; const active=AbortSignal.any([signal,stageSignal]); await authorizePrivate(active); if (++calls > callCap)
         throw new Error('purpose_call_budget');
         // Purpose and final assess run within the remaining absolute analysis deadline; locate and other calls keep their own 60s.
         const callDeadline=options.flow==='explore_final_v1'&&(q.stage==='purpose'||q.stage==='assess')?{signal:active,dispose:()=>{}}:purposeDeadline(60000,'provider_timeout',active),start = performance.now();
@@ -111,8 +117,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             stageTimes.push({ stage: q.stage, elapsedMs: performance.now() - start });
         }
     } };
-    const retried=new Set<'purpose'|'assess'>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>>=[];
-    async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean):Promise<T> {
+    const retried=new Set<string>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>>=[];
+    async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean,replayKey:string=q.stage):Promise<T> {
         if(options.validationReplay==='disabled')return validate(await invoke(q,signal));
         const request=structuredClone(q);let completion:Completion|undefined,validationError:unknown,expectedPayloadHash:string|undefined;
         const attempt=async()=>{
@@ -123,7 +129,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         };
         try{return await attempt();}catch(error){
             const receipt=completion as Completion|undefined;
-            if(retried.has(q.stage)||!receipt||receipt.raw===undefined||receipt.failure!==undefined&&receipt.failure!==error)throw error;
+            if(retried.has(replayKey)||!receipt||receipt.raw===undefined||receipt.failure!==undefined&&receipt.failure!==error)throw error;
             let reason:'language'|'purpose_prose_shape'|'assess_prose_shape'|undefined;
             try{
                 if(error instanceof PurposeLanguageMismatchError&&purposeFailureDiagnostic(error).languageFailure){
@@ -139,7 +145,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             }catch{/* Ambiguous/mixed validation failures stay non-retryable. */}
             if(!reason)throw error;
             await authorizePrivate();signal.throwIfAborted();
-            retried.add(q.stage);
+            retried.add(replayKey);
             expectedPayloadHash=receipt.payloadHash;
             annotatePurposeFailure(error,{stage:q.stage,phase:'validation'});
             attemptFailures.push(logPurposeAttemptFailure(error,{stage:q.stage,callsUsed:calls,reason,requestHash:receipt.requestHash,payloadHash:receipt.payloadHash}));
@@ -150,8 +156,11 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     analysisDiagnostic('purpose','start',()=>({hashes:{source:sources.sourceBundleHash},counts:{sources:sources.spans.length}}));
     // Repository preparation depends only on the frozen input, so it overlaps the purpose call; its outcome is awaited at the locate stage.
     const repositoryAbort = new AbortController();
-    const pendingRepository = options.localization ? createPurposeRepository(input, options.localization.backend, {signal: AbortSignal.any([signal, repositoryAbort.signal]), authorizePrivate: options.authorizePrivate}) : undefined;
-    if (pendingRepository) { pendingRepository.catch(() => {}); disposeLocalization = () => { repositoryAbort.abort(); void pendingRepository.then(r => r.dispose(), () => {}); }; }
+    // Each sample owns its repository: read budgets and the selected packet are per repository.
+    const openRepository = () => createPurposeRepository(input, options.localization!.backend, {signal: AbortSignal.any([signal, repositoryAbort.signal]), authorizePrivate: options.authorizePrivate});
+    const pendingRepository = options.localization ? openRepository() : undefined;
+    const pendingRepositoryB = dual ? openRepository() : undefined;
+    if (pendingRepository) { const pending = [pendingRepository, ...(pendingRepositoryB ? [pendingRepositoryB] : [])]; pending.forEach(p => p.catch(() => {})); disposeLocalization = () => { repositoryAbort.abort(); for (const p of pending) void p.then(r => r.dispose(), () => {}); }; }
     const sourceSpec = options.frozenSpec ?? await invokeValidated({stage:'purpose',sources},value=>{
         const compiled=compilePurposeSpec(input,value,options.flow);
         if(finalOnly&&!compiled.goals.some(g=>g.clauses.length)){
@@ -177,12 +186,27 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
     let collector = createPurposeCollector(input, readSource, signal);
     let localization: Awaited<ReturnType<typeof localizePurpose>> | undefined;
+    let dualEvidenceCounts = {a: 0, b: 0, union: 0, omitted: 0};
+    let dualRows: ReturnType<typeof mergeDualUnitProposals>['rows'] | undefined;
     if (options.localization) {
         failureStage='locate';failurePhase='source';
         const repository = await pendingRepository!;
+        const repositoryB = pendingRepositoryB ? await pendingRepositoryB : undefined;
         failurePhase='validation';
-        localization = await localizePurpose(input, spec, repository, {...options.localization, flow: options.flow, invoke, signal});
-        collector = localization.collector;
+        const locate = (repo: typeof repository) => localizePurpose(input, spec, repo, {...options.localization!, flow: options.flow, invoke, signal});
+        if (!repositoryB) localization = await locate(repository);
+        else {
+            const [a, b] = await Promise.allSettled([withPurposeMeasurementSample('A', () => locate(repository)), withPurposeMeasurementSample('B', () => locate(repositoryB))]);
+            for (const s of [a, b]) if (s.status === 'rejected' && isDualSampleFatal(s.reason, signal)) throw s.reason;
+            if (a.status === 'fulfilled' && b.status === 'fulfilled') { const merged = mergeDualLocalizations(a.value, b.value); dualEvidenceCounts = merged.counts; localization = merged; }
+            else if (a.status === 'fulfilled' || b.status === 'fulfilled') {
+                const one = a.status === 'fulfilled' ? a.value : (b as PromiseFulfilledResult<Awaited<ReturnType<typeof locate>>>).value;
+                localization = {...one, limitations: [...one.limitations, 'dual_locate_single']};
+                dualEvidenceCounts = {a: a.status === 'fulfilled' ? one.collector.evidence.length : 0, b: b.status === 'fulfilled' ? one.collector.evidence.length : 0, union: one.collector.evidence.length, omitted: 0};
+            }
+            else throw (a as PromiseRejectedResult).reason;
+        }
+        collector = localization!.collector;
     }
     // Exact hunk coordinates are location hints, never support or source-goal association proof.
     const diffIndex = getPurposeDiffIndex(input);
@@ -208,28 +232,53 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         failureStage='assess';failurePhase='validation';
         const evidence = collector.evidence;
         if(!evidence.length){const error=new Error('purpose_no_citable_material');annotatePurposeFailure(error,{stage:'assess',phase:'source',counts:{clauses:clauses.length,evidence:0}});throw error;}
-        if (evidence.length > 16 || Buffer.byteLength(JSON.stringify(evidence)) > 48000) throw new Error('purpose_final_packet_budget');
+        if (evidence.length > (dual ? 32 : 16) || Buffer.byteLength(JSON.stringify(evidence)) > (dual ? 96000 : 48000)) throw new Error('purpose_final_packet_budget');
         analysisDiagnostic('final','start',()=>({hashes:{packet:analysisHash(evidence)},counts:{selected:evidence.length,bytes:Buffer.byteLength(JSON.stringify(evidence))}}));
         const unitFormat=options.finalFormat;
         const counterLinks=localization!.clauses.map(c=>({clauseId:c.clauseId,counterEvidenceRefs:c.counterEvidenceRefs}));
         const collected=localization!.coverage;
         const qualifierAssessment=unitFormat==='purpose_units_v2'?options.qualifierAssessment:undefined;
-        const {raw,compiled}=await invokeValidated({stage:'assess',flow:'explore_final_v1',...(unitFormat?{finalFormat:unitFormat}:{}),...(qualifierAssessment?{qualifierAssessment}:{}),sources,spec,evidence,...(unitFormat?{coverage:{
+        const assessRequest={stage:'assess' as const,flow:'explore_final_v1' as const,...(unitFormat?{finalFormat:unitFormat}:{}),...(qualifierAssessment?{qualifierAssessment}:{}),sources,spec,evidence,...(unitFormat?{coverage:{
             omittedEvidence:collected.omittedEvidence, candidateCounterEvidence:counterLinks,
             readOutcomes:collected.readOutcomes, omittedToolResults:collected.omittedToolResults,
             ...(collected.collection?{collection:collected.collection}:{}),
             ...(collected.diffCoverage?{diffCoverage:collected.diffCoverage}:{}),
-        }}:{limitations:[...limitations,...collector.limitations],coverage:{omittedEvidence:collected.omittedEvidence,changeInventory:finalChangeInventory(input)}})},value=>{
+        }}:{limitations:[...limitations,...collector.limitations],coverage:{omittedEvidence:collected.omittedEvidence,changeInventory:finalChangeInventory(input)}})};
+        const validateAssessment=((value:unknown)=>{
             const units=unitFormat==='purpose_units_v2'?normalizePurposeUnitsV2(value,spec,evidence,counterLinks,sources,qualifierAssessment,
                 diffIndex.comparison?.headSha===spec.headSha&&diffIndex.comparison.baseRefSha===spec.baseSha?diffIndex.comparison.diffBaseSha:undefined):unitFormat?validatePurposeUnits(value,spec,evidence,counterLinks):undefined;
             const compiled=units?compilePurposeUnitSpec(spec,units,sources):undefined;
             if(compiled&&!compiled.rows.length)throw new Error('purpose_no_core_goal');
-            return {compiled,raw:compiled?{clauses:compiled.rows}:validatePurposeFinal(value,spec,evidence)};
-        },unitFormat==='purpose_units_v2'?value=>{
+            return {units,compiled,raw:compiled?{clauses:compiled.rows}:validatePurposeFinal(value,spec,evidence)};
+        });
+        const assessProseShape=unitFormat==='purpose_units_v2'?(value:unknown)=>{
             const proposal=purposeUnitsProseShapeFailure(value,spec,evidence,counterLinks,sources);
             if(!proposal)return false;
             return compilePurposeUnitSpec(spec,proposal,sources).rows.length>0;
-        }:undefined);
+        }:undefined;
+        let assessed:ReturnType<typeof validateAssessment>;
+        if(!dual)assessed=await invokeValidated(assessRequest,validateAssessment,assessProseShape);
+        else {
+            // Same request twice in parallel; each sample has its own single validation replay.
+            const sample=(key:'A'|'B',attempt=1)=>withPurposeMeasurementSample(key,()=>invokeValidated(structuredClone(assessRequest),validateAssessment,assessProseShape,`assess:${key}:${attempt}`));
+            const settled=await Promise.allSettled([sample('A'),sample('B')]);
+            for(const s of settled)if(s.status==='rejected'&&isDualSampleFatal(s.reason,signal))throw s.reason;
+            if(settled.every(s=>s.status==='rejected'))throw (settled[0] as PromiseRejectedResult).reason;
+            const results=await Promise.all(settled.map(async(s,index)=>{
+                if(s.status==='fulfilled')return s.value;
+                // One more request for the failed sample; a second failure leaves a single sample.
+                try{return await sample(index===0?'A':'B',2);}catch(error){if(isDualSampleFatal(error,signal))throw error;return null;}
+            }));
+            const [first,second]=results[0]?[results[0],results[1]]:[results[1]!,null];
+            const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,evidence);
+            if(!second)limitations.push('dual_single_sample');
+            const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
+            if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
+            observeDual(()=>({kind:'dual',samples:second?2:1,rows:merged.rows,evidence:dualEvidenceCounts}));
+            dualRows=merged.rows;
+            assessed={units:merged.proposal,compiled:compiledDual,raw:{clauses:compiledDual.rows}};
+        }
+        const {raw,compiled}=assessed;
         if(compiled)reportSpec=compiled.spec;
         analysisDiagnostic('final','success',()=>({hashes:{final:analysisHash(raw),packet:analysisHash(evidence)},counts:{clauses:raw.clauses.length},parts:raw.clauses.map(c=>({idHash:analysisHash(c.clauseId),changeHash:analysisHash(c.changeObservations.map(o=>o.text)),testHash:analysisHash(c.testObservations.map(o=>o.text)),textHash:analysisHash(c),refs:c.evidenceRefs.map(analysisHash),counterRefs:c.counterEvidenceRefs.map(analysisHash)}))}));
         facts = {version: 1, clauses: compiled?compiled.rows:raw.clauses.map(c => ({...c, purpose: clauses.find(s => s.id === c.clauseId)!.expectedObservable})), coverage: localization!.coverage};
@@ -342,7 +391,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     // v3 finals write the reader report themselves; no separate writer call.
     if(purposeReview&&options.readerWriter&&options.finalFormat!=='purpose_units_v3'){
       failureStage='write';failurePhase='validation';await authorizePrivate();signal.throwIfAborted();
-      if(++calls>9)throw new Error('purpose_call_budget');
+      if(++calls>callCap)throw new Error('purpose_call_budget');
       // Reuse the exact, already redacted evidence in this authorized request. No
       // second source fetch and no source text is added to the stored review.
       const readerSources=purposeReview.references.map(ref=>{
@@ -394,7 +443,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const next = { ...report, purposeAssessment: assessment, purposeAssessmentSummary: summary, ...(purposeReview ? {purposeReview} : {}) };
     contexts.set(assessment, { inputHash, reportHash: purposeHash(report), assessmentHash: purposeHash(assessment), summaryHash: purposeHash(summary), reviewHash: purposeHash(purposeReview ?? null) });
     registerPurposeValidationContext(assessment, (currentInput, currentReport) => hasPurposeContext(assessment, currentInput, currentReport));
-    return { report: next, assessment, spec, metrics: { calls, attemptFailures, ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
+    return { report: next, assessment, spec, metrics: { calls, attemptFailures, ...(dualRows ? {dual: {rows: dualRows, evidence: dualEvidenceCounts}} : {}), ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
     } catch(error) {annotatePurposeFailure(error,{stage:failureStage,phase:failurePhase});analysisDiagnostic(failureStage==='locate'?'selection':failureStage==='purpose'?'purpose':'final','failure',()=>({failure:purposeFailureDiagnostic(error)}));throw error;} finally { deadline.dispose(); disposeLocalization(); }
 }
 /** Request-local changed-path metadata already collected for this PR; complete only for an exact-head reconciled, unredacted list. Never citable code. */

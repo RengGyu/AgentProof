@@ -1,4 +1,6 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+// Queue and retention semantics are measured on the single-sample path (E82 dual judgment has its own tests).
+beforeEach(() => { vi.stubEnv('AGENTPROOF_PURPOSE_DUAL_JUDGMENT', '0'); });
 import {readFileSync} from 'node:fs';
 import {createHash,generateKeyPairSync,randomUUID} from 'node:crypto';
 import {POST,GET} from './queued-analysis';

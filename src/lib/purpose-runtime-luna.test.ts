@@ -36,7 +36,7 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
  capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(budget,'owner/repo',path,{paddedProse:true,onRequest:(body,count)=>requests.push({body,count}),onBudget:b=>actions.push(b)}));
- const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'}); options.dualJudgment=false; // single-sample path under test
  const observed:PurposeMeasurementEvent[]=[];
  const result=await withPurposeMeasurement(e=>observed.push(e),()=>withPaidAnalysis('runtime-luna-signed',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
  const generation=requests.filter(r=>!r.count),analysis=generation.filter(r=>JSON.parse(r.body.input[1].content).stage);
@@ -178,7 +178,7 @@ it.each([502,503,504])('retries the exact Luna request and a Terra writer reques
   return remote(url,init);
  });
  const observed:PurposeMeasurementEvent[]=[];
- const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input});
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}); options.dualJudgment=false; // single-sample path under test
  const result=await withPurposeMeasurement(e=>observed.push(e),()=>withPaidAnalysis('retry-runtime',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
  expect(result.report.purposeReview?.readerWriting?.model).toBe('gpt-6.1-terra');
  expect(counts).toEqual(['purpose','locate','locate','assess','write']);
@@ -230,7 +230,7 @@ it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed',
   return Response.json({error:{code:'fixture'}},{status:typeof kind==='number'?kind:503});
  });
  try{
-  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input});
+  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}); options.dualJudgment=false; // single-sample path under test
   const error=await withPaidAnalysis('bounded-retry-'+kind,()=>options.provider!(req,deadline.signal)).catch(e=>e);
   expect(error).toBeInstanceOf(Error);
   expect(calls).toBe(kind==='terminal-503'?2:1);

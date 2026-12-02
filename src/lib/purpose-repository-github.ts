@@ -48,6 +48,7 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
     const repo = parsed[1] + '/' + parsed[2], root = 'https://api.github.com/repos/' + repo, fetchFn = options.fetchFn ?? fetch;
     const headers = { 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) };
     let metadataCalls = 0, metadataBytes = 0, rawBytes = 0, largeRead: string | undefined;
+    const manifestCache = new Map<string, Promise<RepositoryManifest>>();
     const failures = new Map<string, string>();
     let publicCheck: Promise<void> | undefined;
     function checkVisibility(metadata: {private?: unknown; full_name?: string; id?: unknown}) {
@@ -192,35 +193,48 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
                 publicCheck ??= requestJson('repository_metadata', root, signal).then(r =>
                     checks('manifest_checks', signal, async () => checkVisibility(r)));
                 await publicCheck;
-                const commit = await requestJson('commit_metadata', root + '/git/commits/' + revision, signal);
-                await checks('manifest_checks', signal, async () => {
-                    if (commit.sha !== revision || !/^[a-f0-9]{40}$/.test(commit.tree?.sha ?? ''))
-                        throw new Error('localization_manifest_invalid');
-                });
-                const tree = await requestJson('tree_metadata', root + '/git/trees/' + commit.tree.sha + '?recursive=1', signal);
-                return await checks('manifest_checks', signal, async () => {
-                    if (tree.sha !== commit.tree.sha || typeof tree.truncated !== 'boolean' || !Array.isArray(tree.tree))
-                        throw new Error('localization_manifest_invalid');
-                    const entries: RepositoryManifest['entries'] = [];
-                    let excluded = false;
-                    for (const e of tree.tree) {
-                        if (e.type === 'tree' && e.mode === '040000')
-                            continue;
-                        if (e.type !== 'blob' || !['100644', '100755'].includes(e.mode)) {
-                            excluded = true;
-                            continue;
-                        }
-                        if (!safePurposePath(e.path) || !/^[a-f0-9]{40}$/.test(e.sha) || !Number.isSafeInteger(e.size) || e.size < 0)
-                            throw new Error('localization_manifest_invalid');
-                        if (entries.length >= 20000) {
-                            excluded = true;
-                            break;
-                        }
-                        entries.push({ path: e.path, mode: e.mode, blobSha: e.sha, size: e.size });
-                    }
-                    await authorize(signal);
-                    return { repository: repo, revision, treeSha: tree.sha, complete: !tree.truncated && !excluded, entries };
-                });
+                // Parallel repositories of one analysis share the same revision listing; access is still checked per call.
+                let listing = manifestCache.get(revision);
+                const reused = Boolean(listing);
+                if (!listing) {
+                    listing = (async () => {
+                        const commit = await requestJson('commit_metadata', root + '/git/commits/' + revision, signal);
+                        await checks('manifest_checks', signal, async () => {
+                            if (commit.sha !== revision || !/^[a-f0-9]{40}$/.test(commit.tree?.sha ?? ''))
+                                throw new Error('localization_manifest_invalid');
+                        });
+                        const tree = await requestJson('tree_metadata', root + '/git/trees/' + commit.tree.sha + '?recursive=1', signal);
+                        return await checks('manifest_checks', signal, async () => {
+                            if (tree.sha !== commit.tree.sha || typeof tree.truncated !== 'boolean' || !Array.isArray(tree.tree))
+                                throw new Error('localization_manifest_invalid');
+                            const entries: RepositoryManifest['entries'] = [];
+                            let excluded = false;
+                            for (const e of tree.tree) {
+                                if (e.type === 'tree' && e.mode === '040000')
+                                    continue;
+                                if (e.type !== 'blob' || !['100644', '100755'].includes(e.mode)) {
+                                    excluded = true;
+                                    continue;
+                                }
+                                if (!safePurposePath(e.path) || !/^[a-f0-9]{40}$/.test(e.sha) || !Number.isSafeInteger(e.size) || e.size < 0)
+                                    throw new Error('localization_manifest_invalid');
+                                if (entries.length >= 20000) {
+                                    excluded = true;
+                                    break;
+                                }
+                                entries.push({ path: e.path, mode: e.mode, blobSha: e.sha, size: e.size });
+                            }
+                            await authorize(signal);
+                            return { repository: repo, revision, treeSha: tree.sha, complete: !tree.truncated && !excluded, entries };
+                        });
+                    })();
+                    manifestCache.set(revision, listing);
+                    listing.catch(() => { if (manifestCache.get(revision) === listing) manifestCache.delete(revision); });
+                }
+                const manifest = structuredClone(await listing);
+                // The first caller's listing already ends with an access check; a reused listing gets its own.
+                if (reused) await authorize(signal);
+                return manifest;
             } finally { deadline.dispose(); }
         },
         async readBlob(entry, revision, endLine, signal, budget) {

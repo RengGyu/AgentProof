@@ -1,0 +1,200 @@
+/**
+ * Two independent assessments of the same purpose members, over the same evidence.
+ * A row keeps a definite verdict only when every member it covers received the same
+ * displayed verdict in both samples. Pure and deterministic; no model call.
+ */
+export type ConsensusFit = 'supports' | 'contradicts' | 'unknown';
+export interface ConsensusRow { members: readonly string[]; fit: ConsensusFit }
+export type RowAgreement = 'agreed' | 'unknown_in_a' | 'b_unknown' | 'opposite' | 'b_missing';
+
+/** Member verdict = displayed verdict of the row that covers it. Rows never share members. */
+export function memberFits(rows: readonly ConsensusRow[]): Map<string, ConsensusFit> {
+  const fits = new Map<string, ConsensusFit>();
+  for (const row of rows) for (const member of row.members) fits.set(member, row.fit);
+  return fits;
+}
+
+/** Agreement of one sample-A row against sample B. Only 'agreed' keeps a definite verdict. */
+export function rowAgreement(row: ConsensusRow, fitsB: ReadonlyMap<string, ConsensusFit>): RowAgreement {
+  if (row.fit === 'unknown') return 'unknown_in_a';
+  let unknown = false;
+  for (const member of row.members) {
+    const other = fitsB.get(member);
+    if (other === undefined) return 'b_missing';
+    if (other === 'unknown') unknown = true;
+    else if (other !== row.fit) return 'opposite';
+  }
+  return unknown ? 'b_unknown' : 'agreed';
+}
+
+export function consensusFit(row: ConsensusRow, fitsB: ReadonlyMap<string, ConsensusFit>): ConsensusFit {
+  return rowAgreement(row, fitsB) === 'agreed' ? row.fit : 'unknown';
+}
+
+import {sourceFitImplementation} from './purpose-source-assessment';
+import {withholdPurposeUnitComparison,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
+type Unit = PurposeUnitProposal['units'][number];
+
+/** The verdict a unit would show after projection: no interpretation or refs, or an author conflict, shows as unknown. */
+export function unitDisplayedFit(unit: Unit): ConsensusFit {
+  const observations = [...unit.changeObservations, ...unit.testObservations];
+  if (!observations.some(o => o.basis === 'model_interpretation')) return 'unknown';
+  const refs = unit.evidenceRefs.length + unit.counterEvidenceRefs.length + observations.reduce((n, o) => n + o.evidenceRefs.length, 0);
+  if (!refs) return 'unknown';
+  if (unit.intentRelations?.some(r => r.relation === 'conflicting')) return 'unknown';
+  return sourceFitImplementation(unit);
+}
+const rowOf = (unit: Unit): ConsensusRow => ({members: unit.candidateClauseIds, fit: unitDisplayedFit(unit)});
+
+/** Keep only the change title: no verdict prose, notes or ancillary claims from a sample that was not confirmed. */
+function titleOnly(unit: Unit): void {
+  unit.implementation = 'unknown';
+  unit.changeObservations = []; unit.testObservations = []; unit.remainingQuestions = []; unit.counterEvidenceRefs = [];
+  for (const key of ['scopeNotes', 'evidenceNotes', 'sourceNotes', 'sourceAssessment', 'unconfirmed', 'readerPointMemberRefs'] as const) delete unit[key];
+}
+const capRefs = (ids: string[]) => [...new Set(ids)].slice(0, 16);
+/** A projected row cites its refs plus its observations' refs, at most 16 in total; A's own refs stay first. */
+function withinRowRefs(unit: Unit, own: string[], extra: string[]): string[] {
+  const cited = new Set([...own, ...[...unit.changeObservations, ...unit.testObservations].flatMap(o => o.evidenceRefs)]);
+  const kept = [...own];
+  for (const id of extra) if (!cited.has(id) && cited.size < 16) { cited.add(id); kept.push(id); }
+  return kept;
+}
+
+export interface DualRowRecord { members: string[]; a: ConsensusFit; b: ConsensusFit | null; agreement: RowAgreement | 'b_only' | 'single_sample' }
+/**
+ * Merge two validated unit proposals for the same spec and evidence. Units of A (the first-dispatched
+ * sample) define the rows. Mutates the given proposals in place so server-owned unit markers survive.
+ */
+export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[]): {proposal: PurposeUnitProposal; rows: DualRowRecord[]} {
+  const records: DualRowRecord[] = [];
+  if (!b) {
+    for (const unit of a.units) {
+      const fit = unitDisplayedFit(unit);
+      if (fit !== 'unknown') titleOnly(unit);
+      records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: 'single_sample'});
+    }
+    return {proposal: a, rows: records};
+  }
+  const fitsB = memberFits(b.units.map(rowOf));
+  const units: Unit[] = [];
+  for (const unit of a.units) {
+    const row = rowOf(unit), agreement = rowAgreement(row, fitsB);
+    records.push({members: [...row.members], a: row.fit, b: row.members.every(m => fitsB.get(m) === fitsB.get(row.members[0])) ? fitsB.get(row.members[0]) ?? null : 'unknown', agreement});
+    if (agreement === 'agreed') {
+      const members = new Set(row.members);
+      for (const other of b.units) {
+        if (unitDisplayedFit(other) !== row.fit || !other.candidateClauseIds.every(m => members.has(m))) continue;
+        if (row.fit === 'supports') unit.evidenceRefs = withinRowRefs(unit, unit.evidenceRefs, other.evidenceRefs);
+        else unit.counterEvidenceRefs = capRefs([...unit.counterEvidenceRefs, ...other.counterEvidenceRefs]);
+      }
+      units.push(unit);
+    } else if (agreement === 'b_unknown') {
+      const same = b.units.find(other => other.candidateClauseIds.length === row.members.length && other.candidateClauseIds.every(m => row.members.includes(m)));
+      if (same) { same.implementation = 'unknown'; units.push(same); }
+      else { titleOnly(unit); units.push(unit); }
+    } else {
+      if (agreement !== 'unknown_in_a') titleOnly(unit);
+      units.push(unit);
+    }
+  }
+  // A member that only B judged as a purpose stays visible as its own row.
+  const inA = new Set(units.flatMap(u => u.candidateClauseIds));
+  const members = new Map(spec.goals.flatMap(g => g.clauses.map(c => [c.id, c] as const)));
+  const context = new Set(a.contextClauseIds);
+  for (const other of b.units) for (const id of other.candidateClauseIds) {
+    if (inA.has(id) || !members.has(id)) continue;
+    inA.add(id); context.delete(id);
+    const unit: Unit = {candidateClauseIds: [id], purpose: members.get(id)!.expectedObservable, implementation: 'unknown', testRelation: 'unknown',
+      evidenceRefs: capRefs(evidence.filter(e => e.clauseIds?.includes(id)).map(e => e.id)), counterEvidenceRefs: [], changeObservations: [], testObservations: [], remainingQuestions: []};
+    withholdPurposeUnitComparison(unit);
+    units.push(unit);
+    records.push({members: [id], a: 'unknown', b: fitsB.get(id) ?? null, agreement: 'b_only'});
+  }
+  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records};
+}
+
+/** Union by evidence ID; same-ID intervals merge their purpose associations. Over the cap, counter-evidence,
+ * then diff-hunk overlap, then a round-robin across purposes keeps the packet balanced. */
+export function unionDualEvidence(lists: readonly (readonly PurposeEvidence[])[], priority: {counter: ReadonlySet<string>; hunk: ReadonlySet<string>}, cap = {items: 32, bytes: 96000}): {evidence: PurposeEvidence[]; omitted: PurposeEvidence[]} {
+  const merged = new Map<string, PurposeEvidence>();
+  for (const list of lists) for (const e of list) {
+    const old = merged.get(e.id);
+    merged.set(e.id, old ? {...old, clauseIds: [...new Set([...(old.clauseIds ?? []), ...(e.clauseIds ?? [])])]} : structuredClone(e));
+  }
+  const all = [...merged.values()];
+  const fits = (list: PurposeEvidence[]) => list.length <= cap.items && Buffer.byteLength(JSON.stringify(list)) <= cap.bytes;
+  if (fits(all)) return {evidence: all, omitted: []};
+  const tier = (e: PurposeEvidence) => priority.counter.has(e.id) ? 0 : priority.hunk.has(e.id) ? 1 : 2;
+  const ordered: PurposeEvidence[] = [];
+  for (const t of [0, 1, 2]) {
+    const queues = new Map<string, PurposeEvidence[]>();
+    for (const e of all.filter(x => tier(x) === t)) { const key = e.clauseIds?.[0] ?? ''; queues.set(key, [...(queues.get(key) ?? []), e]); }
+    while ([...queues.values()].some(q => q.length)) for (const q of queues.values()) { const next = q.shift(); if (next) ordered.push(next); }
+  }
+  const evidence: PurposeEvidence[] = [], omitted: PurposeEvidence[] = [];
+  for (const e of ordered) (fits([...evidence, e]) ? evidence : omitted).push(e);
+  // Keep the original packet order among kept items for stable prompts.
+  const order = new Map(all.map((e, i) => [e.id, i]));
+  evidence.sort((x, y) => order.get(x.id)! - order.get(y.id)!);
+  return {evidence, omitted};
+}
+
+import {PaidBudgetError} from './paid-budget';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import type {localizePurpose} from './purpose-localization';
+const fatalCodes = new Set(['hard_pause','duplicate','purpose_cancelled','purpose_call_budget','purpose_private_consent_required','purpose_account_contract_unconfirmed','purpose_cache_usage_unconfirmed',
+  'localization_blob_invalid','localization_manifest_invalid','localization_diff_snapshot_invalid','localization_public_required','localization_private_access_changed','localization_disposed']);
+/** A failure that ends the whole analysis, never replaced by the other sample: cancellation, budget, access, integrity, source change. */
+export function isDualSampleFatal(error: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted || error instanceof PaidBudgetError) return true;
+  if (error instanceof Error && error.message === 'purpose_private_consent_required') return true;
+  const f = purposeFailureDiagnostic(error);
+  return fatalCodes.has(f.code) || f.code.startsWith('budget_') || f.code.startsWith('github_') || [401, 402, 403, 429].includes(f.providerHTTPStatus ?? 0);
+}
+
+type Localization = Awaited<ReturnType<typeof localizePurpose>>;
+/** One localization from two parallel samples over separate repositories; evidence is the bounded union. */
+export function mergeDualLocalizations(a: Localization, b: Localization) {
+  const hunk = new Set([...(a.coverage.diffCoverage?.hunks ?? []), ...(b.coverage.diffCoverage?.hunks ?? [])].flatMap(h => h.evidenceRefs));
+  const counter = new Set([...a.clauses, ...b.clauses].flatMap(c => c.counterEvidenceRefs));
+  const {evidence, omitted} = unionDualEvidence([a.collector.evidence, b.collector.evidence], {counter, hunk});
+  const kept = new Set(evidence.map(e => e.id));
+  const limitations = [...new Set([...a.limitations, ...b.limitations, ...(omitted.length ? ['dual_evidence_budget'] : [])])];
+  const clauses = a.clauses.map(c => {
+    const other = b.clauses.find(x => x.clauseId === c.clauseId);
+    const merged = {...c};
+    for (const role of ['implementationRefs', 'definitionRefs', 'callerRefs', 'testSetupRefs', 'testAssertionRefs', 'counterEvidenceRefs'] as const)
+      merged[role] = [...new Set([...c[role], ...(other?.[role] ?? [])])].filter(id => kept.has(id));
+    return merged;
+  });
+  for (const c of b.clauses) if (!clauses.some(x => x.clauseId === c.clauseId)) clauses.push(c);
+  const collectionA = a.coverage.collection, collectionB = b.coverage.collection;
+  const collection = collectionA && collectionB ? {
+    changedPaths: collectionA.changedPaths.map(p => {
+      const q = collectionB.changedPaths.find(x => x.path === p.path && x.side === p.side && x.revision === p.revision);
+      const ranges = [...p.ranges, ...(q?.ranges ?? []).filter(r => !p.ranges.some(s => s.startLine === r.startLine && s.endLine === r.endLine))];
+      const state = p.state === 'acquired' || q?.state === 'acquired' ? 'acquired' as const : p.state === 'unavailable' || q?.state === 'unavailable' ? 'unavailable' as const : 'unread' as const;
+      return {...p, state, ranges};
+    }),
+    accessFailures: [...collectionA.accessFailures, ...collectionB.accessFailures.filter(f => !collectionA.accessFailures.some(g => g.path === f.path && g.side === f.side))],
+    readStops: [...(collectionA.readStops ?? []), ...(collectionB.readStops ?? [])].filter((s, i, all) => all.findIndex(t => t.path === s.path && t.side === s.side) === i)
+      .filter(s => !evidence.some(e => e.path === s.path && e.side === s.side)),
+    explorationCallExhausted: collectionA.explorationCallExhausted || collectionB.explorationCallExhausted,
+    searchActions: collectionA.searchActions + collectionB.searchActions,
+  } : collectionA ?? collectionB;
+  const diff = a.coverage.diffCoverage;
+  const coverage = {
+    ...a.coverage,
+    omittedEvidence: [...a.coverage.omittedEvidence, ...b.coverage.omittedEvidence, ...omitted.map(({id, path, side, revision, startLine, endLine}) => ({id, path, side, revision, startLine, endLine, reason: 'packet_budget' as const}))]
+      .filter((e, i, all) => !kept.has(e.id) && all.findIndex(x => x.id === e.id) === i),
+    readOutcomes: [...a.coverage.readOutcomes, ...b.coverage.readOutcomes],
+    ...(collection ? {collection} : {}),
+    ...(diff ? {diffCoverage: {...diff, hunks: diff.hunks.map(h => ({...h, evidenceRefs: [...new Set([...h.evidenceRefs, ...(b.coverage.diffCoverage?.hunks.find(x => x.id === h.id)?.evidenceRefs ?? [])])].filter(id => kept.has(id))}))}} : {}),
+  };
+  const collector = {...a.collector, evidence, limitations: [...new Set([...a.collector.limitations, ...b.collector.limitations])],
+    metrics: () => { const x = a.collector.metrics(), y = b.collector.metrics(); return {attempts: x.attempts + y.attempts, bytes: x.bytes + y.bytes}; }};
+  return {...a, evidence, coverage, clauses, limitations, collector, ...(a.timeBudgetLimited || b.timeBudgetLimited ? {timeBudgetLimited: true as const} : {}),
+    trace: [...a.trace, ...b.trace], calls: a.calls + b.calls, elapsedMs: Math.max(a.elapsedMs, b.elapsedMs),
+    counts: {a: a.collector.evidence.length, b: b.collector.evidence.length, union: evidence.length, omitted: omitted.length}};
+}

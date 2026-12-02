@@ -1,0 +1,169 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {createHash} from 'node:crypto';
+import {assessPurpose,type PurposeAssessmentOptions} from './purpose-assessment';
+import {createPurposeProvider,createStagedPurposeProvider,type PurposeProvider} from './purpose-provider';
+import {withPaidAnalysis,PaidBudgetError} from './paid-budget';
+import {capturePurposeDiffIndex} from './purpose-github';
+import {generateVerificationReportV2FromInput} from './verifier';
+import {buildPurposeSources,compilePurposeSpec} from './purpose-spec';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import {purposeTimeoutMetadata} from './purpose-timeout';
+import {createRuntimePurposeOptions} from './purpose-runtime';
+import type {PullRequestInput} from './types';
+
+afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
+const head='a'.repeat(40),base='b'.repeat(40),content='export const work = true;';
+type FixtureOptions={
+ mutate?:(q:any,n:number,wire:any)=>void;
+ response?:(q:any,n:number,body:any,signal:AbortSignal)=>Promise<Response>|Response;
+ count?:(body:any)=>Response;
+ ledger?:(body:any)=>Promise<Record<string,unknown>|void>|Record<string,unknown>|void;
+ legacy?:boolean;ai?:boolean;private?:boolean;
+};
+function fixture(options:FixtureOptions={}){
+ const input:PullRequestInput={title:'Retain work',description:'Keep pending work until completion.',taskText:'',repositoryPrivate:options.private??false,url:'https://github.com/acme/work/pull/8',changedFiles:[{path:'work.ts',status:'modified',patch:'@@ -1 +1 @@\n-old\n+new'}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:'2026-11-13T00:00:00Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ capturePurposeDiffIndex(input,input.changedFiles.map(f=>({filename:f.path,patch:f.patch})),{baseRefSha:base,diffBaseSha:base,headSha:head});
+ const ledger:any[]=[],requests:Array<{count:boolean;body:any;signal:AbortSignal}>=[],generations:Array<{q:any;n:number;body:any}>=[],ordinals:Record<string,number>={};
+ let granted=true;
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.fixture');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','SERVICE_CANARY');
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(String(init?.body));ledger.push(body);const override=await options.ledger?.(body);
+  return Response.json(override??{allowed:true,...(body.p_action==='config'?{config:{timeZone:'UTC',krwPerUsd:'1500',validUntil:'2099-01-01T00:00:00Z',prices:{'openai/gpt-6-luna':{inputUsdPerMillion:'0.1',outputUsdPerMillion:'0.5',callReserveKrw:'1',source:'https://developers.openai.com/api/docs/models/gpt-6-luna'}}}}:{})});
+ }));
+ const provider=createPurposeProvider({model:'gpt-6-luna',apiKey:'API_CANARY',contractConfirmed:true,authorizePrivate:options.private?async()=>granted:undefined,fetchFn:async(url,init)=>{
+  const body=JSON.parse(String(init?.body)),count=String(url).endsWith('/input_tokens'),signal=init!.signal as AbortSignal;requests.push({count,body,signal});
+  if(count)return options.count?.(body)??Response.json({object:'response.input_tokens',model:body.model,input_tokens:100});
+  const q=JSON.parse(body.input[1].content),n=ordinals[q.stage]=(ordinals[q.stage]??0)+1;generations.push({q,n,body});
+  const wire=answer(q,options.legacy);options.mutate?.(q,n,wire);
+  const result={model:body.model,status:'completed',usage:{input_tokens:100,output_tokens:20+n,total_tokens:120+n,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens_details:{reasoning_tokens:1}},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(wire)}]}]};
+  return options.response?options.response(q,n,result,signal):Response.json(result);
+ }});
+ const blobSha=createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0'+content).digest('hex');
+ const backend={manifest:vi.fn(async(_side:unknown,revision:string)=>({repository:'acme/work',revision,treeSha:'d'.repeat(40),complete:true,entries:[{path:'work.ts',blobSha,size:Buffer.byteLength(content),mode:'100644' as const}]})),readBlob:vi.fn(async(e:{path:string},revision:string)=>({path:e.path,revision,blobSha,content,bytesRead:Buffer.byteLength(content),complete:true}))};
+ const fresh=vi.fn(async()=>input);
+ const run=(extra:Partial<PurposeAssessmentOptions>={},scopeKey='retry-synthetic')=>withPaidAnalysis(scopeKey,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',reportLanguage:'en',...(options.legacy?{variant:'fixed' as const}:{flow:'explore_final_v1' as const,finalFormat:'purpose_units_v2' as const,localization:{mode:options.ai?'ai' as const:'hunk' as const,backend}}),provider,readCurrentInput:fresh,...(options.private?{authorizePrivate:async()=>granted}:{}),...extra}));
+ return {input,provider,run,fresh,backend,warn,ledger,requests,generations,revoke:()=>{granted=false;},attempts:()=>warn.mock.calls.filter(c=>c[0]==='agentproof_purpose_attempt_failure').map(c=>JSON.parse(String(c[1])))};
+}
+function answer(q:any,legacy=false):any {
+ if(q.stage==='purpose'){
+  const ids=q.sources.documents.flatMap((d:any)=>d.spans.map((s:any)=>s.id)),clauses=[{sourceRefs:[ids[0]],expectedObservable:'Retain work',conditions:[],exceptions:[],obligation:'required',evidenceNeed:'static'}];
+  return legacy?{goals:[{sourceRefs:[ids[0]],clauses}],contextRefs:ids.slice(1),unprocessedSourceRefs:[],ambiguities:[]}:{goals:[{clauses}],ambiguities:[]};
+ }
+ if(q.stage==='check')return {disputes:[]};
+ if(q.stage==='locate'){
+  const l=q.localization,clauseId=q.spec.goals[0].clauses[0].id;
+  return l.round===0?{actions:[{targetId:l.initial.changed.find((f:any)=>f.side==='head').id,startLine:1,endLine:1,clauseId}],clauses:[],stopReason:'continue'}:{actions:[],clauses:[{clauseId,evidenceRefs:l.selectionSources.map((e:any)=>e.id),counterEvidenceRefs:[]}],stopReason:'selected'};
+ }
+ const evidenceRefs=q.evidence.map((e:any)=>e.id);
+ if(legacy)return {clauses:q.spec.goals.flatMap((g:any)=>g.clauses.map((c:any)=>({clauseId:c.id,implementation:'supports',testRelation:'unknown',evidenceRefs,counterEvidenceRefs:[],openQuestions:[]}))),readRequests:[],searchRequests:[]};
+ if(!q.finalFormat)return {clauses:q.spec.goals.flatMap((g:any)=>g.clauses.map((c:any)=>({clauseId:c.id,implementation:'supports',changeSummary:null,scopeNotes:[],evidenceRefs,counterEvidenceRefs:[],changeObservations:[{basis:'source_text',text:content,evidenceId:evidenceRefs[0]},{basis:'model_interpretation',text:'Pending work stays available.',evidenceRefs}],testObservations:[]})))};
+ return {units:q.spec.goals.flatMap((g:any)=>g.clauses.map((c:any)=>({candidateClauseIds:[c.id],purpose:'Retain work',implementation:'supports',changeSummary:null,scopeNotes:[],evidenceRefs,counterEvidenceRefs:[],readerPoints:[{text:'Pending work stays available.',evidenceRefs}],evidenceNotes:[]}))),contextClauseIds:[]};
+}
+const language=(q:any,wire:any)=>{if(q.stage==='purpose')wire.goals[0].clauses[0].expectedObservable='保留工作';else if(wire.units)wire.units[0].readerPoints[0].text='保留工作';else wire.clauses[0].openQuestions=['保留工作'];};
+function assertIndependentCharges(f:ReturnType<typeof fixture>){
+ const reserves=f.ledger.filter(b=>b.p_action==='reserve'),settles=f.ledger.filter(b=>b.p_action==='settle');
+ expect(new Set(reserves.map(b=>b.p_call)).size).toBe(reserves.length);expect(settles.map(b=>b.p_call)).toEqual(reserves.map(b=>b.p_call));
+ expect(settles.every(b=>b.p_charge>0)).toBe(true);expect(f.ledger.filter(b=>b.p_action==='close')).toHaveLength(1);
+}
+
+
+// ---- E82 W1: dual judgment (fixture above copied from purpose-validation-retry.test.ts) ----
+import {mergeDualUnitProposals,rowAgreement,memberFits,unionDualEvidence,unitDisplayedFit} from './purpose-dual-consensus';
+import {withPurposeMeasurement,withPurposeMeasurementSample,observePurposeMeasurement} from './purpose-measurement';
+
+const unit=(ids:string[],implementation:'supports'|'contradicts'|'unknown',refs=['pe_'+'1'.repeat(24)],extra:Record<string,unknown>={})=>({candidateClauseIds:ids,purpose:'P '+ids.join(','),implementation,testRelation:'unknown' as const,evidenceRefs:refs,counterEvidenceRefs:implementation==='contradicts'?refs:[],
+ changeObservations:[{basis:'model_interpretation' as const,text:'Change '+ids.join(','),evidenceRefs:refs}],testObservations:[],remainingQuestions:[],changeSummary:{text:'Title '+ids.join(','),evidenceRefs:refs},...extra}) as any;
+const spec=(ids:string[])=>({goals:ids.map(id=>({clauses:[{id,expectedObservable:'Member '+id,conditions:[],exceptions:[]}]}))}) as any;
+
+it('W1-1 keeps a definite verdict only when every member agrees in both samples',()=>{
+ const b=memberFits([{members:['m1','m2'],fit:'supports'},{members:['m3'],fit:'contradicts'}]);
+ expect(rowAgreement({members:['m1','m2'],fit:'supports'},b)).toBe('agreed');
+ expect(rowAgreement({members:['m1','m3'],fit:'supports'},b)).toBe('opposite');
+ expect(rowAgreement({members:['m1','m4'],fit:'supports'},b)).toBe('b_missing');
+ expect(rowAgreement({members:['m3'],fit:'unknown'},b)).toBe('unknown_in_a');
+ expect(rowAgreement({members:['m1'],fit:'supports'},memberFits([{members:['m1'],fit:'unknown'}]))).toBe('b_unknown');
+});
+it('W1-1 merges agreed citations only from B units within the row, and strips prose on opposite verdicts',()=>{
+ const r1='pe_'+'1'.repeat(24),r2='pe_'+'2'.repeat(24),r3='pe_'+'3'.repeat(24);
+ const a={units:[unit(['m1','m2'],'supports',[r1]),unit(['m3'],'supports',[r1])],contextClauseIds:[]};
+ const b={units:[unit(['m1'],'supports',[r2]),unit(['m2','m3'],'supports',[r3])],contextClauseIds:[]};
+ const merged=mergeDualUnitProposals(a,b,spec(['m1','m2','m3']),[]);
+ expect(merged.proposal.units[0].evidenceRefs).toEqual([r1,r2]); // m1 ⊆ row; m2+m3 crosses rows, not merged
+ expect(merged.proposal.units[1].evidenceRefs).toEqual([r1]);
+ expect(merged.rows.map(r=>r.agreement)).toEqual(['agreed','agreed']);
+ const opposite=mergeDualUnitProposals({units:[unit(['m1'],'supports')],contextClauseIds:[]},{units:[unit(['m1'],'contradicts')],contextClauseIds:[]},spec(['m1']),[]);
+ const u=opposite.proposal.units[0];
+ expect(u.implementation).toBe('unknown');expect(u.changeObservations).toEqual([]);expect(u.changeSummary!.text).toBe('Title m1');expect(unitDisplayedFit(u)).toBe('unknown');
+});
+it('W1-1 uses B prose when B is the unknown sample with the same members, else the title only',()=>{
+ const same=mergeDualUnitProposals({units:[unit(['m1'],'supports')],contextClauseIds:[]},{units:[unit(['m1'],'unknown',undefined,{changeSummary:{text:'B title',evidenceRefs:[]}})],contextClauseIds:[]},spec(['m1']),[]);
+ expect(same.proposal.units[0].changeSummary!.text).toBe('B title');expect(same.proposal.units[0].implementation).toBe('unknown');
+ const other=mergeDualUnitProposals({units:[unit(['m1','m2'],'supports')],contextClauseIds:[]},{units:[unit(['m1'],'unknown'),unit(['m2'],'supports')],contextClauseIds:[]},spec(['m1','m2']),[]);
+ expect(other.proposal.units[0].changeObservations).toEqual([]);expect(other.proposal.units[0].implementation).toBe('unknown');
+});
+it('W1-1 keeps a member that only B judged as its own unknown row, and leaves no definite verdict with one sample',()=>{
+ const merged=mergeDualUnitProposals({units:[unit(['m1'],'supports')],contextClauseIds:['m2']},{units:[unit(['m1'],'supports'),unit(['m2'],'supports')],contextClauseIds:[]},spec(['m1','m2']),[]);
+ expect(merged.proposal.contextClauseIds).toEqual([]);
+ expect(merged.proposal.units.map((u:any)=>[u.candidateClauseIds,u.implementation])).toEqual([[['m1'],'supports'],[['m2'],'unknown']]);
+ const single=mergeDualUnitProposals({units:[unit(['m1'],'supports'),unit(['m2'],'unknown')],contextClauseIds:[]},null,spec(['m1','m2']),[]);
+ expect(single.proposal.units.map(unitDisplayedFit)).toEqual(['unknown','unknown']);expect(single.rows.every(r=>r.agreement==='single_sample')).toBe(true);
+});
+it('W1-1 bounds the evidence union, keeping counter-evidence and hunk overlap first',()=>{
+ const ev=(n:number,clause:string)=>({id:'pe_'+String(n).padStart(24,'0'),path:'a.ts',side:'head',revision:head,startLine:n,endLine:n,rawHash:'r',contentHash:'c',content:'x'.repeat(4000),completeness:'complete_interval',collection:'exact_blob',clauseIds:[clause]}) as any;
+ const a=Array.from({length:16},(_,i)=>ev(i,'m1')),b=Array.from({length:16},(_,i)=>ev(i+10,'m2'));
+ const counter=new Set([b[15].id]),hunk=new Set([b[14].id]);
+ const r=unionDualEvidence([a,b],{counter,hunk});
+ expect(r.evidence.length+r.omitted.length).toBe(26);
+ expect(Buffer.byteLength(JSON.stringify(r.evidence))).toBeLessThanOrEqual(96000);
+ expect(r.evidence.some(e=>e.id===b[15].id)&&r.evidence.some(e=>e.id===b[14].id)).toBe(true);
+ const shared=unionDualEvidence([[ev(1,'m1')],[ev(1,'m2')]],{counter:new Set(),hunk:new Set()});
+ expect(shared.evidence).toHaveLength(1);expect(shared.evidence[0].clauseIds).toEqual(['m1','m2']);
+});
+it('W1-3 runs two locates on separate repositories, two assessments over the union, and one stored review',async()=>{
+ const f=fixture({ai:true});const events:any[]=[];
+ const r=await withPurposeMeasurement(e=>events.push(e),()=>f.run({dualJudgment:true}));
+ expect(f.generations.map(g=>g.q.stage).sort()).toEqual(['assess','assess','locate','locate','locate','locate','purpose']);
+ const assess=f.generations.filter(g=>g.q.stage==='assess');expect(assess[0].q.evidence).toEqual(assess[1].q.evidence);
+ expect(f.backend.manifest.mock.calls.length).toBe(4); // head+base per repository; this fake backend has no cache
+ expect(r.metrics!.calls).toBeLessThanOrEqual(18);
+ expect((r.metrics as any).dual.rows).toEqual([{members:expect.any(Array),a:'supports',b:'supports',agreement:'agreed'}]);
+ expect(r.report.purposeReview!.clauses[0].implementation).toBe('supports');
+ const dual=events.find(e=>e.kind==='dual');expect(dual.samples).toBe(2);
+  assertIndependentCharges(f);
+});
+it('W1-3 shows no definite verdict when the two samples disagree',async()=>{
+ const f=fixture({ai:true,mutate:(q,n,w)=>{if(q.stage==='assess'&&n===2)w.units[0].implementation='unknown';}});
+ const r=await f.run({dualJudgment:true});
+ expect(r.report.purposeReview!.clauses[0].implementation).toBe('unknown');
+ expect((r.metrics as any).dual.rows[0].agreement).toBe('b_unknown');
+});
+it('W1-4 requests a failed sample once more, then completes without a definite verdict',async()=>{
+ const f=fixture({ai:true,mutate:(q,n,w)=>{if(q.stage==='assess'&&n>=2)w.units[0].evidenceRefs=['FORGED_REF_CANARY'];}});
+ const r=await f.run({dualJudgment:true});
+ expect(f.generations.filter(g=>g.q.stage==='assess')).toHaveLength(3);
+ expect(r.report.purposeReview!.clauses[0].implementation).toBe('unknown');
+ expect(r.assessment!.limitations).toContain('dual_single_sample');
+ expect((r.metrics as any).dual.rows[0].agreement).toBe('single_sample');
+});
+it('W1-4 keeps budget denial fatal for either sample',async()=>{
+ let reserves=0;
+ const f=fixture({ai:true,ledger:b=>b.p_action==='reserve'&&++reserves===7?{allowed:false,reason:'hard_pause'}:undefined});
+ await expect(f.run({dualJudgment:true})).rejects.toBeInstanceOf(PaidBudgetError);
+});
+it('W1-3 tags measurement events with the sample that emitted them',async()=>{
+ const events:any[]=[];
+ await withPurposeMeasurement(e=>events.push(e),()=>Promise.all((['A','B'] as const).map(s=>withPurposeMeasurementSample(s,async()=>{await Promise.resolve();observePurposeMeasurement(()=>({kind:'row',rowId:s,memberIds:[],implementation:'unknown'}));}))));
+ expect(events.map(e=>[e.rowId,e.sample])).toEqual([['A','A'],['B','B']]);
+});
+it('W1-4 continues with the other sample when one locate fails non-fatally, and records it',async()=>{
+ const f=fixture({ai:true,mutate:(q,n,w)=>{if(q.stage==='locate'&&n===1)w.actions='BROKEN';}});
+ const r=await f.run({dualJudgment:true});
+ expect(r.assessment!.limitations).toContain('dual_locate_single');
+ expect(f.generations.filter(g=>g.q.stage==='assess')).toHaveLength(2);
+});
+it('W1 runtime turns dual judgment on by default and off only with the explicit switch',()=>{
+ const f=fixture();
+ expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh}).dualJudgment).toBe(true);
+ expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY',AGENTPROOF_PURPOSE_DUAL_JUDGMENT:'0'},readCurrentInput:f.fresh}).dualJudgment).toBe(false);
+});
