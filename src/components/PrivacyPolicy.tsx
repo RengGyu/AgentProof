@@ -1,7 +1,7 @@
-export function PrivacyPolicy({ onBack, publicOrigin = "" }: { onBack?: () => void; publicOrigin?: string }) {
+export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string } }) {
   const origin = publicOrigin.replace(/\/+$/, "");
-  const privacyUrl = `${origin}/privacy`;
-  const deletionUrl = `${origin}/account/delete`;
+  const privacyUrl = publicUrls?.privacy ?? `${origin}/privacy`;
+  const deletionUrl = publicUrls?.deletion ?? `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
     <nav className="store-information-links" aria-label="Privacy navigation">
       {onBack ? <button className="dashboard-secondary-action" onClick={onBack}>Back / 뒤로</button> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}

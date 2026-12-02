@@ -7,7 +7,7 @@ import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 
 type Screen = 'welcome' | 'workspace' | 'demo' | 'privacy' | 'deletion';
 /** A review build can open its sample without ever mounting the native auth/push shell. */
-export function MobileEntry({ apiOrigin, reviewDemoEnabled = false }: { apiOrigin: string; reviewDemoEnabled?: boolean }) {
+export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }: { apiOrigin: string; reviewDemoEnabled?: boolean; publicUrls?: { privacy: string; deletion: string } }) {
   const [screen, setScreen] = useState<Screen>(reviewDemoEnabled ? 'welcome' : 'workspace');
   const [started, setStarted] = useState(!reviewDemoEnabled);
   const [returnTo, setReturnTo] = useState<Screen>('welcome');
@@ -29,7 +29,7 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false }: { apiOrigi
     {started ? <div hidden={screen !== 'workspace'}><MobileApp apiOrigin={apiOrigin} autoSignIn={reviewDemoEnabled} openDeletion={deletionRequest} onPrivacy={() => privacy('workspace')} /></div> : null}
     {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn message="" onSignIn={async () => { setStarted(true); setScreen('workspace'); }} onReviewDemo={reviewDemoEnabled ? () => setScreen('demo') : undefined} onPrivacy={() => privacy('welcome')} /></div> : null}
     {screen === 'demo' && reviewDemoEnabled && !started ? <div className="native-shell"><StoreReviewDemo onExit={() => setScreen('welcome')} onPrivacy={() => privacy('demo')} /></div> : null}
-    {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setScreen(returnTo)} /></div> : null}
+    {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} publicUrls={publicUrls} onBack={() => setScreen(returnTo)} /></div> : null}
     {screen === 'deletion' ? <div className="native-shell"><nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setScreen(deletionReturn)}>Back</button></nav><AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setStarted(true); setScreen('workspace'); }} /></div> : null}
   </div>;
 }

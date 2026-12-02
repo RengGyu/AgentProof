@@ -6,5 +6,6 @@ import '../../src/app/globals.css';
 import '../../src/app/reading-workspace.css';
 import './style.css';
 
+declare const __PUBLIC_URLS__: { privacy: string; deletion: string };
 const apiOrigin = (import.meta.env.VITE_AGENTPROOF_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
-createRoot(document.getElementById('root')!).render(<React.StrictMode><MobileEntry apiOrigin={apiOrigin} reviewDemoEnabled={storeReviewDemoEnabled(import.meta.env.VITE_AGENTPROOF_STORE_REVIEW_DEMO_ENABLED)} /></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode><MobileEntry publicUrls={__PUBLIC_URLS__} apiOrigin={apiOrigin} reviewDemoEnabled={storeReviewDemoEnabled(import.meta.env.VITE_AGENTPROOF_STORE_REVIEW_DEMO_ENABLED)} /></React.StrictMode>);
