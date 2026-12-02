@@ -210,3 +210,37 @@ it('W3 names the condition whose verdict differs between the two samples',()=>{
  const merged=mergeDualUnitProposals(a,b,s,[]);
  expect([...merged.focus.values()]).toEqual([{text:'Unless cancelled',kind:'exception'}]);
 });
+
+// ---- E82: one sample refused by the provider (HTTP 400) ----
+const refuse=(code:string|null)=>Response.json({error:{message:'REFUSAL_CANARY',type:'invalid_request_error',param:null,code}},{status:400});
+it.each(['invalid_prompt',null])('keeps the other sample\'s verdict when one assessment is refused (%s), without repeating it',async code=>{
+ const f=fixture({ai:true,response:(q,n,b)=>q.stage==='assess'&&n===2?refuse(code):Response.json(b)});
+ const r=await f.run({dualJudgment:true});
+ expect(f.generations.filter(g=>g.q.stage==='assess')).toHaveLength(2);
+ expect(r.report.purposeReview!.clauses[0].implementation).toBe('supports');
+ expect(r.assessment!.limitations).toContain('dual_sample_refused');
+ expect((r.metrics as any).dual.rows[0].agreement).toBe('single_refused');
+ expect(f.ledger.filter(b=>b.p_action==='settle'&&b.p_charge===null)).toHaveLength(1); // the refused hold is never released
+ expect(JSON.stringify(r.report)).not.toContain('REFUSAL_CANARY');
+});
+it('continues with one reading when one locate request is refused, and still judges twice',async()=>{
+ const f=fixture({ai:true,response:(q,n,b)=>q.stage==='locate'&&n===2?refuse('invalid_prompt'):Response.json(b)});
+ const r=await f.run({dualJudgment:true});
+ expect(r.assessment!.limitations).toContain('dual_locate_single');
+ expect(f.generations.filter(g=>g.q.stage==='assess')).toHaveLength(2);
+ expect(r.report.purposeReview!.clauses[0].implementation).toBe('supports');
+});
+it.each(['insufficient_quota','invalid_api_key','model_not_found'])('still stops on a 400 with a known account or configuration reason (%s)',async code=>{
+ const f=fixture({ai:true,response:(q,n,b)=>q.stage==='assess'&&n===2?refuse(code):Response.json(b)});
+ await expect(f.run({dualJudgment:true})).rejects.toBeInstanceOf(PaidBudgetError);
+});
+it('fails when both assessments, or the single-sample path, are refused',async()=>{
+ const f=fixture({ai:true,response:(q,_n,b)=>q.stage==='assess'?refuse('invalid_prompt'):Response.json(b)});
+ await expect(f.run({dualJudgment:true})).rejects.toBeInstanceOf(PaidBudgetError);
+ const s=fixture({ai:true,response:(q,_n,b)=>q.stage==='assess'?refuse('invalid_prompt'):Response.json(b)});
+ await expect(s.run({dualJudgment:false})).rejects.toBeInstanceOf(PaidBudgetError);
+});
+it('still stops when usage is unknown on a successful response',async()=>{
+ const f=fixture({ai:true,response:(q,n,b)=>Response.json(q.stage==='assess'&&n===2?{...b,usage:undefined}:b)});
+ await expect(f.run({dualJudgment:true})).rejects.toBeInstanceOf(PaidBudgetError);
+});

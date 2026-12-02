@@ -21,7 +21,7 @@ import {isPurposeReview,safePurposeReviewText,purposeReviewFailure} from './purp
 import { createStagedPurposeProvider, createPurposeProviderInvocation, type PurposeProviderCompletion, type PurposeProvider } from './purpose-provider';
 import type { PullRequestInput, VerificationReportV2 } from './types';
 import { redactSecrets } from './redact';
-import {isDualSampleFatal,mergeDualLocalizations,mergeDualUnitProposals,unitDisplayedFit} from './purpose-dual-consensus';
+import {isDualSampleFatal,isProviderRefusal,mergeDualLocalizations,mergeDualUnitProposals,unitDisplayedFit} from './purpose-dual-consensus';
 import {purposeUnitUnresolvedQualifiers,type PurposeCheckFocus} from './purpose-contract';
 import {observePurposeMeasurement as observeDual,withPurposeMeasurementSample} from './purpose-measurement';
 import { validateRuntimeReportBoundary, registerPurposeValidationContext } from './report-runtime-validation';
@@ -266,14 +266,17 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             const settled=await Promise.allSettled([sample('A'),sample('B')]);
             for(const s of settled)if(s.status==='rejected'&&isDualSampleFatal(s.reason,signal))throw s.reason;
             if(settled.every(s=>s.status==='rejected'))throw (settled[0] as PromiseRejectedResult).reason;
+            let refused=false;
             const results=await Promise.all(settled.map(async(s,index)=>{
                 if(s.status==='fulfilled')return s.value;
+                // A refused request is not repeated; the other sample's result is used as it is.
+                if(isProviderRefusal(s.reason)){refused=true;return null;}
                 // One more request for the failed sample; a second failure leaves a single sample.
-                try{return await sample(index===0?'A':'B',2);}catch(error){if(isDualSampleFatal(error,signal))throw error;return null;}
+                try{return await sample(index===0?'A':'B',2);}catch(error){if(isDualSampleFatal(error,signal))throw error;if(isProviderRefusal(error))refused=true;return null;}
             }));
             const [first,second]=results[0]?[results[0],results[1]]:[results[1]!,null];
-            const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,evidence);
-            if(!second)limitations.push('dual_single_sample');
+            const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,evidence,refused);
+            if(!second)limitations.push(refused?'dual_sample_refused':'dual_single_sample');
             const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
             if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
             observeDual(()=>({kind:'dual',samples:second?2:1,rows:merged.rows,evidence:dualEvidenceCounts}));

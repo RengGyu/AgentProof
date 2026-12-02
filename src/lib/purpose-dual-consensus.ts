@@ -61,18 +61,19 @@ function withinRowRefs(unit: Unit, own: string[], extra: string[]): string[] {
   return kept;
 }
 
-export interface DualRowRecord { members: string[]; a: ConsensusFit; b: ConsensusFit | null; agreement: RowAgreement | 'b_only' | 'single_sample' }
+export interface DualRowRecord { members: string[]; a: ConsensusFit; b: ConsensusFit | null; agreement: RowAgreement | 'b_only' | 'single_sample' | 'single_refused' }
 /**
  * Merge two validated unit proposals for the same spec and evidence. Units of A (the first-dispatched
  * sample) define the rows. Mutates the given proposals in place so server-owned unit markers survive.
  */
-export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[]): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>} {
+export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[], otherRefused = false): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>} {
   const records: DualRowRecord[] = [], focus = new Map<Unit, PurposeCheckFocus>();
   if (!b) {
     for (const unit of a.units) {
       const fit = unitDisplayedFit(unit);
-      if (fit !== 'unknown') titleOnly(unit);
-      records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: 'single_sample'});
+      // A sample the provider refused to run says nothing about the other sample's verdict; an invalid one does.
+      if (fit !== 'unknown' && !otherRefused) titleOnly(unit);
+      records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: otherRefused ? 'single_refused' : 'single_sample'});
     }
     return {proposal: a, rows: records, focus};
   }
@@ -162,9 +163,18 @@ import {purposeFailureDiagnostic} from './purpose-failure';
 import type {localizePurpose} from './purpose-localization';
 const fatalCodes = new Set(['hard_pause','duplicate','purpose_cancelled','purpose_call_budget','purpose_private_consent_required','purpose_account_contract_unconfirmed','purpose_cache_usage_unconfirmed',
   'localization_blob_invalid','localization_manifest_invalid','localization_diff_snapshot_invalid','localization_public_required','localization_private_access_changed','localization_disposed']);
+/** The provider rejected one generation request (HTTP 400) without a known configuration, quota or access reason.
+ * Its reservation stays held in full; only the decision to abandon the other sample changes. */
+export function isProviderRefusal(error: unknown): boolean {
+  if (!(error instanceof PaidBudgetError) || error.code !== 'purpose_usage_unconfirmed') return false;
+  const f = purposeFailureDiagnostic(error);
+  return f.providerHTTPStatus === 400 && (f.code === 'purpose_provider_http' || f.code === 'provider_invalid_prompt');
+}
 /** A failure that ends the whole analysis, never replaced by the other sample: cancellation, budget, access, integrity, source change. */
 export function isDualSampleFatal(error: unknown, signal: AbortSignal): boolean {
-  if (signal.aborted || error instanceof PaidBudgetError) return true;
+  if (signal.aborted) return true;
+  if (isProviderRefusal(error)) return false;
+  if (error instanceof PaidBudgetError) return true;
   if (error instanceof Error && error.message === 'purpose_private_consent_required') return true;
   const f = purposeFailureDiagnostic(error);
   return fatalCodes.has(f.code) || f.code.startsWith('budget_') || f.code.startsWith('github_') || [401, 402, 403, 429].includes(f.providerHTTPStatus ?? 0);
