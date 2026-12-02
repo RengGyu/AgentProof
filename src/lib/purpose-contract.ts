@@ -619,12 +619,14 @@ function retainPurposeUnitSources(proposal:PurposeUnitProposal,spec:PurposeSpec,
     }
 }
 
+/** Model-written prose inside a unit: its purpose or any nested `.text`. IDs, refs and enums never match. */
+const generatedProsePath=/^\.units\[\d+\](?:\.purpose|(?:\.[A-Za-z]+(?:\[\d+\])?)*\.text)$/;
 /** v2 classification only. All non-prose shape and provenance checks stay strict. */
 export function purposeUnitsProseShapeFailure(value:unknown,spec:PurposeSpec,evidence:PurposeEvidence[],acquiredByCandidate:Array<{clauseId:string;counterEvidenceRefs:string[]}>,sources?:AuthorSources):PurposeUnitProposal|undefined {
     value=normalizePurposeGeneratedProse(value,'units');
     const onlyPurposeLength=(schema:object,candidate:unknown)=>{
         const check=new Ajv({allErrors:true}).compile(schema);
-        return !check(candidate)&&Boolean(check.errors?.length)&&check.errors!.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&/^\.units\[\d+\]\.purpose$/.test(e.dataPath))&&!containsSecretPattern(JSON.stringify(candidate));
+        return !check(candidate)&&Boolean(check.errors?.length)&&check.errors!.every(e=>(e.keyword==='minLength'||e.keyword==='maxLength')&&generatedProsePath.test(e.dataPath))&&!containsSecretPattern(JSON.stringify(candidate));
     };
     if(!onlyPurposeLength(unitV2ReadSchema,value))return;
     try{
