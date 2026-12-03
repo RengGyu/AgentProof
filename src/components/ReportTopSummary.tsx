@@ -1,10 +1,10 @@
 import {purposeIntentScopeKey} from '@/lib/purpose-intent-comparison';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ExternalLink, CircleCheck, CircleX, CircleHelp } from 'lucide-react';
+import { ChevronDown, ExternalLink, CircleCheck, CircleDashed, CircleX, CircleHelp } from 'lucide-react';
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeVerdictState} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
@@ -13,7 +13,9 @@ type PurposeReference = PurposeReview['references'][number];
 export function purposeFitLabel(clause: PurposeClause, t: ReportCopy): ['fit'|'partial'|'conflict'|'none',string] {
   return purposeVerdict(clause,t);
 }
-const StatusIcon=({tone}:{tone:ReturnType<typeof purposeVerdict>[0]})=>{const Icon=tone==='fit'?CircleCheck:tone==='conflict'?CircleX:CircleHelp;return <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>;};
+/** One shape per state, so the four read apart without colour: closed ring + check, open ring + check, cross, question mark. */
+const StatusIcon=({state}:{state:PurposeVerdictState})=>{const props={size:22,strokeWidth:1.8,'aria-hidden':true} as const;
+  return state==='fit'?<CircleCheck {...props}/>:state==='core'?<CircleDashed {...props}><path d="m9 12 2 2 4-4"/></CircleDashed>:state==='conflict'?<CircleX {...props}/>:<CircleHelp {...props}/>;};
 /** Which description (clause + original array kind/index) a code request came from; UI state only, never stored. */
 export type CodeOrigin = {clauseId:string;kind:'change'|'test'|'scope'|'unconfirmed'|'reader_summary'|'summary'|'unbound'|'counter'|'note'|'reader_title'|'reader_change'|'reader_essential'|'reader_row_change'|'reader_row_note';index:number};
 export const sameCodeOrigin=(a?:CodeOrigin,b?:CodeOrigin)=>Boolean(a&&b&&a.clauseId===b.clauseId&&a.kind===b.kind&&a.index===b.index);
@@ -110,18 +112,19 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
       <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>
-      <table className="report-purpose-table">
-        <caption className="report-purpose-table-caption">{t.purposeTable}</caption>
-        <thead><tr><th scope="col">{t.purposeColumn}</th><th scope="col">{t.changeColumn}</th><th scope="col">{t.verdictColumn}</th></tr></thead>
-        <tbody>{rows.map(row=>{const c=row.clause,open=openRows.has(c.clauseId)||selectedClause===c.clauseId,[tone,label]=row.verdict,rowName=t.purposeRow.replace('{n}',String(row.number));return [
-          <tr className={`report-purpose-row${open?' is-open':''}`} key={c.clauseId} data-purpose-clause={c.clauseId}>
-            <th scope="row" data-label={t.purposeColumn}><span className="report-row-purpose"><span className="report-row-number" aria-hidden="true">{row.number}</span><span className="report-row-text">{row.purpose}</span></span>{open&&row.members>1?<span className="report-row-members">{t.combinedPurposes.replace('{n}',String(row.members))}</span>:null}</th>
-            <td className="report-row-change" data-label={t.changeColumn}><p className="report-row-text">{row.change}{!open&&row.more?<> <span className="report-row-more" aria-label={t.moreInRowLabel.replace('{n}',String(row.more))} title={t.moreInRowLabel.replace('{n}',String(row.more))}>{t.moreInRow.replace('{n}',String(row.more))}</span></>:null}</p></td>
-            <td className="report-row-verdict" data-label={t.verdictColumn}>
-              <button type="button" className={`report-row-toggle tone-${tone}`} title={label} aria-expanded={open} aria-controls={row.detailId} aria-label={`${open?t.rowHide:t.rowShow}: ${rowName} · ${label}`} onClick={()=>toggleRow(c.clauseId)}><StatusIcon tone={tone}/><span className="report-status-text">{label}</span><ChevronDown className="report-row-chevron" size={14} aria-hidden="true"/></button></td>
+      {/* Explicit table roles: the narrow layout stacks cells with display, which would otherwise drop the table semantics. */}
+      <table className="report-purpose-table" role="table">
+        <caption className="report-purpose-table-caption"><h3>{t.purposeTable}</h3></caption>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">{t.purposeColumn}</th><th scope="col" role="columnheader">{t.changeColumn}</th><th scope="col" role="columnheader">{t.verdictColumn}</th></tr></thead>
+        <tbody role="rowgroup">{rows.map(row=>{const c=row.clause,state=purposeVerdictState(c),open=openRows.has(c.clauseId)||selectedClause===c.clauseId,[tone,label]=row.verdict,rowName=t.purposeRow.replace('{n}',String(row.number));return [
+          <tr className={`report-purpose-row${open?' is-open':''}`} key={c.clauseId} data-purpose-clause={c.clauseId} role="row">
+            <th scope="row" role="rowheader" data-label={t.purposeColumn}><span className="report-row-purpose"><span className="report-row-number" aria-hidden="true">{row.number}</span><span className="report-row-text">{row.purpose}</span></span>{open&&row.members>1?<span className="report-row-members">{t.combinedPurposes.replace('{n}',String(row.members))}</span>:null}</th>
+            <td className="report-row-change" role="cell" data-label={t.changeColumn}><p className="report-row-text">{row.change}{!open&&row.more?<> <span className="report-row-more" aria-label={t.moreInRowLabel.replace('{n}',String(row.more))} title={t.moreInRowLabel.replace('{n}',String(row.more))}>{t.moreInRow.replace('{n}',String(row.more))}</span></>:null}</p></td>
+            <td className="report-row-verdict" role="cell" data-label={t.verdictColumn}>
+              <button type="button" className={`report-row-toggle tone-${tone} state-${state}`} title={label} aria-expanded={open} aria-controls={row.detailId} aria-label={`${open?t.rowHide:t.rowShow}: ${rowName} · ${label}`} onClick={()=>toggleRow(c.clauseId)}><StatusIcon state={state}/><span className="report-status-text">{label}</span><ChevronDown className="report-row-chevron" size={14} aria-hidden="true"/></button></td>
           </tr>,
-          row.verdictNotes.length?<tr className="report-purpose-row-context" key={c.clauseId+'-context'} id={'purpose-context-'+c.clauseId}><td colSpan={3} aria-label={rowName}><div className="report-row-context-notes"><section className="report-primary-changes">{row.verdictNotes.map(note=><div className="report-claim" id={`purpose-context-${c.clauseId}-${note.kind}-${note.index}`} key={note.kind+note.index}><p className="report-row-text"><span className="report-note-kind">{note.label}: </span>{note.text}</p></div>)}</section></div></td></tr>:null,
-          <tr className="report-purpose-row-detail" key={c.clauseId+'-detail'} id={row.detailId} hidden={!open}><td colSpan={3} aria-label={rowName}><div className={`report-detail-fit tone-${tone}`}><StatusIcon tone={tone}/><span>{label}</span><span className="report-detail-scope">{t.sourceScope}</span></div>{rowBody(c)}</td></tr>];})}</tbody>
+          row.verdictNotes.length?<tr className={`report-purpose-row-context${open?' is-open':''}`} key={c.clauseId+'-context'} id={'purpose-context-'+c.clauseId} role="row"><td role="cell" colSpan={3} aria-label={rowName}><div className="report-row-context-notes"><section className="report-primary-changes">{row.verdictNotes.map(note=><div className="report-claim" id={`purpose-context-${c.clauseId}-${note.kind}-${note.index}`} key={note.kind+note.index}><p className={`report-row-text${state==='conflict'?'':' is-foldable'}`}><span className="report-note-kind">{note.label}: </span>{note.text}</p></div>)}</section></div></td></tr>:null,
+          <tr className="report-purpose-row-detail" key={c.clauseId+'-detail'} id={row.detailId} hidden={!open} role="row"><td role="cell" colSpan={3} aria-label={rowName}><div className={`report-detail-fit tone-${tone} state-${state}`}><StatusIcon state={state}/><span>{label}</span><span className="report-detail-scope">{t.sourceScope}</span></div>{rowBody(c)}</td></tr>];})}</tbody>
       </table>
       {saved.unreadChanges?.length?<section className="report-unread-changes" aria-label={t.unreadChanges}>
         <h3>{t.unreadChanges}</h3><p>{t.unreadChangesNote}</p>

@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import type {PurposeReview} from './purpose-contract';
-import {formatPurposeReview,purposeClauseDisplay} from './shared-report-copy';
+import {formatPurposeReview,purposeClauseDisplay,purposeRowNote,purposeVerdict,purposeVerdictState} from './shared-report-copy';
+import {reportCopy} from '@/components/report-copy';
 import {isPurposeReview,purposeClauseReferences} from './purpose-summary';
 const id=(p:string,n:string)=>p+'_'+n.repeat(24),head='a'.repeat(40),base='b'.repeat(40);
 const ref1=id('pe','1'),ref2=id('pe','2');
@@ -92,4 +93,12 @@ it.each(['en','ko'] as const)('preserves reader-row text verbatim, exact refs an
  expect(text).not.toContain(r.clauses[0].changeSummary!.text);expect(text).toContain(r.clauses[0].readerRow.change.text);
  expect(formatPurposeReview(r,{part:'details'})).not.toContain(r.clauses[0].readerRow.change.text);expect(md).toContain('Keep \\*literal\\* \\[reader text\\] \\| and \\<tag\\>.');
  expect(text).not.toContain(locale==='ko'?'참고':'Notes');expect(md).not.toContain('src/큐.ts:4-8');expect(formatPurposeReview(r,{format:'markdown',part:'details'})).toContain('src/큐.ts:4-8');expect(JSON.stringify(r)).toBe(before);
+});
+
+it('derives a screen-only state without changing the stored verdict tone, its note or the export',()=>{
+ const t=reportCopy('en'),c=fixture().clauses[0],core={...c,implementation:'unknown' as const,claimFit:{version:1 as const,status:'core_supported' as const,conditions:[{text:'Unless cancelled',kind:'condition' as const,state:'open' as const}]}};
+ const disputed={...core,sourceConflicts:[{memberId:'m',prBodySpanId:'a',linkedIssueSpanId:'b',prBodyMeaning:'x',linkedIssueMeaning:'y'}]} as never;
+ const cases=[[c,'fit','fit'],[core,'partial','core'],[{...c,implementation:'contradicts' as const},'conflict','conflict'],[{...c,implementation:'unknown' as const},'partial','check'],[disputed,'partial','check']] as const;
+ for(const [clause,tone,state] of cases){expect(purposeVerdict(clause,t)[0]).toBe(tone);expect(purposeVerdictState(clause)).toBe(state);}
+ expect(purposeVerdict(core,t)).toEqual(['partial','Core aligned · 1 left to confirm']);expect(purposeRowNote(core,'partial',t)).toMatchObject({kind:'condition',label:'Left to confirm',text:'Unless cancelled'});
 });

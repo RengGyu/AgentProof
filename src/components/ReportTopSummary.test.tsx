@@ -102,3 +102,32 @@ it('does not fold a separately selected supported purpose or a conflicting stati
  const html=summary(purposeReport([clauses[0],clauses[2],conflict],refs)),first=top(html);expect(first).toContain('>Conflicts</span>');expect(first).toContain('>Needs confirmation</span>');
  const row=rowOf(html,'pc_2');expect(row).toContain('The implementation retries.');expect(row).toContain('Counterevidence');expect(row).toContain('>Conflicts</span>');expect(first.match(/<tr class="report-purpose-row"[^>]*data-purpose-clause="pc_2"[\s\S]*?<\/tr>/)![0]).toContain('>Conflicts</span>');expect(rowOf(html,'pc_3')).toContain('A counter field is added.');
 });
+
+// Four displayed states plus conflicting purposes, which share the stored 'partial' tone with two of them.
+const cond=[{text:'Only for pending items',kind:'condition' as const,state:'confirmed' as const},{text:'Not for cancelled jobs',kind:'exception' as const,state:'open' as const}];
+const coreClause:Review['clauses'][number]={...clauses[0],clauseId:'pc_core',implementation:'unknown',claimFit:{version:1,status:'core_supported',conditions:cond}};
+const disputed:Review['clauses'][number]={...clauses[2],clauseId:'pc_disputed',sourceConflicts:[{memberId:'pc_disputed',prBodySpanId:'a_body',linkedIssueSpanId:'a_issue',prBodyMeaning:'Keep it on disk.',linkedIssueMeaning:'Keep it in memory.'}] as never};
+const stateReport=(locale?:'en'|'ko')=>{const report=purposeReport([clauses[0],coreClause,clauses[1],clauses[2],disputed],refs,locale);(report!.purposeReview as any).authorReferences=[['a_body','pr_body'],['a_issue','linked_issue']].map(([id,kind])=>({id,sourceUnitId:id,kind,start:0,end:9,textHash:'a'.repeat(64),excerpt:kind}));return report;};
+const rowHtml=(html:string,id:string)=>html.match(new RegExp('<tr class="report-purpose-row"[^>]*data-purpose-clause="'+id+'"[\\s\\S]*?</tr>'))![0];
+it.each([['en',['Source aligned','Core aligned · 1 left to confirm','Conflicts','Needs confirmation','PR body and linked issue conflict']],['ko',['소스 부합','핵심 부합 · 남은 확인 1건','불일치','확인 필요','PR 본문과 연결 이슈 충돌']]] as const)('tells the four states apart by icon, visible text and accessible name, not only by colour (%s)',(locale,labels)=>{
+ const html=summary(stateReport(locale)),rows=['pc_1','pc_core','pc_2','pc_3','pc_disputed'].map(id=>rowHtml(html,id));
+ const state=(row:string)=>row.match(/state-(\w+)/)![1],icon=(row:string)=>row.match(/<svg[\s\S]*?<\/svg>/)![0].replace(/^<svg[^>]*>/,'');
+ expect(rows.map(state)).toEqual(['fit','core','conflict','check','check']);
+ expect(new Set(rows.slice(0,4).map(icon)).size).toBe(4);
+ // Conflicting purposes never borrow the core-aligned icon or label.
+ expect(icon(rows[4])).toBe(icon(rows[3]));expect(rows[4]).not.toMatch(/state-core|Core aligned|핵심 부합/);
+ rows.forEach((row,i)=>{expect(row).toContain(`<span class="report-status-text">${labels[i]}</span>`);expect(row).toMatch(new RegExp('aria-label="[^"]*'+labels[i]+'"'));});
+ expect(new Set(rows.map(row=>row.match(/aria-label="[^"]*?· ([^"]*)"/)![1])).size).toBe(5);
+});
+it('keeps table semantics when cells stack, each row id, and the last place of an opened row for later content',()=>{
+ const html=summary(stateReport());
+ for(const role of ['table','rowgroup','row','columnheader','rowheader','cell'])expect(html).toContain(`role="${role}"`);
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(html).toContain(`data-purpose-clause="${id}"`);expect(html).toContain(`<tr class="report-purpose-row-detail" id="purpose-row-${id}"`);expect(rowOf(html,id)).toMatch(/<div class="report-row-panel">[\s\S]*<\/div><\/td><\/tr>$/);}
+});
+it('shows what is left to check on its own line after the verdict, and folds it only where no conflict is stated',()=>{
+ const conflict={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
+ const html=summary(purposeReport([coreClause,conflict],refs)),note=(id:string)=>html.match(new RegExp('<tr class="report-purpose-row-context"[^>]*id="purpose-context-'+id+'"[\\s\\S]*?</tr>'))![0];
+ expect(note('pc_core')).toContain('report-row-text is-foldable');expect(note('pc_core')).toContain('Left to confirm: </span>Not for cancelled jobs');
+ expect(note('pc_2')).not.toContain('is-foldable');expect(note('pc_2')).toContain('The cited retry branch was removed.');
+ expect(rowHtml(html,'pc_core')).not.toContain('Left to confirm:');
+});

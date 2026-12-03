@@ -588,7 +588,7 @@
 .github-dashboard .report-workspace .report-hierarchy :is(p, li) { max-width: 46rem; }
 .github-dashboard .report-toolbar { margin: 12px 0 8px; gap: 8px; }
 .github-dashboard .report-workspace .report-claim { margin-inline: -12px; padding: 4px 12px; border-radius: 4px; }
-.github-dashboard .report-workspace .report-claim.is-code-origin { background: var(--ws-selected); box-shadow: inset 3px 0 0 var(--workspace-accent); }
+.github-dashboard .report-workspace .report-claim.is-code-origin { background: var(--ws-selected); box-shadow: inset 0 0 0 1px var(--workspace-control); }
 /* Evidence row: a readable location's label opens the code; GitHub and the full path stay separate controls. */
 .report-hierarchy .report-ref-read { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--workspace-accent, #33363b); font: inherit; cursor: pointer; }
 .report-hierarchy .report-ref-read code { font-size: 13px; line-height: 21px; text-decoration: underline; text-underline-offset: 3px; }
@@ -806,7 +806,7 @@
 /* Claims: one diff-gutter rule per description; the description whose code is open keeps the charcoal rule. */
 .github-dashboard .report-workspace .report-claim { padding: 6px 12px 2px; border-radius: 0 4px 4px 0; box-shadow: inset 2px 0 0 var(--workspace-line); }
 .github-dashboard .report-workspace .report-claim:hover { box-shadow: inset 2px 0 0 var(--workspace-control); }
-.github-dashboard .report-workspace .report-claim.is-code-origin { background: var(--ws-selected); box-shadow: inset 3px 0 0 var(--workspace-accent); }
+.github-dashboard .report-workspace .report-claim.is-code-origin { background: var(--ws-selected); box-shadow: inset 0 0 0 1px var(--workspace-control); }
 .github-dashboard .report-hierarchy .report-primary-changes .report-claim + .report-claim,
 .github-dashboard .report-hierarchy .report-claim + .report-claim { margin-top: 10px; }
 
@@ -879,6 +879,8 @@
 .report-hierarchy { container: purpose-comparison / inline-size; --comparison-cell-gap: 20px; --comparison-fit-width: 132px; --comparison-font: 15px; }
 .report-hierarchy .report-purpose-table { width: 100%; margin-top: 4px; border-collapse: collapse; table-layout: fixed; }
 .report-hierarchy .report-purpose-table-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { margin: 0; font: inherit; letter-spacing: 0; }
+.github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font: inherit; letter-spacing: 0; }
 .report-hierarchy .report-purpose-table thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); padding: 8px var(--comparison-cell-gap) 10px 0; border-bottom: 1px solid var(--workspace-control, #84817c); }
 .report-hierarchy .report-purpose-table thead th:first-child { width: 42%; }
 .report-hierarchy .report-purpose-table thead th:last-child { width: var(--comparison-fit-width); padding-right: 0; }
@@ -887,7 +889,8 @@
 .report-hierarchy .report-purpose-row > th { font-weight: 500; }
 .report-hierarchy .report-row-purpose { display: flex; align-items: baseline; gap: 8px; }
 .report-hierarchy .report-row-number { flex: none; min-width: 1em; font-size: 12px; color: var(--workspace-muted, #5c5a56); font-variant-numeric: tabular-nums; }
-.report-hierarchy .report-row-text { min-width: 0; margin: 0; }
+.report-hierarchy .report-row-text { min-width: 0; margin: 0; text-wrap: pretty; }
+.github-dashboard .report-hierarchy.report-top-summary .report-row-context-notes .report-row-text { max-width: 56ch; }
 /* Text is never clipped: the cell holds the first saved sentence and the row's details hold the rest. */
 .report-hierarchy .report-row-more { font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); white-space: nowrap; }
 .report-hierarchy .report-row-change-rest { margin: 0 0 12px; }
@@ -900,12 +903,15 @@
 .report-hierarchy .report-fit-status.tone-conflict { color: #a73135; }
 .report-hierarchy .report-fit-status.tone-none { color: #646970; }
 .report-hierarchy .report-status-text { min-width: 0; }
-.report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; cursor: pointer; transition: background-color 120ms ease-out; }
-.report-hierarchy .report-row-toggle:hover { background: var(--workspace-sunken, #edecea); }
+.report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 120ms ease-out; }
+@media (hover: hover) and (pointer: fine) { .report-hierarchy .report-row-toggle:hover { background: var(--workspace-sunken, #edecea); } }
+.report-hierarchy .report-row-toggle:active { background: var(--workspace-sunken, #edecea); }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-fit { color: #217345; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-partial { color: #167472; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-conflict { color: #a73135; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-none { color: #646970; }
+/* Needs confirmation is not a confirmed core: the same stored tone, its own colour and icon. */
+.report-hierarchy :is(.report-row-toggle, .report-detail-fit).state-check { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-row-toggle > svg:first-child { flex: none; width: 19px; height: 19px; }
 .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: auto; color: var(--workspace-muted); }
 .report-hierarchy .report-detail-fit { display: flex; align-items: center; gap: 6px; padding: 14px 12px 0; font-size: 12px; font-weight: 600; background: var(--workspace-sunken); }
@@ -915,34 +921,61 @@
 .report-hierarchy .report-row-chevron { flex: none; transition: transform 160ms cubic-bezier(.2,.7,.2,1); }
 .report-hierarchy .report-row-toggle[aria-expanded="true"] .report-row-chevron { transform: rotate(180deg); }
 .report-hierarchy .report-purpose-row-detail > td { padding: 0 0 16px; }
-.report-hierarchy .report-row-panel { padding: 16px 20px 20px; border-left: 2px solid var(--workspace-control, #84817c); background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
+.report-hierarchy .report-row-panel { padding: 16px 20px 20px; background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
 .report-hierarchy .report-row-panel > section + section, .report-hierarchy .report-row-panel > section + div, .report-hierarchy .report-row-panel > div + section { margin-top: 20px; }
 .report-hierarchy .report-row-panel > :first-child { margin-top: 0; }
 .report-hierarchy .report-purpose-row-context > td { padding: 0 0 16px; }
-.report-hierarchy .report-row-context-notes { padding: 12px 16px; border-left: 2px solid var(--workspace-control, #84817c); background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
+.report-hierarchy .report-row-context-notes { padding: 12px 16px; background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
 .report-hierarchy .report-row-context-notes > .report-primary-changes { margin-top: 0; }
+.github-dashboard .report-hierarchy .report-row-context-notes .report-claim { margin: 0; padding: 0; box-shadow: none; }
+/* Section names inside a row use the report's own text face. */
+.github-dashboard .report-hierarchy .report-row-panel :is(.report-primary-changes, .report-scope-notes) > h4 { font-family: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.github-dashboard .report-workspace .report-row-panel .report-claim:not(.is-code-origin) { margin-inline: 0; padding-inline: 0; box-shadow: none; }
 .report-hierarchy .report-purpose-row-context .report-row-context-notes .report-row-text { font-size: var(--comparison-font); line-height: 1.6; }
 .report-hierarchy .report-row-context-notes .report-claim + .report-claim { margin-top: 8px; }
 .report-hierarchy .report-row-intent-purpose { margin-bottom: 6px; font-weight: 500; }
 .report-hierarchy .report-row-intent > div + div { margin-top: 12px; }
 .report-hierarchy .report-requirement-status { font-size: 12px; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-reader-summary { margin-top: 24px; }
-/* Container width also handles the desktop report/code split, not just the phone viewport. */
+/* Container width also handles the desktop report/code split, not just the phone viewport.
+   Narrow: purpose, change and verdict stack in that order; what is left to check follows as its own line. */
 @container purpose-comparison (max-width: 560px) {
-  .report-hierarchy .report-purpose-table { --comparison-cell-gap: 10px; --comparison-fit-width: 48px; --comparison-font: 14px; }
-  .report-hierarchy .report-purpose-table thead th:first-child { width: 48%; }
-  .report-hierarchy .report-purpose-row > :is(th, td) { padding-block: 14px; }
-  .report-hierarchy .report-row-purpose { gap: 4px; }
-  .report-hierarchy .report-fit-status { flex-direction: column; gap: 4px; }
-  .report-hierarchy .report-row-toggle { justify-content: center; gap: 2px; padding: 6px 0; }
-  .report-hierarchy .report-row-toggle .report-row-chevron { margin: 0; width: 12px; }
-  .report-hierarchy .report-row-toggle .report-status-text { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .report-hierarchy .report-purpose-table { --comparison-font: 14px; }
+  .report-hierarchy :is(.report-purpose-table, .report-purpose-table > tbody, .report-purpose-table > tbody > tr, .report-purpose-table > tbody > tr > :is(th, td)) { display: block; }
+  .report-hierarchy .report-purpose-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .report-hierarchy .report-purpose-table > .report-purpose-table-caption { position: static; display: block; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; padding: 4px 0 8px; border-bottom: 1px solid var(--workspace-control, #84817c); text-align: left; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--workspace-muted, #5c5a56); }
+  .report-hierarchy .report-purpose-row { padding-top: 14px; border-top: 1px solid var(--workspace-line, #e2e1de); }
+  .report-hierarchy .report-purpose-row:first-child { border-top: 0; }
+  .report-hierarchy .report-purpose-row > :is(th, td) { padding: 0; border: 0; }
+  .report-hierarchy .report-purpose-row > th { font-size: 15px; font-weight: 600; line-height: 1.5; }
   .report-hierarchy .report-row-purpose { display: block; }
   .report-hierarchy .report-row-number { display: none; }
-  .report-hierarchy .report-purpose-row .report-row-text { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
-  .report-hierarchy .report-purpose-table thead th:last-child { font-size: 11px; }
+  .report-hierarchy .report-purpose-row .report-row-text { overflow-wrap: anywhere; }
+  .report-hierarchy:lang(ko) .report-purpose-table .report-row-text { word-break: keep-all; }
+  .report-hierarchy .report-row-change { margin-top: 6px; }
+  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row > .report-row-change > .report-row-text { font-size: 14px; line-height: 1.55; }
+  /* The header row is visually hidden here, so the change names itself; assistive tech reads the column header instead. */
+  .report-hierarchy .report-row-change .report-row-text { display: inline; }
+  .report-hierarchy .report-row-change::before { content: attr(data-label); content: attr(data-label) / ""; margin-right: 8px; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
+  .report-hierarchy .report-row-toggle { margin: 2px 0 0; padding: 6px 0; font-size: 13px; }
+  /* The row's verdict is already directly above its opened details. */
+  .report-hierarchy .report-detail-fit > :not(.report-detail-scope) { display: none; }
+  .report-hierarchy .report-detail-fit > .report-detail-scope { margin-left: 0; }
+  .report-hierarchy .report-purpose-row-context > td { padding-bottom: 14px; }
+  .report-hierarchy .report-row-context-notes { padding: 10px 12px; }
+  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row-context .report-row-context-notes .report-row-text { font-size: 14px; line-height: 1.55; }
+  /* A long note folds to two lines while its row is closed; opening the row shows all of it. A conflict keeps its whole reason. */
+  .report-hierarchy .report-purpose-row-context:not(.is-open) .report-row-text.is-foldable { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .report-hierarchy .report-purpose-row-detail > td { padding-bottom: 16px; }
   .report-hierarchy .report-row-panel { padding: 14px 12px 16px; }
+  .report-hierarchy .report-row-panel .report-primary-changes > ul { padding-left: 18px; }
+  .report-hierarchy:lang(ko) .report-row-panel :is(p, li) { word-break: keep-all; }
+  .report-hierarchy .report-row-panel .report-claim > p > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .report-hierarchy .report-row-panel .report-intent-scope > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+/* Anything placed after a row's evidence stays inside the row's width. */
+.report-hierarchy .report-purpose-row-detail > td > * { min-width: 0; max-width: 100%; }
+.report-hierarchy .report-purpose-row-detail :is(fieldset, textarea, input, select, button) { min-width: 0; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .report-hierarchy .report-row-toggle, .report-hierarchy .report-row-chevron { transition: none; } }
 .report-hierarchy .report-purpose-table tr[hidden] { display: none; }
 

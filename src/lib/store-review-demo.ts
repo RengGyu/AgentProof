@@ -15,8 +15,25 @@ const sample: DashboardReportDetail = {
         changeDescriptions: [{ text: 'The fictional upload helper adds a bounded retry loop.', evidenceRefs: ['sample_path'] }],
         testDescriptions: [{ text: 'No test or CI execution was performed for this fictional sample.', evidenceRefs: [] }],
         unconfirmed: [{ text: 'This sample demonstrates the report layout; it does not verify a repository.', evidenceRefs: [] }]
+      }, { clauseId: 'sample_progress', goalId: 'sample_goal', purpose: 'Show upload progress for large files without slowing other uploads.', implementation: 'unknown',
+        conditions: ['Progress appears only for files over 10 MB.', 'Other uploads keep their current speed while progress is shown.', 'Progress stops when the upload is cancelled.'],
+        claimFit: { version: 1, status: 'core_supported', conditions: [{ text: 'Progress appears only for files over 10 MB.', kind: 'condition', state: 'confirmed' }, { text: 'Other uploads keep their current speed while progress is shown.', kind: 'condition', state: 'open' }, { text: 'Progress stops when the upload is cancelled.', kind: 'condition', state: 'open' }] },
+        changeSummary: { text: 'The fictional upload form renders a progress bar from chunk events for files over 10 MB', evidenceRefs: ['sample_progress_path'] },
+        changeDescriptions: [{ text: 'The fictional upload form renders a progress bar from chunk events for files over 10 MB.', evidenceRefs: ['sample_progress_path'] }],
+        testDescriptions: []
+      }, { clauseId: 'sample_name', goalId: 'sample_goal', purpose: 'Keep the original file name after a retry.', implementation: 'supports',
+        changeSummary: { text: 'The fictional retry request reuses the file name from the first attempt', evidenceRefs: ['sample_path'] },
+        changeDescriptions: [{ text: 'The fictional retry request reuses the file name from the first attempt.', evidenceRefs: ['sample_path'] }],
+        testDescriptions: []
+      }, { clauseId: 'sample_cancel', goalId: 'sample_goal', purpose: 'Remove cancelled uploads from the queue.', implementation: 'contradicts',
+        changeSummary: { text: 'Cancelling marks the fictional queue entry and leaves it in place', evidenceRefs: ['sample_queue_path'] },
+        changeDescriptions: [{ text: 'Cancelling marks the fictional queue entry and leaves it in place.', evidenceRefs: ['sample_queue_path'] }],
+        unconfirmed: [{ text: 'The request asks for removal, but the cited lines only set a cancelled mark.', evidenceRefs: ['sample_queue_path'] }],
+        testDescriptions: [], counterEvidenceRefs: ['sample_queue_path']
       }],
-      references: [{ id: 'sample_path', path: 'src/uploads/retry.ts', side: 'head', revision: 'a'.repeat(40), startLine: 1, endLine: 8 }]
+      references: [{ id: 'sample_path', path: 'src/uploads/retry.ts', side: 'head', revision: 'a'.repeat(40), startLine: 1, endLine: 8 },
+        { id: 'sample_progress_path', path: 'src/uploads/progress.ts', side: 'head', revision: 'a'.repeat(40), startLine: 12, endLine: 30 },
+        { id: 'sample_queue_path', path: 'src/uploads/queue.ts', side: 'head', revision: 'a'.repeat(40), startLine: 41, endLine: 52 }]
     }
   }
 };
