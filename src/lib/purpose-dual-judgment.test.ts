@@ -314,3 +314,14 @@ it('W5-2/W5-3 stores the state beside an unchanged verdict and shows the same wo
    const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
  }
 });
+
+it('W6 shows untouched conditions only where both samples passed them, as a fixed diff fact',()=>{
+ const s=specOf(member('m1',['Keep one','Keep two']));
+ const sample=(second:V)=>normalizePurposeUnitsV2({units:[{...unit(['m1'],'supports',[r1]),coreImplementation:'supports',intentRelations:[],qualifierVerdicts:[['m1:condition:0','supports'],['m1:condition:1',second]].map(([qualifierId,implementation])=>({qualifierId,implementation,evidenceRefs:implementation==='supports'?[r1]:[],comparison:'preservation'}))}],contextClauseIds:[]},s,evidenceOf('m1'),[],{spans:[]} as any,'member_comparison_v2',base,new Set([r1]));
+ const open=mergeDualUnitProposals(sample('supports'),sample('unknown'),s,headEvidence);
+ expect([...open.claims.values()][0].conditions.map(c=>c.state)).toEqual(['confirmed','open']);
+ expect([...open.unmodified.values()]).toEqual([[{text:'Keep one',kind:'condition'}]]);
+ const agreed=mergeDualUnitProposals(sample('supports'),sample('supports'),s,headEvidence);
+ expect([...agreed.unmodified.values()]).toEqual([[{text:'Keep one',kind:'condition'},{text:'Keep two',kind:'condition'}]]);
+ expect(mergeDualUnitProposals(sample('supports'),null,s,headEvidence,true).unmodified.size).toBe(0);
+});

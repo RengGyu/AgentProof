@@ -203,6 +203,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
     }
     lines.push(purposeVerdict(clause,t)[1],'');
     if(clause.claimFit)lines.push(heading(t.conditionStates,4),'',...clause.claimFit.conditions.map(c=>(markdown?'- ':'')+t.conditionState[c.state]+': '+escape(c.text)),'');
+    if(clause.unmodifiedConditions)lines.push(heading(t.unmodifiedLines,4),'',...clause.unmodifiedConditions.map(c=>(markdown?'- ':'')+escape(c.text)),'');
     if(d.readerPresentation){lines.push(heading(t.analysisDetails,4),'');d.changeDescriptions.forEach(description);d.testDescriptions.forEach(description);for(const {note} of purposeNoteGroups(clause))description(note);}
     if(d.scopeNotes.length){lines.push(heading(t.scopeLabel,4),'');d.scopeNotes.forEach(description);}
     for(const member of d.intentDetails){

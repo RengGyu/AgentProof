@@ -16,7 +16,7 @@ type MeasurementEvent =
     | {kind:'trim';variant:string;path:(string|number)[];normalizedHash:string;rowId?:string;readerRowPath?: (string|number)[]}
     | {kind:'spec';members:{goalIndex:number;clauseIndex:number;memberId:string}[]}
     | {kind:'qualifier';memberIds:string[];memberId:string;qualifierId:string;qualifierKind:'condition'|'exception';
-       requiresPriorState:boolean;comparison:Comparison|null;proposed:Implementation|null;head:boolean;base:boolean;removedRefs:number;evidenceRefs:string[];
+       requiresPriorState:boolean;unmodified?:true;comparison:Comparison|null;proposed:Implementation|null;head:boolean;base:boolean;removedRefs:number;evidenceRefs:string[];
        result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
     | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;coreProposed?:Implementation;coreAfterIntent?:Implementation;intent?:PurposeIntentObservation}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}

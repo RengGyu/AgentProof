@@ -17,7 +17,7 @@ const frozen={
  en:{purpose:'b90608f447e0d8af48aafc248020b557d61f1be0004c019801696a9bdce4f3f0',locate:'8c9b3b01f0447faa0b50569b4fddfb869e9d5faa673c6a86fc21feb2d8e4d5f2',assess:'9f089f87dff8089a874b0219aa8e0bb7a210214a57255acdc913513d6006719b'},
  ko:{purpose:'1cbb7dd2033d5e668b7082f8969f16fab55cd7967cad732de6a7c04b601065aa',locate:'af060824d7413fdab47a1d48d302856b01e8f7d441d4a36ee121e1b39ad2868e',assess:'051ae8e89bf5e36da10df71f8e1ac10aef9c2831a51c39909a8a3284ed22e41b'},
 };
-const added=[' coreImplementation judges the requested change itself without its issued conditions and exceptions; it never changes implementation.'];
+const added=[' coreImplementation judges the requested change itself without its issued conditions and exceptions; it never changes implementation.',' evidence changeStatus is a server-computed diff fact saying whether those lines were added, modified or left unmodified by this change, not proof of behavior.'];
 const developer=(request:any)=>(purposeProviderInput(request) as {role:string;content:string}[]).find(m=>m.role==='developer')!.content;
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 it.each(['en','ko'] as const)('keeps the %s purpose, locate and assess instructions byte-identical',locale=>{

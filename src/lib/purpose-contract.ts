@@ -99,9 +99,12 @@ export interface PurposeFinalProposal {
         coreImplementation?: 'supports' | 'contradicts' | 'unknown';
         /** Server-set from two samples: the core is supported in both and at least one condition is not. */
         claimFit?: PurposeClaimFit;
+        unmodifiedConditions?: PurposeUnmodifiedConditions;
     }>;
 }
 export interface PurposeClaimFit { version: 1; status: 'core_supported'; conditions: Array<{text: string; kind: 'condition' | 'exception'; state: 'confirmed' | 'open'}> }
+/** Original preservation conditions whose cited lines this change does not touch. A diff fact, not proof of equal behavior. */
+export type PurposeUnmodifiedConditions = PurposeCheckFocus[];
 export interface PurposeCheckFocus { text: string; kind: 'condition' | 'exception' }
 export interface PurposeIntentMember { clauseId: string; purpose: string; conditions: string[]; exceptions: string[]; }
 export interface PurposeUnitProposal {
@@ -178,7 +181,7 @@ export interface PurposeReview {
     clauses: {
  /** One short reader row for this existing purpose: the confirmed change and the notes needed to read it; refs derive from its own statements. */
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
- readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus; claimFit?: PurposeClaimFit}[];
+ readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus; claimFit?: PurposeClaimFit; unmodifiedConditions?: PurposeUnmodifiedConditions}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
 }
 export interface PurposeUnreadChange {
@@ -498,6 +501,9 @@ const comparisonWithheld = new WeakSet<PurposeUnitProposal['units'][number]>();
 export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][number])=>comparisonWithheld.has(unit);
 const unresolvedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], PurposeCheckFocus[]>();
 /** Original member conditions/exceptions that did not pass the server qualifier gate for this unit, in member order. */
+const unmodifiedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], Set<string>>();
+/** Passed preservation qualifiers whose cited current lines are outside every hunk. */
+export const purposeUnitUnmodifiedQualifiers=(unit:PurposeUnitProposal['units'][number]):ReadonlySet<string>=>unmodifiedQualifiers.get(unit)??new Set();
 const passedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], Set<string>>();
 /** Issued qualifier IDs that passed every server check for this unit. */
 export const purposeUnitPassedQualifiers=(unit:PurposeUnitProposal['units'][number]):ReadonlySet<string>=>passedQualifiers.get(unit)??new Set();
@@ -506,7 +512,7 @@ export const purposeUnitUnresolvedQualifiers=(unit:PurposeUnitProposal['units'][
 export const withholdPurposeUnitComparison=(unit:PurposeUnitProposal['units'][number])=>{comparisonWithheld.add(unit);};
 
 /** Active v2 only: retain acquired candidate sources as neutral unit refs, never as claim citations or counters. */
-export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, diffBaseSha?:string): PurposeUnitProposal {
+export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evidence: PurposeEvidence[], acquiredByCandidate: Array<{clauseId:string;counterEvidenceRefs:string[]}> = [], sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, diffBaseSha?:string, unmodified:ReadonlySet<string>=new Set()): PurposeUnitProposal {
     if (!unitProposalShape(value)) throw new Error('purpose_final_schema');
     const proposal = structuredClone(value);
     const assigned = new Set([...proposal.units.flatMap(unit => unit.candidateClauseIds), ...proposal.contextClauseIds]);
@@ -552,16 +558,19 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
                     const cited=(verdict?.evidenceRefs??[]).map(ref=>applicable.get(ref)!);
                     const head=cited.some(e=>e.side==='head'&&e.revision===spec.headSha);
                     const base=cited.some(e=>e.side==='base'&&(e.revision===spec.baseSha||e.revision===diffBaseSha));
+                    // Lines outside every hunk of a fully known diff are the same text before and after, so the base citation would repeat them.
+                    const sameText=head&&diffBaseSha!==undefined&&cited.every(e=>e.side==='base'||unmodified.has(e.id));
                     const requiresPriorState=qualifierAssessment==='member_comparison_v2'&&explicitlyRequiresPriorState(q.text);
                     const result=!verdict?'missing':verdict.implementation!=='supports'?'nonpositive':!head?'missing_head':
                         qualifierAssessment==='member_v1'?'passed':
                         !verdict.comparison||verdict.comparison==='uncertain'||requiresPriorState&&verdict.comparison!=='preservation'?'comparison_uncertain':
-                        verdict.comparison==='preservation'&&!base?'missing_base':'passed';
+                        verdict.comparison==='preservation'&&!base&&!sameText?'missing_base':'passed';
+                    if(result==='passed'&&verdict!.comparison==='preservation'&&sameText)unmodifiedQualifiers.set(unit,new Set([...(unmodifiedQualifiers.get(unit)??[]),q.id]));
                     if(result==='passed')passedQualifiers.set(unit,new Set([...(passedQualifiers.get(unit)??[]),q.id]));
                     else{qualified=false;unresolvedQualifiers.set(unit,[...(unresolvedQualifiers.get(unit)??[]),{text:q.text,kind:q.kind}]);}
                     observePurposeMeasurement(()=>({
                         kind:'qualifier',memberIds:[...unit.candidateClauseIds],memberId:id,qualifierId:q.id,qualifierKind:q.kind,
-                        requiresPriorState,comparison:verdict?.comparison??null,proposed:verdict?.implementation??null,
+                        requiresPriorState,...(sameText?{unmodified:true as const}:{}),comparison:verdict?.comparison??null,proposed:verdict?.implementation??null,
                         head,base,removedRefs:originalCount-cited.length,evidenceRefs:cited.map(e=>e.id),result,
                     }));
                 }

@@ -22,6 +22,7 @@ import { createStagedPurposeProvider, createPurposeProviderInvocation, type Purp
 import type { PullRequestInput, VerificationReportV2 } from './types';
 import { redactSecrets } from './redact';
 import {isDualSampleFatal,isProviderRefusal,mergeDualLocalizations,mergeDualUnitProposals,unitDisplayedFit} from './purpose-dual-consensus';
+import {purposeChangeStatuses} from './purpose-diff-facts';
 import {purposeUnitUnresolvedQualifiers,type PurposeCheckFocus,type PurposeClaimFit} from './purpose-contract';
 import {observePurposeMeasurement as observeDual,withPurposeMeasurementSample} from './purpose-measurement';
 import { validateRuntimeReportBoundary, registerPurposeValidationContext } from './report-runtime-validation';
@@ -191,6 +192,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     let dualRows: ReturnType<typeof mergeDualUnitProposals>['rows'] | undefined;
     let dualFocus: Map<object, PurposeCheckFocus> | undefined;
     let dualClaims: Map<object, PurposeClaimFit> | undefined;
+    let dualUnmodified: Map<object, PurposeCheckFocus[]> | undefined;
     if (options.localization) {
         failureStage='locate';failurePhase='source';
         const repository = await pendingRepository!;
@@ -241,7 +243,11 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         const counterLinks=localization!.clauses.map(c=>({clauseId:c.clauseId,counterEvidenceRefs:c.counterEvidenceRefs}));
         const collected=localization!.coverage;
         const qualifierAssessment=unitFormat==='purpose_units_v2'?options.qualifierAssessment:undefined;
-        const assessRequest={stage:'assess' as const,flow:'explore_final_v1' as const,...(unitFormat?{finalFormat:unitFormat}:{}),...(qualifierAssessment?{qualifierAssessment}:{}),sources,spec,evidence,...(unitFormat?{coverage:{
+        const changeStatuses=qualifierAssessment==='member_comparison_v2'?purposeChangeStatuses(input,evidence):new Map();
+        const unmodified=new Set([...changeStatuses].filter(([,status])=>status==='unmodified').map(([id])=>id));
+        // Request-local fact; stored evidence records stay as collected.
+        const issuedEvidence=changeStatuses.size?evidence.map(e=>changeStatuses.has(e.id)?{...e,changeStatus:changeStatuses.get(e.id)}:e):evidence;
+        const assessRequest={stage:'assess' as const,flow:'explore_final_v1' as const,...(unitFormat?{finalFormat:unitFormat}:{}),...(qualifierAssessment?{qualifierAssessment}:{}),sources,spec,evidence:issuedEvidence,...(unitFormat?{coverage:{
             omittedEvidence:collected.omittedEvidence, candidateCounterEvidence:counterLinks,
             readOutcomes:collected.readOutcomes, omittedToolResults:collected.omittedToolResults,
             ...(collected.collection?{collection:collected.collection}:{}),
@@ -249,7 +255,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         }}:{limitations:[...limitations,...collector.limitations],coverage:{omittedEvidence:collected.omittedEvidence,changeInventory:finalChangeInventory(input)}})};
         const validateAssessment=((value:unknown)=>{
             const units=unitFormat==='purpose_units_v2'?normalizePurposeUnitsV2(value,spec,evidence,counterLinks,sources,qualifierAssessment,
-                diffIndex.comparison?.headSha===spec.headSha&&diffIndex.comparison.baseRefSha===spec.baseSha?diffIndex.comparison.diffBaseSha:undefined):unitFormat?validatePurposeUnits(value,spec,evidence,counterLinks):undefined;
+                diffIndex.comparison?.headSha===spec.headSha&&diffIndex.comparison.baseRefSha===spec.baseSha?diffIndex.comparison.diffBaseSha:undefined,unmodified):unitFormat?validatePurposeUnits(value,spec,evidence,counterLinks):undefined;
             const compiled=units?compilePurposeUnitSpec(spec,units,sources):undefined;
             if(compiled&&!compiled.rows.length)throw new Error('purpose_no_core_goal');
             return {units,compiled,raw:compiled?{clauses:compiled.rows}:validatePurposeFinal(value,spec,evidence)};
@@ -281,12 +287,13 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
             if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
             observeDual(()=>({kind:'dual',samples:second?2:1,rows:merged.rows,evidence:dualEvidenceCounts}));
-            dualRows=merged.rows;dualFocus=merged.focus;dualClaims=merged.claims;
+            dualRows=merged.rows;dualFocus=merged.focus;dualClaims=merged.claims;dualUnmodified=merged.unmodified;
             assessed={units:merged.proposal,compiled:compiledDual,raw:{clauses:compiledDual.rows}};
         }
         const {raw,compiled}=assessed;
         // An unconfirmed row names the original condition or exception left open, when there is one.
         if(compiled&&assessed.units)assessed.units.units.forEach((unit,index)=>{
+            const same=dualUnmodified?.get(unit);if(same&&compiled.rows[index])compiled.rows[index].unmodifiedConditions=structuredClone(same);
             const row=compiled.rows[index];if(!row||unitDisplayedFit(unit)!=='unknown')return;
             const focus=dualFocus?.get(unit)??purposeUnitUnresolvedQualifiers(unit)[0];if(focus)row.checkFocus={...focus};
             const claim=dualClaims?.get(unit);if(claim)row.claimFit=structuredClone(claim);
@@ -531,7 +538,8 @@ function projectReview(assessment: PurposeAssessment, spec: PurposeSpec, evidenc
  const clauses: import('./purpose-contract').PurposeReview['clauses']=facts!.clauses.map(c=>{const goal=assessment.goals.find(g=>g.clauseResults.some(r=>r.clauseId===c.clauseId))!,clause=spec.goals.flatMap(g=>g.clauses).find(s=>s.id===c.clauseId)!;
   const descriptions=(items:typeof c.changeObservations)=>items.filter(o=>o.basis==='model_interpretation').map(o=>({text:safe(o.text),evidenceRefs:[...o.evidenceRefs]}));
   const changeDescriptions=descriptions(c.changeObservations),testDescriptions=descriptions(c.testObservations);counts.projectedDescriptions+=changeDescriptions.length+testDescriptions.length;
-  return {...(c.changeSummary?{changeSummary:{text:safe(c.changeSummary.text),evidenceRefs:[...c.changeSummary.evidenceRefs]}}:{}),...(c.scopeNotes?{scopeNotes:c.scopeNotes.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),clauseId:c.clauseId,goalId:goal.goalId,purpose:safe(c.purpose),...(c.intentMembers?{intentMembers:c.intentMembers.map(m=>({clauseId:m.clauseId,purpose:safe(m.purpose),conditions:m.conditions.map(safe),exceptions:m.exceptions.map(safe)}))}:{conditions:clause.conditions.map(safe),exceptions:clause.exceptions.map(safe)}),implementation:changeDescriptions.length||testDescriptions.length?goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation:'unknown' as const,...(c.claimFit&&(changeDescriptions.length||testDescriptions.length)&&!c.sourceConflicts?.length&&goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation==='unknown'?{claimFit:{...c.claimFit,conditions:c.claimFit.conditions.map(x=>({...x,text:safe(x.text)}))}}:{}),changeDescriptions,testDescriptions,...(c.sourceConflicts?.length?{sourceConflicts:c.sourceConflicts}:{}),...(c.evidenceNotes?.length?{evidenceNotes:c.evidenceNotes.map(n=>({kind:n.kind,explainsPointIndexes:[...n.explainsPointIndexes],text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.sourceNotes?.length?{sourceNotes:c.sourceNotes.map(n=>({text:safe(n.text),sourceRefs:[...n.sourceRefs],evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.unconfirmed?.length?{unconfirmed:c.unconfirmed.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.checkFocus?{checkFocus:{text:safe(c.checkFocus.text),kind:c.checkFocus.kind}}:{}),...(c.sourceAssessment?{sourceAssessment:{...c.sourceAssessment,additionalRequirements:c.sourceAssessment.additionalRequirements.map(r=>({...r,text:safe(r.text),evidenceRefs:[...r.evidenceRefs]})),excludedClaims:c.sourceAssessment.excludedClaims.map(r=>({...r,text:safe(r.text)}))}}:{}),evidenceRefs:[...new Set([...c.evidenceRefs,...[...c.changeObservations,...c.testObservations].flatMap(o=>o.evidenceRefs)])],counterEvidenceRefs:[...c.counterEvidenceRefs]};});
+  const storedFit=changeDescriptions.length||testDescriptions.length?goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation:'unknown' as const,storedClaim=c.claimFit&&(changeDescriptions.length||testDescriptions.length)&&!c.sourceConflicts?.length&&storedFit==='unknown';
+  return {...(c.unmodifiedConditions?.length&&(storedFit==='supports'||storedClaim)?{unmodifiedConditions:c.unmodifiedConditions.map(x=>({text:safe(x.text),kind:x.kind}))}:{}),...(c.changeSummary?{changeSummary:{text:safe(c.changeSummary.text),evidenceRefs:[...c.changeSummary.evidenceRefs]}}:{}),...(c.scopeNotes?{scopeNotes:c.scopeNotes.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),clauseId:c.clauseId,goalId:goal.goalId,purpose:safe(c.purpose),...(c.intentMembers?{intentMembers:c.intentMembers.map(m=>({clauseId:m.clauseId,purpose:safe(m.purpose),conditions:m.conditions.map(safe),exceptions:m.exceptions.map(safe)}))}:{conditions:clause.conditions.map(safe),exceptions:clause.exceptions.map(safe)}),implementation:changeDescriptions.length||testDescriptions.length?goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation:'unknown' as const,...(c.claimFit&&(changeDescriptions.length||testDescriptions.length)&&!c.sourceConflicts?.length&&goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation==='unknown'?{claimFit:{...c.claimFit,conditions:c.claimFit.conditions.map(x=>({...x,text:safe(x.text)}))}}:{}),changeDescriptions,testDescriptions,...(c.sourceConflicts?.length?{sourceConflicts:c.sourceConflicts}:{}),...(c.evidenceNotes?.length?{evidenceNotes:c.evidenceNotes.map(n=>({kind:n.kind,explainsPointIndexes:[...n.explainsPointIndexes],text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.sourceNotes?.length?{sourceNotes:c.sourceNotes.map(n=>({text:safe(n.text),sourceRefs:[...n.sourceRefs],evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.unconfirmed?.length?{unconfirmed:c.unconfirmed.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.checkFocus?{checkFocus:{text:safe(c.checkFocus.text),kind:c.checkFocus.kind}}:{}),...(c.sourceAssessment?{sourceAssessment:{...c.sourceAssessment,additionalRequirements:c.sourceAssessment.additionalRequirements.map(r=>({...r,text:safe(r.text),evidenceRefs:[...r.evidenceRefs]})),excludedClaims:c.sourceAssessment.excludedClaims.map(r=>({...r,text:safe(r.text)}))}}:{}),evidenceRefs:[...new Set([...c.evidenceRefs,...[...c.changeObservations,...c.testObservations].flatMap(o=>o.evidenceRefs)])],counterEvidenceRefs:[...c.counterEvidenceRefs]};});
  const used=new Set(clauses.flatMap(c=>[...(c.evidenceRefs??[]),...(c.counterEvidenceRefs??[]),...(c.changeSummary?.evidenceRefs??[]),...(c.scopeNotes??[]).flatMap(n=>n.evidenceRefs),...(c.evidenceNotes??[]).flatMap(n=>n.evidenceRefs),...(c.unconfirmed??[]).flatMap(n=>n.evidenceRefs),...(c.sourceNotes??[]).flatMap(n=>n.evidenceRefs),...(c.sourceAssessment?.additionalRequirements??[]).flatMap(r=>r.evidenceRefs)]));counts.projectedRefs=used.size;
  if([...used].some(id=>!evidence.some(e=>e.id===id)))fail('purpose_projection_refs');
  const sources=buildPurposeSources(inputForProjection);

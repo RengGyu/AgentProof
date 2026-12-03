@@ -32,7 +32,7 @@ export function consensusFit(row: ConsensusRow, fitsB: ReadonlyMap<string, Conse
 }
 
 import {sourceFitImplementation} from './purpose-source-assessment';
-import {purposeMemberQualifiers,purposeUnitPassedQualifiers,purposeUnitUnresolvedQualifiers,type PurposeClaimFit,withholdPurposeUnitComparison,type PurposeCheckFocus,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
+import {purposeMemberQualifiers,purposeUnitPassedQualifiers,purposeUnitUnmodifiedQualifiers,purposeUnitUnresolvedQualifiers,type PurposeClaimFit,withholdPurposeUnitComparison,type PurposeCheckFocus,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
 type Unit = PurposeUnitProposal['units'][number];
 
 /** The verdict a unit would show after projection: no interpretation or refs, or an author conflict, shows as unknown. */
@@ -66,7 +66,7 @@ export interface DualRowRecord { members: string[]; a: ConsensusFit; b: Consensu
  * Merge two validated unit proposals for the same spec and evidence. Units of A (the first-dispatched
  * sample) define the rows. Mutates the given proposals in place so server-owned unit markers survive.
  */
-export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[], otherRefused = false): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>; claims: Map<Unit, PurposeClaimFit>} {
+export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[], otherRefused = false): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>; claims: Map<Unit, PurposeClaimFit>; unmodified: Map<Unit, PurposeCheckFocus[]>} {
   const records: DualRowRecord[] = [], focus = new Map<Unit, PurposeCheckFocus>(), claims = new Map<Unit, PurposeClaimFit>();
   if (!b) {
     for (const unit of a.units) {
@@ -75,7 +75,7 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
       if (fit !== 'unknown' && !otherRefused) titleOnly(unit);
       records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: otherRefused ? 'single_refused' : 'single_sample'});
     }
-    return {proposal: a, rows: records, focus, claims};
+    return {proposal: a, rows: records, focus, claims, unmodified: new Map()};
   }
   const fitsB = memberFits(b.units.map(rowOf));
   const units: Unit[] = [];
@@ -125,7 +125,16 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
     if (!observations.some(o => o.basis === 'model_interpretation') || !cited.some(id => head.has(id))
       || unit.intentRelations?.some(r => r.relation === 'conflicting') || unit.sourceAssessment?.additionalRequirements.some(r => r.implementation === 'contradicts')) claims.delete(unit);
   }
-  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records, focus, claims};
+  // Shown only for conditions both samples passed: an agreed row, or a confirmed condition of a supported core.
+  const unmodified = new Map<Unit, PurposeCheckFocus[]>();
+  for (const unit of units) {
+    const claim = claims.get(unit), facts = purposeUnitUnmodifiedQualifiers(unit);
+    if (!claim && unitDisplayedFit(unit) !== 'supports') continue;
+    const open = new Set(claim?.conditions.filter(c => c.state === 'open').map(c => c.kind + '\u0000' + c.text));
+    const shown = unit.candidateClauseIds.flatMap(id => members.has(id) ? purposeMemberQualifiers(members.get(id)!) : []).filter(q => facts.has(q.id) && !open.has(q.kind + '\u0000' + q.text)).map(q => ({text: q.text, kind: q.kind}));
+    if (shown.length) unmodified.set(unit, shown);
+  }
+  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records, focus, claims, unmodified};
 }
 
 /** The core is supported in both samples for every member of the row, and at least one condition is not confirmed in both.
