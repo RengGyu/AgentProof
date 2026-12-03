@@ -1,7 +1,7 @@
 import {listTenantGitHubInstallationStatuses} from "./github-installations";
 import { scheduleMobileAnalysisFailed } from './mobile-push';
 import {resolveReportLanguage,type ReportLanguage} from './tenant-report-language';
-import {logPurposeFailure} from './purpose-failure';
+import {logPurposeFailure,tenantFailureMessage} from './purpose-failure';
 import {createRuntimePurposeOptions,requireCompletedPurpose,PurposeAnalysisError} from './purpose-runtime';
 import { withPaidAnalysis, assertPaidAnalysisAllowed, PaidBudgetError } from "./paid-budget";
 import { resolveNavigationProvider } from "./gemini-navigation";
@@ -1649,8 +1649,8 @@ async function recordWorkerAudit(
 function classifyWorkerFailure(error: unknown): { retryable: boolean; code: string; summary: string } {
   const summary = redactSecrets(error instanceof Error ? error.message : "Analysis worker failed.");
 
-  if(error instanceof PaidBudgetError)return {retryable:false,code:error.code,summary:error.message};
-  if(error instanceof PurposeAnalysisError)return {retryable:false,code:error.code,summary:error.message};
+  if(error instanceof PaidBudgetError)return {retryable:false,code:error.code,summary:tenantFailureMessage(error)};
+  if(error instanceof PurposeAnalysisError)return {retryable:false,code:error.code,summary:tenantFailureMessage(error)};
 
   if (error instanceof AnalysisWorkerTerminalError) {
     return { retryable: false, code: error.code, summary };

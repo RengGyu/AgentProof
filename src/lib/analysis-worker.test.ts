@@ -3320,6 +3320,13 @@ it('halts queued purpose on unknown paid usage instead of scheduling another gen
  try{expect(await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')})).toMatchObject({status:'failed_terminal',reason:'purpose_usage_unconfirmed'});expect(requests.filter(r=>!r.count)).toHaveLength(1);expect(getAnalysisJobsForTests()[0].status).toBe('failed_terminal');}finally{scope.mockRestore();}
 });
 
+it('stores only a communication error for a queued job when the provider balance is gone',async()=>{
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{});vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const fixtureFetch=purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{});
+ vi.stubGlobal('fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{const u=String(url);return u.startsWith('https://api.openai.com/')&&!u.endsWith('/input_tokens')?Response.json({error:{code:'credit_balance_exhausted',message:'BALANCE_CANARY'}},{status:429}):fixtureFetch(url,init);});
+ await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
+ try{expect(await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')})).toMatchObject({status:'failed_terminal'});const job=JSON.stringify(getAnalysisJobsForTests()[0]);expect(job).toContain('A communication error occurred during analysis.');expect(job).not.toMatch(/credit_balance|BALANCE_CANARY|Paid analysis is paused/);}finally{scope.mockRestore();}
+});
 it('queued private purpose reuses the same persisted grant and installation instead of a retention flag',async()=>{
  stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
  vi.stubEnv('AGENTPROOF_TENANT_GRANTS_ALLOW_MEMORY','true');vi.stubEnv('AGENTPROOF_GITHUB_INSTALLATIONS_ALLOW_MEMORY','true');

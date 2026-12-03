@@ -1,6 +1,6 @@
 import {withAnalysisDiagnostics,analysisDiagnostic,analysisHash,bindAnalysisDiagnosticTenant} from '@/lib/analysis-diagnostics';
 import {resolveReportLanguage,type ReportLanguage} from '@/lib/tenant-report-language';
-import {logPurposeFailure,purposeFailureDiagnostic} from '@/lib/purpose-failure';
+import {logPurposeFailure,purposeFailureDiagnostic,tenantFailureMessage} from '@/lib/purpose-failure';
 import {createRuntimePurposeOptions,requireCompletedPurpose,PurposeAnalysisError} from '@/lib/purpose-runtime';
 import { createReviewMeasurements, measureReviewAsync, measureReviewSync, recordReviewEvidence, type ReviewMeasurementContext } from '@/lib/review-navigation-diagnostics';
 import { buildPrEvidenceReview } from '@/lib/pr-evidence-review';
@@ -402,9 +402,9 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
     }, 200, timing, evidenceTiming);
   } catch (error) {
     analysisDiagnostic('request','failure',()=>({failure:purposeFailureDiagnostic(error)}));
-    if(error instanceof PurposeAnalysisError) {logPurposeFailure(error,request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),failureAnchor);return jsonNoStore({error:error.message,code:error.code},503,timing);}
+    if(error instanceof PurposeAnalysisError) {logPurposeFailure(error,request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),failureAnchor);return jsonNoStore({error:tenantFailureMessage(error),code:error.code},503,timing);}
     if (error instanceof PaidBudgetError)logPurposeFailure(error,request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),failureAnchor);
-    if (error instanceof PaidBudgetError) return jsonNoStore({error:error.message,code:error.code}, error.code === "soft_stop" || error.code === "duplicate" ? 429 : 503, timing);
+    if (error instanceof PaidBudgetError) return jsonNoStore({error:tenantFailureMessage(error),code:error.code}, error.code === "soft_stop" || error.code === "duplicate" ? 429 : 503, timing);
     const message = redactSecrets(error instanceof Error ? error.message : "Analysis failed");
     const guidance = analyzeFailureGuidance(error);
 
