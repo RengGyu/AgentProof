@@ -32,7 +32,7 @@ export function consensusFit(row: ConsensusRow, fitsB: ReadonlyMap<string, Conse
 }
 
 import {sourceFitImplementation} from './purpose-source-assessment';
-import {purposeMemberQualifiers,purposeUnitUnresolvedQualifiers,withholdPurposeUnitComparison,type PurposeCheckFocus,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
+import {purposeMemberQualifiers,purposeUnitPassedQualifiers,purposeUnitUnresolvedQualifiers,type PurposeClaimFit,withholdPurposeUnitComparison,type PurposeCheckFocus,type PurposeEvidence,type PurposeSpec,type PurposeUnitProposal} from './purpose-contract';
 type Unit = PurposeUnitProposal['units'][number];
 
 /** The verdict a unit would show after projection: no interpretation or refs, or an author conflict, shows as unknown. */
@@ -66,8 +66,8 @@ export interface DualRowRecord { members: string[]; a: ConsensusFit; b: Consensu
  * Merge two validated unit proposals for the same spec and evidence. Units of A (the first-dispatched
  * sample) define the rows. Mutates the given proposals in place so server-owned unit markers survive.
  */
-export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[], otherRefused = false): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>} {
-  const records: DualRowRecord[] = [], focus = new Map<Unit, PurposeCheckFocus>();
+export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitProposal | null, spec: PurposeSpec, evidence: readonly PurposeEvidence[], otherRefused = false): {proposal: PurposeUnitProposal; rows: DualRowRecord[]; focus: Map<Unit, PurposeCheckFocus>; claims: Map<Unit, PurposeClaimFit>} {
+  const records: DualRowRecord[] = [], focus = new Map<Unit, PurposeCheckFocus>(), claims = new Map<Unit, PurposeClaimFit>();
   if (!b) {
     for (const unit of a.units) {
       const fit = unitDisplayedFit(unit);
@@ -75,12 +75,13 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
       if (fit !== 'unknown' && !otherRefused) titleOnly(unit);
       records.push({members: [...unit.candidateClauseIds], a: fit, b: null, agreement: otherRefused ? 'single_refused' : 'single_sample'});
     }
-    return {proposal: a, rows: records, focus};
+    return {proposal: a, rows: records, focus, claims};
   }
   const fitsB = memberFits(b.units.map(rowOf));
   const units: Unit[] = [];
   for (const unit of a.units) {
     const row = rowOf(unit), agreement = rowAgreement(row, fitsB);
+    const claim = agreement === 'agreed' ? undefined : coreClaim(unit, b, spec);
     const open = agreement === 'agreed' || agreement === 'unknown_in_a' ? undefined : disputedQualifier(unit, b, spec);
     records.push({members: [...row.members], a: row.fit, b: row.members.every(m => fitsB.get(m) === fitsB.get(row.members[0])) ? fitsB.get(row.members[0]) ?? null : 'unknown', agreement});
     if (agreement === 'agreed') {
@@ -94,10 +95,12 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
     } else if (agreement === 'b_unknown') {
       const same = b.units.find(other => other.candidateClauseIds.length === row.members.length && other.candidateClauseIds.every(m => row.members.includes(m)));
       const kept = same ?? unit;
+      if (same && claim) claims.set(kept, claim);
       if (same) same.implementation = 'unknown'; else titleOnly(unit);
       units.push(kept); if (open) focus.set(kept, open);
     } else {
-      if (agreement !== 'unknown_in_a') titleOnly(unit);
+      // A row reduced to its title has no explanation left to carry a core verdict.
+      if (agreement !== 'unknown_in_a') titleOnly(unit); else if (claim) claims.set(unit, claim);
       units.push(unit); if (open) focus.set(unit, open);
     }
   }
@@ -114,7 +117,34 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
     units.push(unit);
     records.push({members: [id], a: 'unknown', b: fitsB.get(id) ?? null, agreement: 'b_only'});
   }
-  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records, focus};
+  // A displayed core verdict needs an explanation and a citation of the current source, like any other.
+  const head = new Set(evidence.filter(e => e.side === 'head').map(e => e.id));
+  for (const unit of claims.keys()) {
+    const observations = [...unit.changeObservations, ...unit.testObservations];
+    const cited = [...unit.evidenceRefs, ...observations.flatMap(o => o.evidenceRefs)];
+    if (!observations.some(o => o.basis === 'model_interpretation') || !cited.some(id => head.has(id))
+      || unit.intentRelations?.some(r => r.relation === 'conflicting') || unit.sourceAssessment?.additionalRequirements.some(r => r.implementation === 'contradicts')) claims.delete(unit);
+  }
+  return {proposal: {...a, units, contextClauseIds: a.contextClauseIds.filter(id => context.has(id))}, rows: records, focus, claims};
+}
+
+/** The core is supported in both samples for every member of the row, and at least one condition is not confirmed in both.
+ * A counterexample both samples report for the same condition is not an open condition. */
+function coreClaim(unit: Unit, b: PurposeUnitProposal, spec: PurposeSpec): PurposeClaimFit | undefined {
+  const members = new Map(spec.goals.flatMap(g => g.clauses.map(c => [c.id, c] as const)));
+  const conditions: PurposeClaimFit['conditions'] = [], passedA = purposeUnitPassedQualifiers(unit);
+  if (unit.coreImplementation !== 'supports') return undefined;
+  for (const id of unit.candidateClauseIds) {
+    const member = members.get(id), other = b.units.find(u => u.candidateClauseIds.includes(id));
+    if (!member || other?.coreImplementation !== 'supports') return undefined;
+    const passedB = purposeUnitPassedQualifiers(other);
+    for (const q of purposeMemberQualifiers(member)) {
+      const refuted = (u: Unit) => u.qualifierVerdicts?.find(v => v.qualifierId === q.id)?.implementation === 'contradicts';
+      if (refuted(unit) && refuted(other)) return undefined;
+      conditions.push({text: q.text, kind: q.kind, state: passedA.has(q.id) && passedB.has(q.id) ? 'confirmed' : 'open'});
+    }
+  }
+  return conditions.length <= 128 && conditions.some(c => c.state === 'open') ? {version: 1, status: 'core_supported', conditions} : undefined;
 }
 
 /** First original condition/exception whose verdict differs between the samples or did not pass in either. */

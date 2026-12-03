@@ -22,7 +22,7 @@ import { createStagedPurposeProvider, createPurposeProviderInvocation, type Purp
 import type { PullRequestInput, VerificationReportV2 } from './types';
 import { redactSecrets } from './redact';
 import {isDualSampleFatal,isProviderRefusal,mergeDualLocalizations,mergeDualUnitProposals,unitDisplayedFit} from './purpose-dual-consensus';
-import {purposeUnitUnresolvedQualifiers,type PurposeCheckFocus} from './purpose-contract';
+import {purposeUnitUnresolvedQualifiers,type PurposeCheckFocus,type PurposeClaimFit} from './purpose-contract';
 import {observePurposeMeasurement as observeDual,withPurposeMeasurementSample} from './purpose-measurement';
 import { validateRuntimeReportBoundary, registerPurposeValidationContext } from './report-runtime-validation';
 export interface PurposeAssessmentOptions {
@@ -190,6 +190,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     let dualEvidenceCounts = {a: 0, b: 0, union: 0, omitted: 0};
     let dualRows: ReturnType<typeof mergeDualUnitProposals>['rows'] | undefined;
     let dualFocus: Map<object, PurposeCheckFocus> | undefined;
+    let dualClaims: Map<object, PurposeClaimFit> | undefined;
     if (options.localization) {
         failureStage='locate';failurePhase='source';
         const repository = await pendingRepository!;
@@ -280,7 +281,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
             if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
             observeDual(()=>({kind:'dual',samples:second?2:1,rows:merged.rows,evidence:dualEvidenceCounts}));
-            dualRows=merged.rows;dualFocus=merged.focus;
+            dualRows=merged.rows;dualFocus=merged.focus;dualClaims=merged.claims;
             assessed={units:merged.proposal,compiled:compiledDual,raw:{clauses:compiledDual.rows}};
         }
         const {raw,compiled}=assessed;
@@ -288,6 +289,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         if(compiled&&assessed.units)assessed.units.units.forEach((unit,index)=>{
             const row=compiled.rows[index];if(!row||unitDisplayedFit(unit)!=='unknown')return;
             const focus=dualFocus?.get(unit)??purposeUnitUnresolvedQualifiers(unit)[0];if(focus)row.checkFocus={...focus};
+            const claim=dualClaims?.get(unit);if(claim)row.claimFit=structuredClone(claim);
         });
         if(compiled)reportSpec=compiled.spec;
         analysisDiagnostic('final','success',()=>({hashes:{final:analysisHash(raw),packet:analysisHash(evidence)},counts:{clauses:raw.clauses.length},parts:raw.clauses.map(c=>({idHash:analysisHash(c.clauseId),changeHash:analysisHash(c.changeObservations.map(o=>o.text)),testHash:analysisHash(c.testObservations.map(o=>o.text)),textHash:analysisHash(c),refs:c.evidenceRefs.map(analysisHash),counterRefs:c.counterEvidenceRefs.map(analysisHash)}))}));
@@ -529,7 +531,7 @@ function projectReview(assessment: PurposeAssessment, spec: PurposeSpec, evidenc
  const clauses: import('./purpose-contract').PurposeReview['clauses']=facts!.clauses.map(c=>{const goal=assessment.goals.find(g=>g.clauseResults.some(r=>r.clauseId===c.clauseId))!,clause=spec.goals.flatMap(g=>g.clauses).find(s=>s.id===c.clauseId)!;
   const descriptions=(items:typeof c.changeObservations)=>items.filter(o=>o.basis==='model_interpretation').map(o=>({text:safe(o.text),evidenceRefs:[...o.evidenceRefs]}));
   const changeDescriptions=descriptions(c.changeObservations),testDescriptions=descriptions(c.testObservations);counts.projectedDescriptions+=changeDescriptions.length+testDescriptions.length;
-  return {...(c.changeSummary?{changeSummary:{text:safe(c.changeSummary.text),evidenceRefs:[...c.changeSummary.evidenceRefs]}}:{}),...(c.scopeNotes?{scopeNotes:c.scopeNotes.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),clauseId:c.clauseId,goalId:goal.goalId,purpose:safe(c.purpose),...(c.intentMembers?{intentMembers:c.intentMembers.map(m=>({clauseId:m.clauseId,purpose:safe(m.purpose),conditions:m.conditions.map(safe),exceptions:m.exceptions.map(safe)}))}:{conditions:clause.conditions.map(safe),exceptions:clause.exceptions.map(safe)}),implementation:changeDescriptions.length||testDescriptions.length?goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation:'unknown' as const,changeDescriptions,testDescriptions,...(c.sourceConflicts?.length?{sourceConflicts:c.sourceConflicts}:{}),...(c.evidenceNotes?.length?{evidenceNotes:c.evidenceNotes.map(n=>({kind:n.kind,explainsPointIndexes:[...n.explainsPointIndexes],text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.sourceNotes?.length?{sourceNotes:c.sourceNotes.map(n=>({text:safe(n.text),sourceRefs:[...n.sourceRefs],evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.unconfirmed?.length?{unconfirmed:c.unconfirmed.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.checkFocus?{checkFocus:{text:safe(c.checkFocus.text),kind:c.checkFocus.kind}}:{}),...(c.sourceAssessment?{sourceAssessment:{...c.sourceAssessment,additionalRequirements:c.sourceAssessment.additionalRequirements.map(r=>({...r,text:safe(r.text),evidenceRefs:[...r.evidenceRefs]})),excludedClaims:c.sourceAssessment.excludedClaims.map(r=>({...r,text:safe(r.text)}))}}:{}),evidenceRefs:[...new Set([...c.evidenceRefs,...[...c.changeObservations,...c.testObservations].flatMap(o=>o.evidenceRefs)])],counterEvidenceRefs:[...c.counterEvidenceRefs]};});
+  return {...(c.changeSummary?{changeSummary:{text:safe(c.changeSummary.text),evidenceRefs:[...c.changeSummary.evidenceRefs]}}:{}),...(c.scopeNotes?{scopeNotes:c.scopeNotes.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),clauseId:c.clauseId,goalId:goal.goalId,purpose:safe(c.purpose),...(c.intentMembers?{intentMembers:c.intentMembers.map(m=>({clauseId:m.clauseId,purpose:safe(m.purpose),conditions:m.conditions.map(safe),exceptions:m.exceptions.map(safe)}))}:{conditions:clause.conditions.map(safe),exceptions:clause.exceptions.map(safe)}),implementation:changeDescriptions.length||testDescriptions.length?goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation:'unknown' as const,...(c.claimFit&&(changeDescriptions.length||testDescriptions.length)&&!c.sourceConflicts?.length&&goal.clauseResults.find(r=>r.clauseId===c.clauseId)!.implementation==='unknown'?{claimFit:{...c.claimFit,conditions:c.claimFit.conditions.map(x=>({...x,text:safe(x.text)}))}}:{}),changeDescriptions,testDescriptions,...(c.sourceConflicts?.length?{sourceConflicts:c.sourceConflicts}:{}),...(c.evidenceNotes?.length?{evidenceNotes:c.evidenceNotes.map(n=>({kind:n.kind,explainsPointIndexes:[...n.explainsPointIndexes],text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.sourceNotes?.length?{sourceNotes:c.sourceNotes.map(n=>({text:safe(n.text),sourceRefs:[...n.sourceRefs],evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.unconfirmed?.length?{unconfirmed:c.unconfirmed.map(n=>({text:safe(n.text),evidenceRefs:[...n.evidenceRefs]}))}:{}),...(c.checkFocus?{checkFocus:{text:safe(c.checkFocus.text),kind:c.checkFocus.kind}}:{}),...(c.sourceAssessment?{sourceAssessment:{...c.sourceAssessment,additionalRequirements:c.sourceAssessment.additionalRequirements.map(r=>({...r,text:safe(r.text),evidenceRefs:[...r.evidenceRefs]})),excludedClaims:c.sourceAssessment.excludedClaims.map(r=>({...r,text:safe(r.text)}))}}:{}),evidenceRefs:[...new Set([...c.evidenceRefs,...[...c.changeObservations,...c.testObservations].flatMap(o=>o.evidenceRefs)])],counterEvidenceRefs:[...c.counterEvidenceRefs]};});
  const used=new Set(clauses.flatMap(c=>[...(c.evidenceRefs??[]),...(c.counterEvidenceRefs??[]),...(c.changeSummary?.evidenceRefs??[]),...(c.scopeNotes??[]).flatMap(n=>n.evidenceRefs),...(c.evidenceNotes??[]).flatMap(n=>n.evidenceRefs),...(c.unconfirmed??[]).flatMap(n=>n.evidenceRefs),...(c.sourceNotes??[]).flatMap(n=>n.evidenceRefs),...(c.sourceAssessment?.additionalRequirements??[]).flatMap(r=>r.evidenceRefs)]));counts.projectedRefs=used.size;
  if([...used].some(id=>!evidence.some(e=>e.id===id)))fail('purpose_projection_refs');
  const sources=buildPurposeSources(inputForProjection);

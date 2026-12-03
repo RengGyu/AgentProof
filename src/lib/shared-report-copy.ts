@@ -49,11 +49,14 @@ export function purposeReviewSections(review:PurposeReview) {
   return {primary,details};
 }
 
+/** Original condition sentences not confirmed in both samples; empty unless the core itself was. */
+export function purposeOpenConditions(clause:PurposeReview['clauses'][number]) {return (clause.claimFit?.conditions??[]).filter(c=>c.state==='open');}
 /** The verdict of one assessed purpose as stored; no overall fit is derived. */
 export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>):['fit'|'partial'|'conflict'|'none',string] {
   if(clause.sourceConflicts?.length)return ['partial',t.intentConflict];
   if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
   const implementation=sourceFitImplementation(clause);
+  if(implementation==='unknown'&&clause.claimFit)return ['partial',t.coreSupported.replace('{n}',String(purposeOpenConditions(clause).length))];
   return implementation==='supports'?['fit',t.fit.supports]:implementation==='contradicts'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
 }
 /** Splits stored text at its first sentence end, unchanged. Anything ambiguous (code, quotes, abbreviations, a lowercase continuation) stays in the lead. */
@@ -106,7 +109,7 @@ export function purposeTableRows(review:PurposeReview) {
     return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict,verdictNotes,detailId:'purpose-row-'+clause.clauseId};});
 }
 
-export type PurposeRowNote={kind:'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
+export type PurposeRowNote={kind:'condition'|'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
 /** At most one short line under a row: what is left to check. Priority for an unconfirmed row: the stored open
  * condition/exception, the first unconfirmed point, the first source note, then a fixed line. A supported row
  * only counts its unconfirmed ancillary requests. Never describes how the verdict was produced. */
@@ -114,6 +117,8 @@ export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'
   // A conflict keeps its whole stored reason; an unconfirmed row shows the first sentence and the details keep the rest.
   const short=(kind:PurposeRowNote['kind'],label:string,text:string,index=0):PurposeRowNote=>{const lead=verdict==='conflict'?text:purposeChangeParts(text).lead;return {kind,index,label,text:lead,complete:lead===text};};
   if(verdict==='fit'){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
+  const open=verdict==='partial'&&!clause.sourceConflicts?.length?purposeOpenConditions(clause):[];
+  if(open.length){const more=open.length-2;return {kind:'condition',index:0,label:t.openConditions,text:open.slice(0,2).map(c=>c.text).join(' / ')+(more>0?' '+t.moreConditions.replace('{n}',String(more)):''),complete:false};}
   const d=purposeClauseDisplay(clause);
   if(verdict!=='conflict'&&clause.checkFocus)return short('focus',t.checkFocus,clause.checkFocus.text);
   if(d.unconfirmed.length)return short('unconfirmed',t.unconfirmed,d.unconfirmed[0].text);
@@ -197,6 +202,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
       if(clause.sourceAssessment.excludedClaims.length){lines.push(heading(t.outsideScope,4),'',...clause.sourceAssessment.excludedClaims.map(claim=>(markdown?'- ':'')+escape(claim.text)),'');}
     }
     lines.push(purposeVerdict(clause,t)[1],'');
+    if(clause.claimFit)lines.push(heading(t.conditionStates,4),'',...clause.claimFit.conditions.map(c=>(markdown?'- ':'')+t.conditionState[c.state]+': '+escape(c.text)),'');
     if(d.readerPresentation){lines.push(heading(t.analysisDetails,4),'');d.changeDescriptions.forEach(description);d.testDescriptions.forEach(description);for(const {note} of purposeNoteGroups(clause))description(note);}
     if(d.scopeNotes.length){lines.push(heading(t.scopeLabel,4),'');d.scopeNotes.forEach(description);}
     for(const member of d.intentDetails){

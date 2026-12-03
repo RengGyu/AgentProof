@@ -49,7 +49,8 @@ const readerWriting=object({version:{const:1},model:enumeration('deepseek-flash'
 const unconfirmed=object({text:prose,evidenceRefs:array(id('pe'),16)});
 const sourceConflicts={...array(object({memberId:id('pc'),prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:prose,linkedIssueMeaning:prose}),32),minItems:1};
 const checkFocus=object({text:prose,kind:enumeration('condition','exception')});
-const clauseShape=object({checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
+const claimFit=object({version:{const:1},status:{const:'core_supported'},conditions:{...array(object({text:prose,kind:enumeration('condition','exception'),state:enumeration('confirmed','open')}),128),minItems:1}});
+const clauseShape=object({claimFit,checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
 const authorReference=object({id:str,sourceUnitId:str,kind:enumeration('provided_requirement','pr_body','linked_issue','pr_title'),start:{type:'integer',minimum:0},end:{type:'integer',minimum:1},textHash:{type:'string',pattern:'^[a-f0-9]{64}$'},excerpt:{type:'string',minLength:1,maxLength:160},url:{type:'string',maxLength:600}});
 const authorReferenceRead={...authorReference,required:Object.keys(authorReference.properties).filter(k=>k!=='url')};
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
@@ -145,6 +146,12 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
     const expected=[...new Set(b.from.flatMap(a=>table[a]))];
     if(!expected.length||new Set(b.evidenceRefs).size!==b.evidenceRefs.length||expected.length!==b.evidenceRefs.length||expected.some(id=>!b.evidenceRefs.includes(id)))return 'purpose_projection_refs';
    }
+  }
+  if(c.claimFit){
+   // Only an unconfirmed, interpreted row may say so, and its conditions are exactly the stored original ones.
+   const own=(c.intentMembers??[]).flatMap(m=>[...m.conditions.map(t=>'condition\0'+t),...m.exceptions.map(t=>'exception\0'+t)]);
+   if(c.implementation!=='unknown'||!purposeClauseHasInterpretation(c)||c.sourceConflicts?.length||!c.claimFit.conditions.some(x=>x.state==='open')
+    ||JSON.stringify(c.claimFit.conditions.map(x=>x.kind+'\0'+x.text))!==JSON.stringify(own))return 'purpose_projection_shape';
   }
   if((c.intentMembers??[]).some(m=>!safePurposeReviewText(m.purpose)||[...m.conditions,...m.exceptions].some(t=>!safePurposeReviewText(t)))||[...(c.evidenceNotes??[]),...(c.unconfirmed??[])].some(n=>!safePurposeReviewText(n.text)))return 'purpose_projection_text';
   // Unconfirmed items may cite no lines; an absent list is omitted, never stored empty.

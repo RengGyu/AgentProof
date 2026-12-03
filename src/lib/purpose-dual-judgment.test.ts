@@ -244,3 +244,73 @@ it('still stops when usage is unknown on a successful response',async()=>{
  const f=fixture({ai:true,response:(q,n,b)=>Response.json(q.stage==='assess'&&n===2?{...b,usage:undefined}:b)});
  await expect(f.run({dualJudgment:true})).rejects.toBeInstanceOf(PaidBudgetError);
 });
+
+// ---- E83 W5: core verdict and open conditions ----
+import {normalizePurposeUnitsV2,purposeFinalRequestSchema} from './purpose-contract';
+import {purposeVerdict,formatPurposeReview} from './shared-report-copy';
+const r1='pe_'+'1'.repeat(24),headEvidence=[{id:r1,side:'head',revision:head}] as any;
+const member=(id:string,conditions:string[],exceptions:string[]=[])=>({id,expectedObservable:'Member '+id,conditions,exceptions,sourceRefs:['s'],obligation:'required',evidenceNeed:'static',canonicalRequirementIds:[]});
+const specOf=(...members:any[])=>({version:1,sourceBundleHash:'h',headSha:head,baseSha:base,unprocessedSourceRefs:[],ambiguities:[],goals:[{id:'g',sourceRefs:['s'],authority:'authoritative',clauses:members}]}) as any;
+const evidenceOf=(...ids:string[])=>[{id:r1,path:'a.ts',side:'head',revision:head,startLine:1,endLine:1,content:'x',clauseIds:ids,completeness:'complete_interval',collection:'exact_blob'}] as any;
+type V='supports'|'contradicts'|'unknown';
+/** One sample after the real server gate. */
+const sampleOf=(s:any,units:Array<{ids:string[];core?:V;impl?:V;q:Record<string,V>}>)=>normalizePurposeUnitsV2({units:units.map(u=>({...unit(u.ids,u.impl??'supports',[r1]),...(u.core?{coreImplementation:u.core}:{}),
+ qualifierVerdicts:Object.entries(u.q).map(([qualifierId,implementation])=>({qualifierId,implementation,evidenceRefs:implementation==='unknown'?[]:[r1],comparison:'current'})),intentRelations:[]})),contextClauseIds:[]},s,evidenceOf(...units.flatMap(u=>u.ids)),[],{spans:[]} as any,'member_comparison_v2');
+const merged=(s:any,a:any,b:any)=>{const m=mergeDualUnitProposals(a,b,s,headEvidence);return {units:m.proposal.units,claims:m.proposal.units.map(u=>m.claims.get(u))};};
+const two=()=>specOf(member('m1',['C one'],['E one']));
+const q=(c:V,e:V)=>({'m1:condition:0':c,'m1:exception:0':e});
+it('W5-1 states a supported core with the conditions that did not pass in both samples',()=>{
+ const s=two(),m=merged(s,sampleOf(s,[{ids:['m1'],core:'supports',q:q('supports','unknown')}]),sampleOf(s,[{ids:['m1'],core:'supports',q:q('supports','supports')}]));
+ expect(m.units[0].implementation).toBe('unknown');
+ expect(m.claims[0]).toEqual({version:1,status:'core_supported',conditions:[{text:'C one',kind:'condition',state:'confirmed'},{text:'E one',kind:'exception',state:'open'}]});
+});
+it.each([
+ ['one core is unknown','supports','unknown',q('supports','unknown'),q('supports','unknown')],
+ ['one core contradicts','supports','contradicts',q('supports','unknown'),q('supports','unknown')],
+ ['the field is missing in one sample','supports',undefined,q('supports','unknown'),q('supports','unknown')],
+ ['both samples refute the same condition','supports','supports',q('contradicts','supports'),q('contradicts','supports')],
+] as const)('W5-1 does not state a core verdict when %s',(_n,ca,cb,qa,qb)=>{
+ const s=two(),m=merged(s,sampleOf(s,[{ids:['m1'],core:ca,impl:'unknown',q:qa}]),sampleOf(s,[{ids:['m1'],core:cb,impl:'unknown',q:qb}]));
+ expect(m.claims).toEqual([undefined]);
+});
+it('W5-1 needs an open condition, and every member of a grouped row',()=>{
+ const none=specOf(member('m1',[]));
+ expect(merged(none,sampleOf(none,[{ids:['m1'],core:'supports',impl:'unknown',q:{}}]),sampleOf(none,[{ids:['m1'],core:'supports',impl:'unknown',q:{}}])).claims).toEqual([undefined]);
+ const s=specOf(member('m1',['C']),member('m2',['D'])),open={'m1:condition:0':'unknown','m2:condition:0':'unknown'} as const;
+ const a=()=>sampleOf(s,[{ids:['m1','m2'],core:'supports',impl:'unknown',q:open}]);
+ expect(merged(s,a(),sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:{'m1:condition:0':'unknown'}},{ids:['m2'],core:'unknown',impl:'unknown',q:{'m2:condition:0':'unknown'}}])).claims).toEqual([undefined]);
+ expect(merged(s,a(),sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:{'m1:condition:0':'unknown'}},{ids:['m2'],core:'supports',impl:'unknown',q:{'m2:condition:0':'unknown'}}])).claims[0]!.conditions.map(c=>c.text)).toEqual(['C','D']);
+});
+it('W5-1 needs an explanation and a current-source citation, and leaves agreed rows alone',()=>{
+ const s=two(),sample=()=>sampleOf(s,[{ids:['m1'],core:'supports',q:q('supports','unknown')}]);
+ const bare=sample();bare.units[0].changeObservations=[];expect(merged(s,bare,sample()).claims).toEqual([undefined]);
+ expect(mergeDualUnitProposals(sample(),sample(),s,[{id:r1,side:'base',revision:base}] as any).claims.size).toBe(0);
+ const agreed=()=>sampleOf(s,[{ids:['m1'],core:'supports',q:q('supports','supports')}]),m=merged(s,agreed(),agreed());
+ expect(m.units[0].implementation).toBe('supports');expect(m.claims).toEqual([undefined]);
+});
+it('W5-4 never states a core verdict from one sample',()=>{
+ const s=two(),a=()=>sampleOf(s,[{ids:['m1'],core:'supports',q:q('supports','unknown')}]);
+ expect(mergeDualUnitProposals(a(),null,s,headEvidence,true).claims.size).toBe(0);
+ expect(mergeDualUnitProposals(a(),null,s,headEvidence).claims.size).toBe(0);
+});
+it('W5 asks for the field only with the paired comparison, and still reads answers without it',()=>{
+ const s=two(),fields=(mode?:any)=>(purposeFinalRequestSchema(s,[],'purpose_units_v2',{spans:[]} as any,mode) as any).properties.units.items;
+ expect(fields('member_comparison_v2').required).toContain('coreImplementation');
+ expect(fields('member_v1').properties.coreImplementation).toBeUndefined();expect(fields().properties.coreImplementation).toBeUndefined();
+});
+it('W5-2/W5-3 stores the state beside an unchanged verdict and shows the same words everywhere',async()=>{
+ for(const locale of ['en','ko'] as const){
+  const t=reportCopy(locale),c=['One','Two','Three'];
+  const f=fixture({ai:true,mutate:(x,_n,w)=>{if(x.stage==='purpose')w.goals[0].clauses[0].conditions=locale==='ko'?['조건 하나','조건 둘','조건 셋']:c;if(locale==='ko'&&x.stage==='purpose')w.goals[0].clauses[0].expectedObservable='작업을 유지한다';
+   if(x.stage==='assess'){const u=w.units[0];u.coreImplementation='supports';u.implementation='unknown';u.intentRelations=[];u.qualifierVerdicts=x.spec.goals[0].clauses[0].conditions?.map?.((_:any,i:number)=>({qualifierId:x.spec.goals[0].clauses[0].id+':condition:'+i,implementation:'unknown',evidenceRefs:[],comparison:'current'}))??[];u.sourceNotes=[];u.sourceAssessment={additionalRequirements:[],excludedClaims:[]};if(locale==='ko'){u.purpose='작업을 유지한다';u.readerPoints[0].text='대기 작업을 유지한다.';}}}});
+  const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',reportLanguage:locale}),review=r.report.purposeReview!,clause=review.clauses[0];
+  expect(clause.implementation).toBe('unknown');expect(clause.claimFit!.conditions.map(x=>x.state)).toEqual(['open','open','open']);
+  expect(isPurposeReview(review)).toBe(true);
+  expect(purposeVerdict(clause,t)).toEqual(['partial',t.coreSupported.replace('{n}','3')]);
+  const note=purposeRowNote(clause,'partial',t)!,texts=clause.claimFit!.conditions.map(x=>x.text);
+  expect(note).toMatchObject({kind:'condition',text:texts[0]+' / '+texts[1]+' '+t.moreConditions.replace('{n}','1')});
+  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(review,{format});expect(copy).toContain(t.coreSupported.replace('{n}','3'));expect(copy).toContain(t.conditionState.open+': '+texts[2]);}
+  for(const change of [(x:any)=>{x.implementation='supports';},(x:any)=>{x.claimFit.conditions[0].text='Other';},(x:any)=>{x.claimFit.conditions.forEach((y:any)=>{y.state='confirmed';});},(x:any)=>{x.claimFit.conditions.pop();}]){
+   const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
+ }
+});

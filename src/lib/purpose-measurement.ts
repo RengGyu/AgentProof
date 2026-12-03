@@ -18,7 +18,7 @@ type MeasurementEvent =
     | {kind:'qualifier';memberIds:string[];memberId:string;qualifierId:string;qualifierKind:'condition'|'exception';
        requiresPriorState:boolean;comparison:Comparison|null;proposed:Implementation|null;head:boolean;base:boolean;removedRefs:number;evidenceRefs:string[];
        result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
-    | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;intent?:PurposeIntentObservation}
+    | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;coreProposed?:Implementation;coreAfterIntent?:Implementation;intent?:PurposeIntentObservation}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
     | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)

@@ -95,8 +95,13 @@ export interface PurposeFinalProposal {
         unconfirmed?: PurposeUnconfirmed[];
         /** Server-set for an unconfirmed row: the original condition or exception sentence left open. Never model-written. */
         checkFocus?: PurposeCheckFocus;
+        /** The model's verdict on the requested change without its conditions and exceptions. Never a displayed verdict by itself. */
+        coreImplementation?: 'supports' | 'contradicts' | 'unknown';
+        /** Server-set from two samples: the core is supported in both and at least one condition is not. */
+        claimFit?: PurposeClaimFit;
     }>;
 }
+export interface PurposeClaimFit { version: 1; status: 'core_supported'; conditions: Array<{text: string; kind: 'condition' | 'exception'; state: 'confirmed' | 'open'}> }
 export interface PurposeCheckFocus { text: string; kind: 'condition' | 'exception' }
 export interface PurposeIntentMember { clauseId: string; purpose: string; conditions: string[]; exceptions: string[]; }
 export interface PurposeUnitProposal {
@@ -173,7 +178,7 @@ export interface PurposeReview {
     clauses: {
  /** One short reader row for this existing purpose: the confirmed change and the notes needed to read it; refs derive from its own statements. */
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
- readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus}[];
+ readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus; claimFit?: PurposeClaimFit}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
 }
 export interface PurposeUnreadChange {
@@ -308,7 +313,7 @@ const qualifierVerdictsSchema={type:'array',items:{...object({...qualifierFields
 const intentPairFields={memberId:str,prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:str,linkedIssueMeaning:str};
 const intentRelationFields={...intentPairFields,relation:enumeration('compatible','independent','ambiguous','conflicting')};
 const intentRelationsSchema={type:'array',items:object(intentRelationFields),maxItems:32};
-Object.assign(unitV2ReadSchema.properties.units.items.properties,{qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema});
+Object.assign(unitV2ReadSchema.properties.units.items.properties,{qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema,coreImplementation:implementation});
 unitV2ReadSchema.properties.units.items.required = unitV2ReadSchema.properties.units.items.required.filter((key:string)=>key!=='sourceAssessment'&&key!=='sourceNotes');
 unitV2ReadSchema.properties.units.items.properties.readerPoints.items.required = ['text', 'evidenceRefs'];
 const validUnitV2Wire = contract<{units: WireUnitV2[]; contextClauseIds: string[]}>(unitV2ReadSchema);
@@ -398,7 +403,8 @@ export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, form
                     fields.linkedIssueSpanId={...str,...enumeration(...sides.linkedIssue)};
                 }else relations.maxItems=0;
                 row.intentRelations=relations;
-                schema.properties.units.items.required.push('intentRelations');
+                row.coreImplementation=implementation;
+                schema.properties.units.items.required.push('intentRelations','coreImplementation');
             }else delete (verdicts.items.properties as {comparison?:unknown}).comparison;
             row.qualifierVerdicts=verdicts;
             schema.properties.units.items.required.push('qualifierVerdicts');
@@ -441,7 +447,7 @@ function validateFinalReferences(clauses: PurposeFinalProposal['clauses'], evide
     }
 }
 const {clauseId: _unitInternalClauseId, ...unitInternalFields} = finalClauseProperties;
-const unitProposalSchema = (unitLimit: number) => object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},unitLimit),contextClauseIds:strings(32)});
+const unitProposalSchema = (unitLimit: number) => object({units: array({...object({...unitInternalFields, candidateClauseIds: {...strings(32),minItems:1}, purpose:str, sourceNotes:array(purposeSourceNoteSchema,3), evidenceNotes: array(evidenceNoteSchema, 12), sourceAssessment:sourceAssessmentSchema, readerPointMemberRefs: array(array(memberRefSchema, 8), 8), unconfirmed: array(unconfirmedSchema, 8), qualifierVerdicts:qualifierVerdictsSchema,intentRelations:intentRelationsSchema,coreImplementation:implementation}), required: Object.keys({...unitInternalFields,candidateClauseIds:0,purpose:0}).filter(k=>k!=='changeSummary'&&k!=='scopeNotes')},unitLimit),contextClauseIds:strings(32)});
 const unitProposalShape = contract<PurposeUnitProposal>(unitProposalSchema(16));
 // The wire allows 16 grouped units. The server can restore up to 32 originally issued members.
 const recoveredUnitShape = contract<PurposeUnitProposal>(unitProposalSchema(32));
@@ -492,6 +498,9 @@ const comparisonWithheld = new WeakSet<PurposeUnitProposal['units'][number]>();
 export const purposeUnitComparisonWithheld=(unit:PurposeUnitProposal['units'][number])=>comparisonWithheld.has(unit);
 const unresolvedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], PurposeCheckFocus[]>();
 /** Original member conditions/exceptions that did not pass the server qualifier gate for this unit, in member order. */
+const passedQualifiers = new WeakMap<PurposeUnitProposal['units'][number], Set<string>>();
+/** Issued qualifier IDs that passed every server check for this unit. */
+export const purposeUnitPassedQualifiers=(unit:PurposeUnitProposal['units'][number]):ReadonlySet<string>=>passedQualifiers.get(unit)??new Set();
 export const purposeUnitUnresolvedQualifiers=(unit:PurposeUnitProposal['units'][number])=>unresolvedQualifiers.get(unit)??[];
 /** A server-added unit (no model comparison) never inherits a canonical requirement outcome. */
 export const withholdPurposeUnitComparison=(unit:PurposeUnitProposal['units'][number])=>{comparisonWithheld.add(unit);};
@@ -523,11 +532,13 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
                 && comparableMemberSpans(members.get(pair.memberId)!, sides).some(id => intentPairRefIds(pair).includes(id)))
             .map(purposeIntentScopeKey)));
         for(const [unitIndex,unit] of proposal.units.entries()){
-            const proposed=unit.implementation;
+            const proposed=unit.implementation,coreProposed=unit.coreImplementation;
             const intent=qualifierAssessment==='member_comparison_v2'
                 ?applyIntentRelations(unit,members,sides,conflictingScopes):undefined;
             if(!intent)delete unit.intentRelations;
             const afterIntent=unit.implementation;
+            // Conflicting, ambiguous or unmatched author intent leaves no settled request to support.
+            if(intent&&(intent.confirmed.length||intent.ambiguous||intent.missing)&&unit.coreImplementation)unit.coreImplementation='unknown';
             const verdicts=new Map(unit.qualifierVerdicts?.map(q=>[q.qualifierId,q]));
             let qualified=true;
             for(const id of unit.candidateClauseIds){
@@ -546,7 +557,8 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
                         qualifierAssessment==='member_v1'?'passed':
                         !verdict.comparison||verdict.comparison==='uncertain'||requiresPriorState&&verdict.comparison!=='preservation'?'comparison_uncertain':
                         verdict.comparison==='preservation'&&!base?'missing_base':'passed';
-                    if(result!=='passed'){qualified=false;unresolvedQualifiers.set(unit,[...(unresolvedQualifiers.get(unit)??[]),{text:q.text,kind:q.kind}]);}
+                    if(result==='passed')passedQualifiers.set(unit,new Set([...(passedQualifiers.get(unit)??[]),q.id]));
+                    else{qualified=false;unresolvedQualifiers.set(unit,[...(unresolvedQualifiers.get(unit)??[]),{text:q.text,kind:q.kind}]);}
                     observePurposeMeasurement(()=>({
                         kind:'qualifier',memberIds:[...unit.candidateClauseIds],memberId:id,qualifierId:q.id,qualifierKind:q.kind,
                         requiresPriorState,comparison:verdict?.comparison??null,proposed:verdict?.implementation??null,
@@ -565,7 +577,7 @@ export function normalizePurposeUnitsV2(value: unknown, spec: PurposeSpec, evide
             }
             observePurposeMeasurement(()=>({
                 kind:'unit',unitIndex,memberIds:[...unit.candidateClauseIds],proposed,afterIntent,
-                afterQualifiers:unit.implementation,...(intent?{intent}:{}),
+                afterQualifiers:unit.implementation,...(coreProposed?{coreProposed,coreAfterIntent:unit.coreImplementation!}:{}),...(intent?{intent}:{}),
             }));
         }
     }else for(const unit of proposal.units)delete unit.intentRelations;
