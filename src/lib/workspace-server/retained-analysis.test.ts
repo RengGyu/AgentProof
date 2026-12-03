@@ -431,6 +431,15 @@ it.each(['quote','usage'] as const)('closed diagnostic preserves %s failure and 
  const events=info.mock.calls.filter(c=>c[0]==='agentproof_analysis_diagnostic').map(c=>JSON.parse(String(c[1])));
  expect(events.some(e=>e.stage==='store')).toBe(false);expect(events.some(e=>e.outcome==='failure'&&e.failure?.code!=='unknown')).toBe(true);
 });
+it.each([['credit_balance_exhausted','generate'],['insufficient_quota','generate'],['credit_balance_exhausted','count']] as const)('shows only a communication error when the provider balance is gone (%s at %s) and keeps the reason in the log',async(code,at)=>{
+ await enablePrivatePurposeFixture();const warn=vi.spyOn(console,'warn').mockImplementation(()=>{}),fixtureFetch=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true});
+ vi.stubGlobal('fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{const u=String(url);return u.startsWith('https://api.openai.com/')&&u.endsWith('/input_tokens')===(at==='count')?Response.json({error:{code,message:'BALANCE_CANARY'}},{status:429}):fixtureFetch(url,init);});
+ const response=await generate(),body=await response.json();
+ expect(response.status).toBe(503);expect(body.error).toBe('A communication error occurred during analysis. No report was saved. Please try again later.');
+ expect(JSON.stringify(body)).not.toMatch(/credit|quota|balance|paid|CANARY/i);expect(rows).toHaveLength(0);
+ const logged=warn.mock.calls.filter(c=>c[0]==='agentproof_purpose_failure').map(c=>JSON.parse(String(c[1])));
+ expect(logged).toEqual([expect.objectContaining({code:'provider_'+code,providerHTTPStatus:429})]);
+});
 it('records store failure distinctly from HTTP200 and its response payload',async()=>{
  await enablePrivatePurposeFixture();vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','1');failSave=true;const info=vi.spyOn(console,'info').mockImplementation(()=>{});
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:true}));

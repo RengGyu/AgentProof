@@ -1,5 +1,5 @@
 import {it,expect,vi,afterEach} from 'vitest';
-import {annotatePurposeFailure,annotatePurposeValidationFailure,purposeFailureDiagnostic,logPurposeFailure} from './purpose-failure';
+import {annotatePurposeFailure,annotatePurposeValidationFailure,purposeFailureDiagnostic,logPurposeFailure,tenantFailureMessage} from './purpose-failure';
 import {PurposeAnalysisError,createRuntimePurposeOptions} from './purpose-runtime';
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError} from './github';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();});
@@ -114,4 +114,10 @@ it('distinguishes summary contract failures without changing the public code or 
  const a:any={scope:valid.scope,state:valid.state,overall:valid.overall,goals:[{...valid.goals[0],clauseResults:[{implementation:'supports',testRelation:'unknown',execution:'not_observed'}]}],limitations:['RAW_LIMITATION_CANARY']};
  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});let error:unknown;try{projectPurposeSummary(a);}catch(e){error=e;}
  expect((error as Error).message).toBe('purpose_summary_invalid');expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'assess',phase:'projection',code:'purpose_summary_invalid',summaryFailure:'limitation_enum'});logPurposeFailure(error);expect(warn.mock.calls[0][1]).not.toContain('CANARY');
+});
+it('replaces the tenant message only for an exhausted provider balance',()=>{
+ const of=(code:string)=>{const e=new Error('OWN_MESSAGE');annotatePurposeFailure(e,{stage:'locate',phase:'usage',providerHTTPStatus:429,code});return e;};
+ for(const code of ['provider_credit_balance_exhausted','provider_insufficient_quota'])expect(tenantFailureMessage(of(code))).toBe('A communication error occurred during analysis. No report was saved. Please try again later.');
+ for(const code of ['purpose_provider_http','provider_rate_limit_exceeded','provider_invalid_api_key','purpose_usage_unconfirmed'])expect(tenantFailureMessage(of(code))).toBe('OWN_MESSAGE');
+ expect(tenantFailureMessage(new Error('OWN_MESSAGE'))).toBe('OWN_MESSAGE');
 });
