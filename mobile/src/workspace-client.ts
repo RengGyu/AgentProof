@@ -7,6 +7,7 @@ const routes: Record<string, { path: string; methods: string[] }> = {
   '/api/dashboard/reports': {path:'/api/mobile/reports',methods:['GET']},
   '/api/dashboard/activity': {path:'/api/mobile/activity',methods:['GET','POST']},
   '/api/dashboard/report-code': {path:'/api/mobile/report-code',methods:['GET']},
+  '/api/dashboard/report-feedback': {path:'/api/mobile/report-feedback',methods:['POST']},
   '/api/dashboard/pull-requests': {path:'/api/mobile/pull-requests',methods:['GET']},
   '/api/tenants/repositories': {path:'/api/mobile/repository-settings',methods:['PATCH']},
   '/api/tenants/auth/session': {path:'/api/mobile/session',methods:['DELETE']},

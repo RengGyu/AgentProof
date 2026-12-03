@@ -8,7 +8,10 @@ describe('native workspace account boundary',()=>{
   const client=createNativeWorkspaceClient({origin,token:'apm_account-a',send:async options=>{sent.push(options);return {status:200,data:{ok:true}};},onExpired:()=>{},navigate:()=>{}});
   await client.runtime.request('/api/dashboard/report-code?reportId=one&reference=code%3A25');
   await client.runtime.request('/api/dashboard/activity',{method:'POST',body:'{}'});
-  expect(sent.map(item=>[item.url,item.method])).toEqual([[`${origin}/api/mobile/report-code?reportId=one&reference=code%3A25`,'GET'],[`${origin}/api/mobile/activity`,'POST']]);
+  await client.runtime.request('/api/dashboard/report-feedback',{method:'POST',body:'{"reportId":"one"}'});
+  await expect(client.runtime.request('/api/dashboard/report-feedback')).rejects.toThrow('Unsupported workspace request');
+  expect(sent.at(-1).data).toEqual({reportId:'one'});
+  expect(sent.map(item=>[item.url,item.method])).toEqual([[`${origin}/api/mobile/report-code?reportId=one&reference=code%3A25`,'GET'],[`${origin}/api/mobile/activity`,'POST'],[`${origin}/api/mobile/report-feedback`,'POST']]);
   expect(sent.every(item=>item.headers.Authorization==='Bearer apm_account-a'&&!item.headers.cookie)).toBe(true);
  });
  it('sends the chosen PR to the mobile analysis endpoint with only the native bearer',async()=>{

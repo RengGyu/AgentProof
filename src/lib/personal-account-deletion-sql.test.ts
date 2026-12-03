@@ -232,6 +232,32 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
     }
   });
 
+  it("records report feedback only for the account's own report, through the server role, with a daily limit", async () => {
+    const [owner,other]=[(await actual.query("select * from agentproof_github_personal_account('771')")).rows[0],(await actual.query("select * from agentproof_github_personal_account('772')")).rows[0]];
+    await actual.query("insert into agentproof_saved_reports(id,tenant_id,report,created_at,expires_at) values('feedback-own',$1,'{}',now(),now()+interval '1 day'),('feedback-other',$2,'{}',now(),now()+interval '1 day')",[owner.tenant_id,other.tenant_id]);
+    const record=(report:string,verdict='unknown',category='other',memo:string|null=null,member=owner.member_id)=>actual.query("select agentproof_record_report_feedback($1,$2,$3,'row',$4,$5,$6) result",[owner.tenant_id,member,report,verdict,category,memo]);
+    await actual.exec("set role service_role");
+    try {
+      expect((await record('feedback-own')).rows[0].result).toBe('saved');
+      for(const attempt of [()=>record('feedback-other'),()=>record('missing'),()=>record('feedback-own','unknown','other',null,other.member_id),()=>record('feedback-own','fit'),()=>record('feedback-own','unknown','spam'),()=>record('feedback-own','unknown','other','x'.repeat(501))])await expect(attempt()).rejects.toThrow();
+      await expect(actual.query("select * from agentproof_report_feedback")).rejects.toThrow();
+      await expect(actual.query("insert into agentproof_report_feedback(tenant_id,member_id,report_id,row_id,shown_verdict,category) values($1,$2,'feedback-own','row','unknown','other')",[owner.tenant_id,owner.member_id])).rejects.toThrow();
+    } finally {await actual.exec("reset role");}
+    await actual.exec("set role anon");
+    try {await expect(record('feedback-own')).rejects.toThrow();} finally {await actual.exec("reset role");}
+    await actual.query("insert into agentproof_report_feedback(tenant_id,member_id,report_id,row_id,shown_verdict,category) select $1,$2,'feedback-own','row','unknown','other' from generate_series(1,99)",[owner.tenant_id,owner.member_id]);
+    expect((await record('feedback-own')).rows[0].result).toBe('limited');
+    // Operator reading queries run as documented, against the installed schema.
+    for(const [,sql] of readFileSync("docs/report-feedback.md","utf8").matchAll(/```sql\n([\s\S]*?)```/g))expect((await actual.query(sql)).rows.length).toBeGreaterThan(0);
+    for(const account of [owner,other])await actual.query("delete from agentproof_saved_reports where tenant_id=$1",[account.tenant_id]);
+    await actual.query("insert into agentproof_tenant_auth_sessions(id,token_hash,tenant_id,member_id,created_at,expires_at,auth_source) values('feedback-session',repeat('5',64),$1,$2,now(),now()+interval '1 day','github')",[owner.tenant_id,owner.member_id]);
+    // The deployed app does not know this table yet: the migration alone must not block its deletion flow.
+    const previous=personalDeletionStore({NODE_ENV:"test",AGENTPROOF_SELF_SERVICE_DELETION_ENABLED:"true",CRON_SECRET:"schema-fixture",SUPABASE_URL:"https://schema.invalid",SUPABASE_SERVICE_ROLE_KEY:"fixture-key"})!.requiredTables.filter(table=>table!=='agentproof_report_feedback');
+    expect((await actual.query("select agentproof_delete_personal_account(repeat('5',64),'github','delete',$1) result",[previous])).rows[0].result).toEqual({status:'completed'});
+    expect((await actual.query("select count(*)::int n from agentproof_report_feedback where tenant_id=$1",[owner.tenant_id])).rows[0].n).toBe(0);
+    await expect(record('feedback-own')).rejects.toThrow('report_feedback_member_invalid');
+  },20000);
+
   it("purges all populated catalog-owned stores and push deliveries while preserving another account and blocking late writes", async () => {
     expect((await actual.query("select to_regclass('public.agentproof_usage_records') as usage, to_regclass('public.agentproof_audit_events') as audit")).rows[0])
       .toEqual({usage:"agentproof_usage_records",audit:"agentproof_audit_events"});
@@ -255,6 +281,7 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
       await actual.query("insert into agentproof_mobile_handoff_codes(code_hash,tenant_id,member_id,verifier_hash,expires_at) values($1,$2,$3,$1,now()+interval '1 day')",[run,tenant,member]);
       await actual.query("insert into agentproof_analysis_jobs(id,tenant_id,status,idempotency_key_hash,canonical_key_hash,event,installation_id,repository_full_name,pull_request_number,pull_request_url,head_sha) values($1,$2,'completed',$3,$3,'pull_request',$4,'fixture/repo',7,'https://github.com/fixture/repo/pull/7',repeat('a',40))",[id,tenant,run,Number(id)]);
       await actual.query("select agentproof_mobile_push_device($1,$2,'register','ios',$3,'synthetic-encrypted-token')",[mobile.repeat(64),device,push.repeat(64)]);
+      expect((await actual.query("select agentproof_record_report_feedback($1,$2,$3,'row','supports','verdict_wrong','fixture memo') result",[tenant,member,(await actual.query("select id from agentproof_saved_reports where tenant_id=$1 limit 1",[tenant])).rows[0].id])).rows[0].result).toBe('saved');
       await actual.query("insert into agentproof_mobile_push_deliveries(event_key,device_id,token_hash,state) values($1,$2,$3,'sent')",[run,device,push.repeat(64)]);
     }
     const [owner,other]=accounts;
