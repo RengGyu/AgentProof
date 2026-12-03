@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
+import { personalDeletionStore } from "./personal-deletion-store";
 const modulePath = process.env.AGENTPROOF_TEST_PGLITE_MODULE;
 type DB = { exec(sql: string): Promise<unknown>; query(sql: string, args?: unknown[]): Promise<{ rows: Record<string, any>[] }>; close(): Promise<void> };
 let db: DB;
@@ -206,11 +207,29 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
       where t.tgname='agentproof_personal_write_guard' and t.tgenabled='O'
       and t.tgfoid='public.agentproof_guard_personal_data_write()'::regprocedure`)).rows.map(row=>row.name);
     console.info("ACCOUNT_DELETION_SCHEMA_AUDIT",JSON.stringify({tables:tables.map(row=>({...row,ownership:owned.has(row.table_name)?"tenant_or_fk_owned":"unlinked_service_state",purge:targets.has(row.table_name)?"explicit":purged.has(row.table_name)?"cascade":owned.has(row.table_name)?"unhandled_owned":"not_tenant_owned",guard:guardTables.includes(row.table_name)})),foreignKeys:fks}));
+    const appStore = personalDeletionStore({
+      NODE_ENV: "test", AGENTPROOF_SELF_SERVICE_DELETION_ENABLED: "true", CRON_SECRET: "schema-fixture",
+      SUPABASE_URL: "https://schema.invalid", SUPABASE_SERVICE_ROLE_KEY: "fixture-key"
+    });
+    expect(appStore?.requiredTables.slice().sort()).toEqual(tenantTables.slice().sort());
+    expect((await actual.query("select agentproof_personal_deletion_ready($1) as ready", [appStore!.requiredTables])).rows[0].ready).toBe(true);
     expect(tenantTables.filter(table=>!targets.has(table))).toEqual([]);
     expect([...owned].filter(table=>!purged.has(table))).toEqual([]);
     expect(tables.filter(row=>row.columns.some((c:string)=>['member_id','github_user_id','user_id','session_hash'].includes(c))&&!owned.has(row.table_name))).toEqual([]);
     expect(tenantTables.filter(table=>!['agentproof_tenants','agentproof_tenant_deletion_state'].includes(table)&&!guardTables.includes(table))).toEqual([]);
     expect((await actual.query("select agentproof_personal_deletion_ready() as ready")).rows[0].ready).toBe(true);
+  });
+
+  it("executes the production inspection SQL using catalog and read-only readiness checks only", async () => {
+    const sql = readFileSync("docs/account-deletion-production-check.sql", "utf8");
+    const statements = sql.replace(/--[^\n]*/g, "").split(";").map(value => value.trim()).filter(Boolean);
+    expect(statements.length).toBeGreaterThan(0);
+    for (const statement of statements) {
+      expect(statement).toMatch(/^(select|with)\b/i);
+      const executable = statement.replace(/'(?:''|[^'])*'/g, "''");
+      expect(executable).not.toMatch(/\b(insert|update|delete|alter|create|drop|truncate)\b|agentproof_(?:delete_personal_account|continue_personal_deletions|finish_personal_deletion)\s*\(/i);
+      await actual.query(statement);
+    }
   });
 
   it("purges all populated catalog-owned stores and push deliveries while preserving another account and blocking late writes", async () => {

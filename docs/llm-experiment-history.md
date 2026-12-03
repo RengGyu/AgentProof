@@ -316,6 +316,8 @@ diffevidence-writer-contract-live-claude-20261104
 - 최종943파일 freeze 뒤 S3 smoke6→동일52 조건부 실행. smoke01 저장 완료, smoke02 assess/validation purpose_source_closure로 실패하여 STOP; 나머지smoke4·본52 미실행, 재실행/채점0. 생성11/count11, 신규 사용량 추정75.096원·신규unknown0. 누적노출3097.247/10000원에 승계unknown 최대585.216원 유지, 실청구UNKNOWN. 개선 효과는 미측정이다.
 - 근거=launch2-20261115-supervisor/REPORT.md 및 launch2-20261115-S1/S2/S3/S4 전용 산출물. 실패 원응답·실제 참조 ID 목록은 보관되지 않아 원인 귀속은 미확정이다.
 
+- 2026-11-16 스토어 차단 후속(별도 `codex/store-blockers-20261116`, 기준 `5fc58dbe`): 앱 계정 삭제 허용/필수 목록에 기존 SQL의 필수 `agentproof_mobile_push_devices`와 `agentproof_mobile_handoff_codes`를 맞췄다. SQL의 선택적 billing/legacy GitHub session 계약은 유지했다. 마이그레이션 최종 함수 목록 대조 회귀4개와 전체 설치 스키마의 tenant 테이블·실제 readiness 인자 정합을 검증했다. 관련62통과(SQL13포함), 전체1회4,859통과/106skip(기준4,855 대비+4), typecheck/diffcheck 통과. 개인정보404는 사용자가 미배포로 결론냈으며 현재 live revision은 사용자의 Vercel 확인 대상이다. 로컬 기준 소스의 production build `/privacy` HTTP200을 확인했지만 배포/앱 링크/페이지/배포설정 변경은 하지 않았다. 정책의 기존 미확정 항목과 이후 승인 배포·정확한 등록URL·링크 확인, 리뷰계정/AAB/iOS서명 준비만 `mobile/README.md`에 기록했다. 평가/유료/count·측정트리 접근·push/배포/merge0. 근거=`/Users/jeonggyuju/.codex/artifacts/store-blockers-20261116-B/`.
+
 ### E62 · 2026-11-15 — purpose_source_closure 제품/모델 구분·오프라인 수정
 - 사용자 승인: 제품의 ID 전달 누락과 모델 오류를 먼저 구분하고 오프라인 재현·수정·회귀 후 새smoke6, 모두 정상일 때 동일52. 과거 시도와 gold/모델/프롬프트/판정/예산 상한을 유지한다.
 - 작성자 원문 재구성의219span ID는 입력·응답schema enum·서버 inventory가 일치하여 전달 누락은 재현되지 않았다. 과거 실제 응답 ID/초기spec 부재로 smoke02가 미발급 ID 생성인지 서버 합집합 실패인지 UNKNOWN. 별도로 각 후보32개 이내 참조를 최종단위로 합칠 때33/64/256 합집합이 거절되는 제품 결함을 합성자료로 재현했다(32통과). E55의 초기 부모 합집합 수정과 같은 경계 문제지만, 이번 위치는 최종단위 compiler이다.
@@ -361,6 +363,12 @@ diffevidence-writer-contract-live-claude-20261104
 - 변경: `onInvalid`는 예외 없이 opt-in `analysisDiagnostic`의 `localizationInvalid`에 reason·원응답 hash·재마스킹한 최대64KiB 원문만 기록한다. 진단 OFF에서는 기록하지 않으며 공유 보고서에는 원문을 넣지 않는다. `localization_invalid`는 기존 저장 enum에 이미 있었고 방출 코드 정합 회귀에 명시적으로 고정했다. 저장 summary의 제한을 접힌 상단·한/영 text/Markdown 안내와 JSON `purposeLimitations`에 보존한다.
 - 검증: 새17회귀(7코드 표·0라운드·비복구6종·한/영 표시/내보내기·진단 경계), 관련198검사 및 보정 경로67검사 통과. 7코드 중 clause/tool/base 참조3종은 schema 선행 검사 또는 저장소 경계 상황 때문에 정확한 오류를 경계에 주입했다. 무취득0라운드는 기존 `purpose_no_citable_material`(assess/source)로 실패하며 평가·작성 호출과 저장이 없다. 예산·권한/접근·취소·무결성·분석 timeout은 실패를 유지한다. 최종 전체326파일/4,855검사 통과(기존4,838 대비+17), 9파일/106skip 동일; typecheck·diffcheck 통과. 최초 전체2실패는 과거 onInvalid 예외 기대와 불필요한 JSON 요약 전체 추가였으며, 비예외 계약 및 제한 코드만 내보내기로 고친 뒤 전체를 재검사했다.
 - 상태/한계: 제품·회귀 커밋 `b84d9e9e`. 실유료 생성/count·새 측정·push·배포0이며 실제50회 완성률·의미 품질 개선은 미측정이다. 이미 읽은 소스만 쓰므로 `확인 필요`가 늘 수 있다. 기존 원자료 봉인2,119개와 미추적69개 파일은 해시 불변. 근거=`/Users/jeonggyuju/.codex/artifacts/localization-invalid-recovery-20261116/`의 `product.patch`, `related-final.log`, `corrections.log`, `full.log`, `full-final.log`, `typecheck-final.log`.
+
+### E61 스토어 방침 후속 · 2026-11-16 — 한·영 확정본과 Preview 범위
+
+- 사용자 확정값 Renggyu·기존 승인 Gmail·요청 후30일 처리기한을 반영하고 개인정보 Draft/placeholder를 제거했다. OpenAI API 공식 data controls/Services Agreement와 Supabase Free 백업 문서를 조회해 기본 학습·보관의 조건/예외를 직접 연결했다. 실제 코드의 계정/세션/권한/보고서/push/사용량·감사/비용/선택 진단 보관 범위를 대조했고 확인되지 않은 공급자 리전·무보관·운영삭제 성공을 약속하지 않는다.
+- 웹의 상대 공개경로와 native 설정 API origin의 /privacy·/account/delete를 맞췄다. 관련 웹·SQL58검사(실제 임시DB SQL14포함), native13검사, 웹·mobile typecheck 및 웹 build/diffcheck 통과. 운영migration 확인용 SELECT SQL을 준비·로컬실행했으며 Production DB는 실행하지 않았다.
+- 배포 권한은 codex/store-blockers-20261116의 정상push와 Preview만이며 Production 승격/환경·DB변경은 포함하지 않는다. 실제push·배포ID/URL·HTTP확인과 미검증 범위의 최종 영수증은 `/Users/jeonggyuju/.codex/artifacts/store-privacy-preview-20261116-B/`에 기록한다. 유료모델/count·평가·A트리접근·native build/sign/upload는 하지 않는다.
 
 ### E67 · 2026-11-16 — 무효 위치 찾기 응답의 측정 하네스 수집·집계
 

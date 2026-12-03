@@ -162,7 +162,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   }
   const analyzing = path.split('?')[0] === '/analyze';
   return <div className="native-shell" onClickCapture={openLink}>
-    {publicPage ? <><nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPublicPage(null)}>Back to sign in</button></nav>{publicPage === 'privacy' ? <PrivacyPolicy onBack={() => setPublicPage(null)} /> : <AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} />}</> : <>
+    {publicPage ? <><nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPublicPage(null)}>Back to sign in</button></nav>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} />}</> : <>
     {client&&!checking&&!deletionPending&&<section className="native-push-settings" aria-label="Device notifications">
       <span>Report notifications · {pushState==='on'?'On':pushState==='denied'?'Off in system settings':pushState==='unavailable'?'Could not update. Try again.':'Off'}</span>
       <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>

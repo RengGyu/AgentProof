@@ -34,3 +34,13 @@ it('routes a privacy deletion link back to an already mounted native session',()
  tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});tree=render(false);
  expect(find(tree,MobileApp).props.openDeletion).toBe(1);expect(find(tree,AccountDeletionPanel)).toBeUndefined();
 });
+
+it('resolves absolute public-origin policy/deletion links without leaving the native privacy flow', async () => {
+  let tree = render(); find(tree, WorkspaceSignIn).props.onPrivacy(); tree = render();
+  expect(find(tree, PrivacyPolicy).props.publicOrigin).toBe('https://example.invalid');
+  const preventDefault = vi.fn();
+  tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => 'https://example.invalid/account/delete' }) }, preventDefault });
+  tree = render(); expect(preventDefault).toHaveBeenCalledOnce();
+  expect(await find(tree, AccountDeletionPanel).props.request()).toEqual({ status: 'unauthorized' });
+  expect(find(tree, MobileApp)).toBeUndefined();
+});

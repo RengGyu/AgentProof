@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { continuePersonalAccountDeletions } from "./personal-deletion-store";
 import { handlePersonalAccountDeletion, personalDeletionStore } from "./personal-account-deletion";
 const env = { NODE_ENV: "test", AGENTPROOF_SELF_SERVICE_DELETION_ENABLED: "true", AGENTPROOF_USAGE_SUPABASE_URL:"https://store.invalid",AGENTPROOF_USAGE_SUPABASE_SERVICE_ROLE_KEY:"key",AGENTPROOF_BILLING_SUBSCRIPTIONS_SUPABASE_URL:"https://store.invalid",AGENTPROOF_BILLING_SUBSCRIPTIONS_SUPABASE_SERVICE_ROLE_KEY:"key",AGENTPROOF_BILLING_WEBHOOK_SUPABASE_URL:"https://store.invalid",AGENTPROOF_BILLING_WEBHOOK_SUPABASE_SERVICE_ROLE_KEY:"key",SUPABASE_URL: "https://store.invalid", SUPABASE_SERVICE_ROLE_KEY: "test-key", CRON_SECRET: "test-cron" } as NodeJS.ProcessEnv;
@@ -171,5 +172,49 @@ describe("authenticated claim storage diagnostic", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("https://store.invalid/rest/v1/rpc/agentproof_delete_personal_account");
     expect(log).toHaveBeenLastCalledWith("account_deletion_claim_store_diagnostic",{status:0,classification:"probe_not_configured"});
+  });
+});
+
+describe("personal deletion application/schema parity", () => {
+  it("requires mandatory SQL purge targets plus its tenant/state roots", () => {
+    // Read the latest checked-in definition, rather than duplicating its table list.
+    const definitions = readdirSync("supabase/migrations").filter(file => file.endsWith(".sql")).sort()
+      .flatMap(file => [...readFileSync(`supabase/migrations/${file}`, "utf8").matchAll(
+        /create or replace function public\.agentproof_personal_deletion_tables\(\)[\s\S]*?as \$\$([\s\S]*?)\$\$;/g
+      )]);
+    expect(definitions.length).toBeGreaterThan(0);
+    const sqlTables = [...definitions.at(-1)![1].matchAll(/'(agentproof_[a-z_]+)'/g)].map(match => match[1]);
+    expect(sqlTables.length).toBeGreaterThan(0);
+    // Readiness deliberately permits these optional legacy stores to be absent.
+    const readiness = readFileSync("supabase/migrations/202609300001_self_service_account_deletion.sql", "utf8")
+      .match(/create or replace function public\.agentproof_personal_deletion_ready[\s\S]*?\$\$;/)![0];
+    const optional = [...readiness.match(/tab not in \(([^)]+)\)/)![1].matchAll(/'(agentproof_[a-z_]+)'/g)].map(match => match[1]);
+    expect(optional.length).toBeGreaterThan(0);
+    const noBilling = { ...env, AGENTPROOF_BILLING_SUBSCRIPTIONS_SUPABASE_URL: "", AGENTPROOF_BILLING_WEBHOOK_SUPABASE_URL: "" };
+    expect(personalDeletionStore(noBilling)?.requiredTables.sort()).toEqual(
+      [...sqlTables.filter(table => !optional.includes(table)), "agentproof_tenants", "agentproof_tenant_deletion_state"].sort()
+    );
+  });
+
+  it.each(["web", "mobile"] as const)("accepts the canonical push device table and passes it to the %s deletion RPC", async source => {
+    const fetchMock = vi.fn(async () => Response.json({ status: "completed" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const configured = { ...env, AGENTPROOF_MOBILE_PUSH_DEVICES_TABLE: "agentproof_mobile_push_devices" };
+    const input = source === "web" ? request() : new Request("https://app.invalid/api/mobile/account/deletion", {
+      method: "POST", headers: { Authorization: `Bearer apm_${"b".repeat(43)}` }, body: '{"confirmation":"DELETE"}'
+    });
+    expect((await handlePersonalAccountDeletion(input, source, configured)).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.p_required_tables).toContain("agentproof_mobile_push_devices");
+  });
+
+  it("keeps billing stores conditional and rejects a custom push device table", () => {
+    const noBilling = { ...env, AGENTPROOF_BILLING_SUBSCRIPTIONS_SUPABASE_URL: "", AGENTPROOF_BILLING_WEBHOOK_SUPABASE_URL: "" };
+    const config = personalDeletionStore(noBilling)!;
+    expect(config.requiredTables).not.toContain("agentproof_billing_subscriptions");
+    expect(config.requiredTables).not.toContain("agentproof_billing_webhook_events");
+    expect(config.requiredTables).toContain("agentproof_mobile_push_devices");
+    expect(personalDeletionStore({ ...env, AGENTPROOF_MOBILE_PUSH_DEVICES_TABLE: "custom_push_devices" })).toBeNull();
   });
 });
