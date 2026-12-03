@@ -49,6 +49,10 @@ export function purposeRuntimeFetch(original:typeof fetch,repo:string,path:strin
   if(u===root+'/compare/'+base+'...'+head+'?per_page=1')return Response.json({base_commit:{sha:base},merge_base_commit:{sha:base}});
   if(u===root+'/git/commits/'+head||u===root+'/git/commits/'+base)return Response.json({sha:options.failure==='sha'?'f'.repeat(40):u.split('/').at(-1),tree:{sha:tree}});
   if(u===root+'/git/trees/'+tree+'?recursive=1')return Response.json({sha:tree,truncated:false,tree:[{path,mode:'100644',type:'blob',sha:blob,size:Buffer.byteLength(content)}]});
+  // The diff-first flow walks one directory level per request; subdirectory SHAs only need to be stable.
+  const parts=path.split('/'),level=(i:number)=>i?createHash('sha1').update('tree '+parts.slice(0,i).join('/')).digest('hex'):tree;
+  const depth=parts.findIndex((_,i)=>u===root+'/git/trees/'+level(i));
+  if(depth>=0)return Response.json({sha:level(depth),truncated:false,tree:[depth===parts.length-1?{path:parts[depth],mode:'100644',type:'blob',sha:blob,size:Buffer.byteLength(content)}:{path:parts[depth],mode:'040000',type:'tree',sha:level(depth+1)}]});
   if(u===root+'/git/blobs/'+blob)return new Response(content);
   if(u.includes('/pulls/')&&u.includes('/files'))return Response.json([{filename:path,status:'modified',patch:options.variant==='partial_hunk'?'@@ -1,3 +1,3 @@\n-pending = discard()\n+pending = retain()':'@@ -1 +1 @@\n-pending = discard()\n+pending = retain()',additions:1,deletions:1,changes:2}]);
   const response=await original(target,init);

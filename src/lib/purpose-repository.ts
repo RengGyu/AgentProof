@@ -24,10 +24,13 @@ export interface RepositoryManifest {
     treeSha: string;
     complete: boolean;
     entries: RepositoryEntry[];
+    /** Scoped listings only: requested paths whose entry exists but cannot be read as source. */
+    unavailable?: Array<{path: string; reason: string}>;
 }
 export interface PurposeRepositoryBackend {
     onSourceTiming?: PurposeSourceTimingSink;
-    manifest(side: 'head' | 'base', revision: string, signal: AbortSignal): Promise<RepositoryManifest>;
+    /** With `paths`, only those paths are resolved and completeness describes them alone. */
+    manifest(side: 'head' | 'base', revision: string, signal: AbortSignal, paths?: readonly string[]): Promise<RepositoryManifest>;
     readFailureReason?(entry: RepositoryEntry, revision: string): string | undefined;
     readBlob(entry: RepositoryEntry, revision: string, endLine: number, signal: AbortSignal, budget?: { reserveRetry: () => boolean }): Promise<{
         path: string;
@@ -93,6 +96,8 @@ const ordered = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 export async function createPurposeRepository(input: PullRequestInput, backend: PurposeRepositoryBackend, options: {
     signal: AbortSignal;
     maxReads?: number;
+    /** The diff-first flow opens changed files only; other flows still browse the whole repository. */
+    manifestScope?: 'changed_paths';
     authorizePrivate?: (signal?: AbortSignal) => Promise<boolean>;
 }) {
     if (input.repositoryPrivate !== false && (input.repositoryPrivate !== true || !options.authorizePrivate))
@@ -129,6 +134,10 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             throw error;
         } finally { timing.finish(null, reason); }
     }
+    const changedLineCounts = new Map<string, number>();
+    for (const h of getPurposeDiffIndex(input).hunks) changedLineCounts.set(h.path, (changedLineCounts.get(h.path) ?? 0) + hunkChangedLines(h));
+    // Larger changes first, so a request budget always leaves out the smallest ones.
+    const rankedChanges = [...input.changedFiles].sort((a, b) => (changedLineCounts.get(b.path) ?? 0) - (changedLineCounts.get(a.path) ?? 0) || ordered(a.path, b.path));
     for (const side of ['head', 'base'] as const) {
         guard();
         const revision = side === 'head' ? input.sourceProvenance.headSha : getPurposeDiffIndex(input).comparison?.diffBaseSha ?? input.sourceProvenance.baseSha;
@@ -137,7 +146,10 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         const manifest=backend.manifest;
         const backendGuardsManifest=hasMatchingPrivateReadGuards(backend,input,options.authorizePrivate,'manifest');
         if (!backendGuardsManifest) await authorize();
-        const m = await manifest.call(backend,side,revision,signal);
+        const paths = options.manifestScope === 'changed_paths' ? [...new Set(rankedChanges.map(c => side === 'head' ? c.path : c.previousPath ?? c.path))] : undefined;
+        const listed = await manifest.call(backend,side,revision,signal,paths);
+        const wanted = paths && new Set(paths);
+        const m = wanted ? {...listed, entries: listed.entries.filter(e => wanted.has(e.path))} : listed;
         if (!backendGuardsManifest) await authorize();
         guard();
         sourceChecks('manifest_checks', timing => {
@@ -149,6 +161,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 manifests.set(side, m);
                 if (!m.complete)
                     limit('localization_partial');
+                for (const u of m.unavailable ?? []) if (wanted?.has(u.path)) accessFailures.push({path: u.path, side, revision, reason: u.reason});
                 for (const e of m.entries) {
                     const f = { ...e, side, revision, id: 'lf_' + purposeHash([repository, revision, e.path, e.blobSha]).slice(0, 24) };
                     files.set(f.id, f);
@@ -174,10 +187,16 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
     for (const h of getPurposeDiffIndex(input).hunks) baseChanges.set(h.previousPath, (baseChanges.get(h.previousPath) ?? 0) + hunkChangedLines(h));
     const changedCandidates = [...files.values()].filter(f => input.changedFiles.some(x => (f.side === 'head' ? x.path : (x.previousPath ?? x.path)) === f.path))
         .sort((a, b) => Number(b.side === 'head') - Number(a.side === 'head') || (a.side === 'base' ? (baseChanges.get(b.path) ?? 0) - (baseChanges.get(a.path) ?? 0) : 0) || ordered(a.path, b.path));
-    const changed = changedCandidates.slice(0, 40);
+    // Over the limit, whole files are offered: head and base together, larger changes first.
+    const offered = new Set<string>();
+    for (const c of changedCandidates.length > 40 ? rankedChanges : []) {
+        const pair = changedCandidates.filter(f => f.path === (f.side === 'head' ? c.path : c.previousPath ?? c.path) && !offered.has(f.id));
+        if (offered.size + pair.length <= 40) pair.forEach(f => offered.add(f.id));
+    }
+    const changed = changedCandidates.length > 40 ? changedCandidates.filter(f => offered.has(f.id)) : changedCandidates;
     if (changedCandidates.length > changed.length) {
         limit('localization_metadata_budget');
-        for (const f of changedCandidates.slice(40)) readStops.set(f.id, 'localization_metadata_budget');
+        for (const f of changedCandidates) if (!offered.has(f.id)) readStops.set(f.id, 'localization_metadata_budget');
     }
     changed.forEach(f => exposed.add(f.id));
     const changedDirectories = [...directories.values()].filter(d => changed.some(f => f.side === d.side && (path.posix.dirname(f.path) === '.' ? '' : path.posix.dirname(f.path)) === d.path));

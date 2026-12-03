@@ -4,6 +4,8 @@ import type { PullRequestInput } from './types';
 import type { PurposeRepositoryBackend, RepositoryManifest } from './purpose-repository';
 import { safePurposePath } from './purpose-evidence';
 import { getPurposeDiffIndex } from './purpose-github';
+/** Directory requests for one analysis, retries included, and how many run at once. */
+const MAX_TREE_REQUESTS = 160, TREE_CONCURRENCY = 16;
 type PrivateAuthorizer = (signal?: AbortSignal) => Promise<boolean>;
 // Describes this factory's guard ownership, never a retained permission result.
 const privateReadGuards = new WeakMap<PurposeRepositoryBackend, { subject: string; authorize: PrivateAuthorizer; readBlob: PurposeRepositoryBackend['readBlob']; manifest: PurposeRepositoryBackend['manifest'] }>();
@@ -49,6 +51,10 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
     const headers = { 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', ...(options.token ? { Authorization: 'Bearer ' + options.token } : {}) };
     let metadataCalls = 0, metadataBytes = 0, rawBytes = 0, largeRead: string | undefined;
     const manifestCache = new Map<string, Promise<RepositoryManifest>>();
+    // One directory level per request; unchanged directories are shared by both revisions and both samples.
+    type TreeLevel = {truncated: boolean; entries: Map<string, {type: string; mode: string; sha: string; size?: number}>};
+    const treeCache = new Map<string, Promise<TreeLevel>>();
+    let treeCalls = 0;
     const failures = new Map<string, string>();
     let publicCheck: Promise<void> | undefined;
     function checkVisibility(metadata: {private?: unknown; full_name?: string; id?: unknown}) {
@@ -59,6 +65,11 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
     const reserveMetadata = () => {
         if (metadataCalls >= 8) return false;
         metadataCalls++;
+        return true;
+    };
+    const reserveTree = () => {
+        if (treeCalls >= MAX_TREE_REQUESTS) return false;
+        treeCalls++;
         return true;
     };
     const authorize = async (signal: AbortSignal) => {
@@ -156,11 +167,11 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
             cancelBody(reader);
         }
     }
-    async function requestJson(operation: 'repository_metadata' | 'commit_metadata' | 'tree_metadata', url: string, signal: AbortSignal, retry = true) {
+    async function requestJson(operation: 'repository_metadata' | 'commit_metadata' | 'tree_metadata', url: string, signal: AbortSignal, retry = true, reserve = reserveMetadata) {
         checkPurposeDeadline(signal);
-        if (!reserveMetadata()) throw new SourceBodyError('localization_metadata_budget', 'budget');
+        if (!reserve()) throw new SourceBodyError('localization_metadata_budget', 'budget');
         try {
-            return await sourceGet(operation, url, signal, headers, () => retry && reserveMetadata(), (response, attempt) =>
+            return await sourceGet(operation, url, signal, headers, () => retry && reserve(), (response, attempt) =>
                 consumeBody(response, attempt, 'localization_metadata_body', async reader => {
                     const chunks: Uint8Array[] = [];
                     while (true) {
@@ -180,10 +191,61 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
             throw error;
         }
     }
+    function treeLevel(sha: string, signal: AbortSignal): Promise<TreeLevel> {
+        let level = treeCache.get(sha);
+        if (!level) {
+            level = requestJson('tree_metadata', root + '/git/trees/' + sha, signal, true, reserveTree).then(tree => checks('manifest_checks', signal, async () => {
+                if (tree.sha !== sha || typeof tree.truncated !== 'boolean' || !Array.isArray(tree.tree)) throw new Error('localization_manifest_invalid');
+                const entries: TreeLevel['entries'] = new Map();
+                for (const e of tree.tree) {
+                    if (typeof e.path !== 'string' || entries.has(e.path) || !/^[a-f0-9]{40}$/.test(e.sha)) throw new Error('localization_manifest_invalid');
+                    entries.set(e.path, {type: e.type, mode: e.mode, sha: e.sha, size: e.size});
+                }
+                return {truncated: tree.truncated, entries};
+            }));
+            treeCache.set(sha, level);
+            level.catch(() => { if (treeCache.get(sha) === level) treeCache.delete(sha); });
+        }
+        return level;
+    }
+    /** Walks only the requested paths, one depth at a time. Absent paths stay absent; nothing is inferred. */
+    async function scopedListing(rootSha: string, paths: readonly string[], signal: AbortSignal) {
+        const entries: RepositoryManifest['entries'] = [], unavailable: NonNullable<RepositoryManifest['unavailable']> = [];
+        let pending = paths.flatMap(path => {
+            if (safePurposePath(path)) return [{path, parts: path.split('/'), tree: rootSha}];
+            unavailable.push({path, reason: 'unsafe_path'});
+            return [];
+        });
+        while (pending.length) {
+            const levels = new Map<string, TreeLevel | null>(), shas = [...new Set(pending.map(p => p.tree))];
+            for (let i = 0; i < shas.length; i += TREE_CONCURRENCY)
+                await Promise.all(shas.slice(i, i + TREE_CONCURRENCY).map(async sha => {
+                    try { levels.set(sha, await treeLevel(sha, signal)); }
+                    catch (error) {
+                        // The request or byte budget leaves these paths unread; any other failure still ends the listing.
+                        if (!(error instanceof SourceBodyError) || error.reason !== 'budget') throw error;
+                        levels.set(sha, null);
+                    }
+                }));
+            pending = pending.flatMap(({path, parts, tree}) => {
+                const level = levels.get(tree), entry = level?.entries.get(parts[0]);
+                if (!level) unavailable.push({path, reason: 'localization_metadata_budget'});
+                else if (!entry) { if (level.truncated) unavailable.push({path, reason: 'tree_truncated'}); }
+                else if (parts.length > 1) { if (entry.type === 'tree' && entry.mode === '040000') return [{path, parts: parts.slice(1), tree: entry.sha}]; }
+                else if (entry.type === 'blob' && (entry.mode === '100644' || entry.mode === '100755')) {
+                    if (!Number.isSafeInteger(entry.size) || entry.size! < 0) throw new Error('localization_manifest_invalid');
+                    entries.push({path, mode: entry.mode, blobSha: entry.sha, size: entry.size!});
+                }
+                else if (entry.type !== 'tree') unavailable.push({path, reason: 'unsupported_file_mode'});
+                return [];
+            });
+        }
+        return {entries, unavailable};
+    }
     const backend: PurposeRepositoryBackend = {
         ...(options.onSourceTiming ? { onSourceTiming: options.onSourceTiming } : {}),
         readFailureReason: (entry, revision) => failures.get(revision + ':' + entry.blobSha),
-        async manifest(side, revision, parent) {
+        async manifest(side, revision, parent, paths) {
             const expected = side === 'head' ? input.sourceProvenance?.headSha : getPurposeDiffIndex(input).comparison?.diffBaseSha ?? input.sourceProvenance?.baseSha;
             if (revision !== expected || !/^[a-f0-9]{40}$/.test(revision))
                 throw new Error('localization_manifest_invalid');
@@ -194,7 +256,8 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
                     checks('manifest_checks', signal, async () => checkVisibility(r)));
                 await publicCheck;
                 // Parallel repositories of one analysis share the same revision listing; access is still checked per call.
-                let listing = manifestCache.get(revision);
+                const cacheKey = revision + (paths ? '\0' + JSON.stringify(paths) : '');
+                let listing = manifestCache.get(cacheKey);
                 const reused = Boolean(listing);
                 if (!listing) {
                     listing = (async () => {
@@ -203,6 +266,11 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
                             if (commit.sha !== revision || !/^[a-f0-9]{40}$/.test(commit.tree?.sha ?? ''))
                                 throw new Error('localization_manifest_invalid');
                         });
+                        if (paths) {
+                            const {entries, unavailable} = await scopedListing(commit.tree.sha, paths, signal);
+                            await checks('manifest_checks', signal, () => authorize(signal));
+                            return { repository: repo, revision, treeSha: commit.tree.sha as string, complete: !unavailable.length, entries, ...(unavailable.length ? {unavailable} : {}) };
+                        }
                         const tree = await requestJson('tree_metadata', root + '/git/trees/' + commit.tree.sha + '?recursive=1', signal);
                         return await checks('manifest_checks', signal, async () => {
                             if (tree.sha !== commit.tree.sha || typeof tree.truncated !== 'boolean' || !Array.isArray(tree.tree))
@@ -228,8 +296,8 @@ export function createGitHubPurposeRepositoryBackend(input: PullRequestInput, op
                             return { repository: repo, revision, treeSha: tree.sha, complete: !tree.truncated && !excluded, entries };
                         });
                     })();
-                    manifestCache.set(revision, listing);
-                    listing.catch(() => { if (manifestCache.get(revision) === listing) manifestCache.delete(revision); });
+                    manifestCache.set(cacheKey, listing);
+                    listing.catch(() => { if (manifestCache.get(cacheKey) === listing) manifestCache.delete(cacheKey); });
                 }
                 const manifest = structuredClone(await listing);
                 // The first caller's listing already ends with an access check; a reused listing gets its own.

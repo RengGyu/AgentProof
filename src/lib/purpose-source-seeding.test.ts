@@ -121,13 +121,14 @@ it('retains the existing source-read cap and records unread seeds without spendi
  }finally{f.repo.dispose();}
 });
 
-it('offers all26 changed heads before the14 highest-change base entries and records omissions within40',async()=>{
+// E83 W4: over 40 entries, the largest changes keep both sides; the rest are recorded as unread.
+it('offers the20 largest changes as head and base pairs and records the other6 pairs as omitted',async()=>{
  const patch='@@ -1,10 +1,10 @@\n'+Array.from({length:10},()=>'-old\n+new').join('\n');
  const f=await setup(26,{},24,{'src/unit-25.ts':patch});try{
   const changed=f.repo.initial().changed;expect(changed).toHaveLength(40);
-  expect(changed.slice(0,26).every(x=>x.side==='head')).toBe(true);
-  expect(changed.filter(x=>x.side==='head')).toHaveLength(26);
-  expect(changed.slice(26).map(x=>x.path)).toEqual(['src/unit-25.ts',...Array.from({length:13},(_,i)=>`src/unit-${String(i).padStart(2,'0')}.ts`)]);
+  const kept=[...Array.from({length:19},(_,i)=>`src/unit-${String(i).padStart(2,'0')}.ts`),'src/unit-25.ts'];
+  expect(changed.slice(0,20).map(x=>[x.side,x.path])).toEqual(kept.map(p=>['head',p]));
+  expect(changed.slice(20).map(x=>[x.side,x.path])).toEqual([kept[19],...kept.slice(0,19)].map(p=>['base',p]));
   expect(f.repo.collectionFacts().readStops?.filter(x=>x.reason==='localization_metadata_budget')).toHaveLength(12);
   expect(f.repo.limitations).toContain('localization_metadata_budget');
   const result=await assessPurpose(f.input,generateVerificationReportV2FromInput(f.input),{mode:'advisory',flow:'explore_final_v1',reportLanguage:'en',frozenSpec:f.spec,readCurrentInput:async()=>f.input,localization:{mode:'ai',backend:f.backend},provider:async(q:any)=>q.stage==='locate'?q.localization.round===0?{actions:[{targetId:q.localization.initial.changed.find((x:any)=>x.side==='head').id,startLine:1,endLine:2,clauseId:f.clauseId}],clauses:[],stopReason:'continue'}:select(f.clauseId,q.localization.selectionSources.map((e:any)=>e.id)):{clauses:[{clauseId:f.clauseId,implementation:'unknown',testRelation:'unknown',evidenceRefs:q.evidence.map((e:any)=>e.id),counterEvidenceRefs:[],changeObservations:[{basis:'model_interpretation',text:'The changed source retains pending work.',evidenceRefs:q.evidence.map((e:any)=>e.id)}],testObservations:[],remainingQuestions:[]}]}});
