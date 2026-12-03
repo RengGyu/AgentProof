@@ -158,7 +158,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     // Repository preparation depends only on the frozen input, so it overlaps the purpose call; its outcome is awaited at the locate stage.
     const repositoryAbort = new AbortController();
     // Each sample owns its repository: read budgets and the selected packet are per repository.
-    const openRepository = () => createPurposeRepository(input, options.localization!.backend, {signal: AbortSignal.any([signal, repositoryAbort.signal]), authorizePrivate: options.authorizePrivate});
+    const openRepository = () => createPurposeRepository(input, options.localization!.backend, {signal: AbortSignal.any([signal, repositoryAbort.signal]), authorizePrivate: options.authorizePrivate, ...(finalOnly && options.localization!.mode === 'ai' ? {manifestScope: 'changed_paths' as const} : {})});
     const pendingRepository = options.localization ? openRepository() : undefined;
     const pendingRepositoryB = dual ? openRepository() : undefined;
     if (pendingRepository) { const pending = [pendingRepository, ...(pendingRepositoryB ? [pendingRepositoryB] : [])]; pending.forEach(p => p.catch(() => {})); disposeLocalization = () => { repositoryAbort.abort(); for (const p of pending) void p.then(r => r.dispose(), () => {}); }; }
