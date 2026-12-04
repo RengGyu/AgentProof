@@ -231,7 +231,10 @@ it.each(['ko','en'] as const)('keeps stored verdict context visible before discl
    expect(formatPurposeReview(r,{part:'main',format})).toContain(unconfirmed);expect(formatPurposeReview(r,{part:'main',format})).not.toContain(sourceText);
    for(const text of [sourceText,unconfirmed]){expect(formatPurposeReview(r,{part:'details',format})).toContain(text);expect(formatPurposeReview(r,{format}).split(text)).toHaveLength(2);}
   }
-  expect(context).not.toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'확인되지 않음':'Not confirmed');
+  expect(context).not.toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'남은 확인':'Left to confirm');
+  // The screen label is its own; text and Markdown exports keep the stored label.
+  const stored=locale==='ko'?'확인되지 않음':'Not confirmed';
+  for(const format of ['text','markdown'] as const){const main=formatPurposeReview(r,{part:'main',format});expect(main).toContain(stored);expect(main).not.toContain(locale==='ko'?'남은 확인':'Left to confirm');}
   expect(main).not.toContain('Persist the parser cache.');expect(main).not.toContain('https://github.com/example/work/pull/9');
   const details=rowOf(html,C);expect(details).toContain('Persist the parser cache.');expect(details).toContain('https://github.com/example/work/pull/9');expect(details).toContain('data-reference-id="'+r3+'"');
   expect(main.indexOf('purpose-context-'+C)).toBeGreaterThan(main.indexOf('data-purpose-clause="'+C+'"'));expect(main.indexOf('purpose-context-'+C)).toBeLessThan(main.indexOf('data-purpose-clause="'+D+'"'));

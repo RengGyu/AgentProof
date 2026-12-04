@@ -454,11 +454,11 @@
 .report-hierarchy details.report-ref-full { min-width: 0; border: 0; padding: 0; background: transparent; }
 /* Point-linked code/test notes: folded detail beside their point, never a second main body. */
 .report-hierarchy details.report-point-notes { margin: 2px 0 0; border: 0; padding: 0; background: transparent; }
-.report-hierarchy .report-point-notes > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
 .report-hierarchy .report-point-note { margin-bottom: 8px; }
 .report-hierarchy .report-point-note-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 13px; color: var(--workspace-muted, #5c5a56); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.report-hierarchy .report-point-notes > summary::before { content: "\25B8"; margin-right: 6px; }
-.report-hierarchy .report-point-notes[open] > summary::before { content: "\25BE"; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary::before { content: "\25B8"; margin-right: 6px; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure)[open] > summary::before { content: "\25BE"; }
 .report-hierarchy .report-point-note p { font-size: 14px; }
 .report-hierarchy .report-note-kind { font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-ref-full summary { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-size: 12px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
@@ -876,26 +876,36 @@
 }
 
 /* One comparison on every screen: saved short change titles, with full explanations in row details. */
-.report-hierarchy { container: purpose-comparison / inline-size; --comparison-cell-gap: 20px; --comparison-fit-width: 132px; --comparison-font: 15px; }
-.report-hierarchy .report-purpose-table { width: 100%; margin-top: 4px; border-collapse: collapse; table-layout: fixed; }
-.report-hierarchy .report-purpose-table-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.report-hierarchy { container: purpose-comparison / inline-size; --comparison-cell-gap: 20px; --comparison-fit-width: 248px; --verdict-fit-soft: #e6f4ea; --verdict-core-soft: #e2f2f0; --verdict-check-soft: #fbf0dc; --verdict-conflict-soft: #fcebea; --verdict-none-soft: #eef0f3; --comparison-font: 15px; }
+.report-hierarchy .report-purpose-table { width: 100%; margin-top: 4px; border-collapse: separate; border-spacing: 0; table-layout: fixed; border-radius: 16px; background: var(--workspace-panel, #fff); box-shadow: 0 0 0 1px var(--workspace-line, #e2e1de); }
+.report-hierarchy .report-purpose-table-caption { caption-side: top; padding: 0 0 10px; text-align: left; }
+.report-hierarchy .report-purpose-table-caption > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.github-dashboard .report-workspace .report-hierarchy p.report-verdict-counts, .report-hierarchy .report-verdict-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.4; color: var(--workspace-muted, #5c5a56); }
+.report-hierarchy .report-verdict-counts > span { display: inline-flex; align-items: center; gap: 6px; }
+.report-hierarchy .report-verdict-counts i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.report-hierarchy .report-verdict-counts b { color: var(--workspace-ink, #1d1c1a); font-weight: 650; }
+.report-hierarchy .report-verdict-counts .state-fit i { color: #217345; }
+.report-hierarchy .report-verdict-counts .state-core i { color: #167472; }
+.report-hierarchy .report-verdict-counts .state-check i { color: var(--workspace-amber, #8a5a12); }
+.report-hierarchy .report-verdict-counts .state-conflict i { color: #a73135; }
 .github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { margin: 0; font: inherit; letter-spacing: 0; }
 .github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font: inherit; letter-spacing: 0; }
-.report-hierarchy .report-purpose-table thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); padding: 8px var(--comparison-cell-gap) 10px 0; border-bottom: 1px solid var(--workspace-control, #84817c); }
+.report-hierarchy .report-purpose-table thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); padding: 14px var(--comparison-cell-gap) 10px 0; border-bottom: 1px solid var(--workspace-line, #e2e1de); }
+.report-hierarchy .report-purpose-table thead th:first-child { padding-left: 20px; }
 .report-hierarchy .report-purpose-table thead th:first-child { width: 42%; }
-.report-hierarchy .report-purpose-table thead th:last-child { width: var(--comparison-fit-width); padding-right: 0; }
+.report-hierarchy .report-purpose-table thead th:last-child { width: var(--comparison-fit-width); padding-right: 16px; text-align: right; }
 .report-hierarchy .report-purpose-row > :is(th, td) { text-align: left; vertical-align: top; padding: 18px var(--comparison-cell-gap) 18px 0; font-size: var(--comparison-font); font-weight: 400; line-height: 1.6; overflow-wrap: break-word; word-break: normal; border-top: 1px solid var(--workspace-line, #e2e1de); }
 .report-hierarchy .report-purpose-row:first-child > :is(th, td) { border-top: 0; }
-.report-hierarchy .report-purpose-row > th { font-weight: 500; }
-.report-hierarchy .report-row-purpose { display: flex; align-items: baseline; gap: 8px; }
-.report-hierarchy .report-row-number { flex: none; min-width: 1em; font-size: 12px; color: var(--workspace-muted, #5c5a56); font-variant-numeric: tabular-nums; }
+.report-hierarchy .report-purpose-row > th { padding-left: 20px; font-weight: 600; }
+.report-hierarchy .report-purpose-row > .report-row-change { color: var(--workspace-muted, #5c5a56); }
+.report-hierarchy .report-row-purpose { display: flex; align-items: flex-start; gap: 8px; }
+.report-hierarchy .report-row-number { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%; background: var(--verdict-none-soft); font-size: 11px; font-weight: 600; line-height: 1; color: var(--workspace-muted, #5c5a56); font-variant-numeric: tabular-nums; }
 .report-hierarchy .report-row-text { min-width: 0; margin: 0; text-wrap: pretty; }
-.github-dashboard .report-hierarchy.report-top-summary .report-row-context-notes .report-row-text { max-width: 56ch; }
 /* Text is never clipped: the cell holds the first saved sentence and the row's details hold the rest. */
 .report-hierarchy .report-row-more { font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); white-space: nowrap; }
 .report-hierarchy .report-row-change-rest { margin: 0 0 12px; }
 .report-hierarchy .report-row-members { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); }
-.report-hierarchy .report-purpose-row > .report-row-verdict { padding-right: 0; }
+.report-hierarchy .report-purpose-row > .report-row-verdict { padding-right: 16px; }
 .report-hierarchy .report-fit-status { display: flex; align-items: flex-start; gap: 5px; margin: 0; font-size: 13px; font-weight: 600; line-height: 1.45; }
 .report-hierarchy .report-fit-status svg { flex: none; width: 18px; height: 18px; }
 .report-hierarchy .report-fit-status.tone-fit { color: #217345; }
@@ -903,29 +913,40 @@
 .report-hierarchy .report-fit-status.tone-conflict { color: #a73135; }
 .report-hierarchy .report-fit-status.tone-none { color: #646970; }
 .report-hierarchy .report-status-text { min-width: 0; }
-.report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; gap: 6px; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 120ms ease-out; }
-@media (hover: hover) and (pointer: fine) { .report-hierarchy .report-row-toggle:hover { background: var(--workspace-sunken, #edecea); } }
-.report-hierarchy .report-row-toggle:active { background: var(--workspace-sunken, #edecea); }
+.report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 120ms ease-out; }
+@media (hover: hover) and (pointer: fine) { .report-hierarchy .report-row-toggle:hover .report-row-chevron { color: var(--workspace-ink, #1d1c1a); } }
+.report-hierarchy .report-row-toggle:active .report-status-text { filter: brightness(.97); }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-fit { color: #217345; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-partial { color: #167472; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-conflict { color: #a73135; }
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-none { color: #646970; }
 /* Needs confirmation is not a confirmed core: the same stored tone, its own colour and icon. */
 .report-hierarchy :is(.report-row-toggle, .report-detail-fit).state-check { color: var(--workspace-amber, #8a5a12); }
-.report-hierarchy .report-row-toggle > svg:first-child { flex: none; width: 19px; height: 19px; }
-.report-hierarchy .report-row-toggle .report-row-chevron { margin-left: auto; color: var(--workspace-muted); }
-.report-hierarchy .report-detail-fit { display: flex; align-items: center; gap: 6px; padding: 14px 12px 0; font-size: 12px; font-weight: 600; background: var(--workspace-sunken); }
+/* The verdict reads as one soft label: the icon sits inside the tinted text, the chevron outside it. */
+.report-hierarchy .report-row-toggle > svg:first-child { position: relative; z-index: 1; flex: none; width: 17px; height: 17px; margin: 0 -26px 0 9px; }
+.report-hierarchy .report-row-toggle .report-status-text { padding: 4px 11px 4px 31px; border-radius: 14px; background: var(--verdict-none-soft); line-height: 1.4; word-break: keep-all; text-wrap: balance; }
+.report-hierarchy .report-row-toggle.state-fit .report-status-text { background: var(--verdict-fit-soft); }
+.report-hierarchy .report-row-toggle.state-core .report-status-text { background: var(--verdict-core-soft); }
+.report-hierarchy .report-row-toggle.state-check .report-status-text { background: var(--verdict-check-soft); }
+.report-hierarchy .report-row-toggle.state-conflict .report-status-text { background: var(--verdict-conflict-soft); }
+.report-hierarchy .report-purpose-row-context.state-core .report-note-kind { color: #167472; }
+.report-hierarchy .report-purpose-row-context.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
+.report-hierarchy .report-purpose-row-context.state-conflict .report-note-kind { color: #a73135; }
+.report-hierarchy .report-row-toggle .report-row-chevron { margin-left: 6px; color: var(--workspace-muted); }
+.report-hierarchy .report-detail-fit { display: flex; align-items: center; gap: 6px; padding: 4px 0 8px; font-size: 12px; font-weight: 600; }
 .report-hierarchy .report-detail-fit svg { width: 17px; height: 17px; }
-.report-hierarchy .report-detail-scope { margin-left: auto; color: var(--workspace-muted); font-size: 11px; font-weight: 400; }
+/* An opened row says each thing once: the verdict stays in the row, the open conditions in their own list. */
+.report-hierarchy .report-detail-fit > :not(.report-detail-scope) { display: none; }
+.report-hierarchy .report-purpose-row-context.note-condition.is-open { display: none; }
+.report-hierarchy .report-detail-scope { margin-left: 0; color: var(--workspace-muted); font-size: 11px; font-weight: 400; }
 .report-hierarchy .report-row-toggle:focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
 .report-hierarchy .report-row-chevron { flex: none; transition: transform 160ms cubic-bezier(.2,.7,.2,1); }
 .report-hierarchy .report-row-toggle[aria-expanded="true"] .report-row-chevron { transform: rotate(180deg); }
-.report-hierarchy .report-purpose-row-detail > td { padding: 0 0 16px; }
-.report-hierarchy .report-row-panel { padding: 16px 20px 20px; background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
+.report-hierarchy :is(.report-purpose-row-context, .report-purpose-row-detail) > td { padding: 0 16px 16px 20px; }
+.report-hierarchy .report-row-panel { padding: 16px 20px 20px; border-radius: 12px; background: var(--workspace-canvas, #f4f4f3); overflow-wrap: anywhere; }
 .report-hierarchy .report-row-panel > section + section, .report-hierarchy .report-row-panel > section + div, .report-hierarchy .report-row-panel > div + section { margin-top: 20px; }
 .report-hierarchy .report-row-panel > :first-child { margin-top: 0; }
-.report-hierarchy .report-purpose-row-context > td { padding: 0 0 16px; }
-.report-hierarchy .report-row-context-notes { padding: 12px 16px; background: var(--workspace-sunken, #edecea); overflow-wrap: anywhere; }
+.report-hierarchy .report-row-context-notes { padding: 12px 16px; border-radius: 12px; background: var(--workspace-canvas, #f4f4f3); overflow-wrap: anywhere; }
 .report-hierarchy .report-row-context-notes > .report-primary-changes { margin-top: 0; }
 .github-dashboard .report-hierarchy .report-row-context-notes .report-claim { margin: 0; padding: 0; box-shadow: none; }
 /* Section names inside a row use the report's own text face. */
@@ -938,36 +959,43 @@
 .report-hierarchy .report-requirement-status { font-size: 12px; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-reader-summary { margin-top: 24px; }
 /* Container width also handles the desktop report/code split, not just the phone viewport.
-   Narrow: purpose, change and verdict stack in that order; what is left to check follows as its own line. */
+   Narrow: each purpose is its own card. Closed, a card shows the purpose and its verdict only; opening it adds
+   the change, the one note and the evidence. Longer lists and the PR's own wording sit one more tap away. */
 @container purpose-comparison (max-width: 560px) {
-  .report-hierarchy .report-purpose-table { --comparison-font: 14px; }
+  .report-hierarchy .report-purpose-table { --comparison-font: 14px; background: transparent; box-shadow: none; border-radius: 0; }
   .report-hierarchy :is(.report-purpose-table, .report-purpose-table > tbody, .report-purpose-table > tbody > tr, .report-purpose-table > tbody > tr > :is(th, td)) { display: block; }
   .report-hierarchy .report-purpose-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .report-hierarchy .report-purpose-table > .report-purpose-table-caption { position: static; display: block; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; padding: 4px 0 8px; border-bottom: 1px solid var(--workspace-control, #84817c); text-align: left; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--workspace-muted, #5c5a56); }
-  .report-hierarchy .report-purpose-row { padding-top: 14px; border-top: 1px solid var(--workspace-line, #e2e1de); }
-  .report-hierarchy .report-purpose-row:first-child { border-top: 0; }
+  .report-hierarchy .report-purpose-table > .report-purpose-table-caption { display: block; padding: 0 0 2px; }
+  .report-hierarchy .report-purpose-table-caption > h3 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
+  .github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font-size: 17px; font-weight: 700; line-height: 1.4; color: var(--workspace-ink, #1d1c1a); }
+  .report-hierarchy .report-verdict-counts { margin-top: 6px; }
+  .report-hierarchy .report-purpose-table > tbody > tr { padding: 0 16px; background: var(--workspace-panel, #fff); }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row { display: flex; flex-direction: column; margin-top: 12px; padding-top: 16px; padding-bottom: 8px; border-radius: 16px; }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row.is-open { padding-bottom: 4px; border-radius: 16px 16px 0 0; }
   .report-hierarchy .report-purpose-row > :is(th, td) { padding: 0; border: 0; }
-  .report-hierarchy .report-purpose-row > th { font-size: 15px; font-weight: 600; line-height: 1.5; }
-  .report-hierarchy .report-row-purpose { display: block; }
-  .report-hierarchy .report-row-number { display: none; }
+  .report-hierarchy .report-purpose-row > th { order: 1; padding-left: 0; font-size: 16px; font-weight: 600; line-height: 1.45; }
+  .report-hierarchy .report-purpose-row > .report-row-verdict { order: 2; padding-right: 0; }
+  .report-hierarchy .report-purpose-row > .report-row-change { order: 3; margin-top: 10px; color: var(--workspace-ink, #1d1c1a); }
+  /* Closed: purpose (two lines at most) and verdict. The change, the note and the details wait for a tap. */
+  .report-hierarchy .report-purpose-row:not(.is-open) > .report-row-change { display: none; }
+  .report-hierarchy .report-purpose-row:not(.is-open) .report-row-purpose .report-row-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .report-hierarchy .report-purpose-row-context:not(.is-open), .report-hierarchy .report-purpose-row-context.note-condition { display: none; }
+  .report-hierarchy .report-purpose-row-detail { border-radius: 0 0 16px 16px; }
   .report-hierarchy .report-purpose-row .report-row-text { overflow-wrap: anywhere; }
   .report-hierarchy:lang(ko) .report-purpose-table .report-row-text { word-break: keep-all; }
-  .report-hierarchy .report-row-change { margin-top: 6px; }
-  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row > .report-row-change > .report-row-text { font-size: 14px; line-height: 1.55; }
+  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row > .report-row-change > .report-row-text { font-size: 15px; line-height: 1.6; }
   /* The header row is visually hidden here, so the change names itself; assistive tech reads the column header instead. */
-  .report-hierarchy .report-row-change .report-row-text { display: inline; }
-  .report-hierarchy .report-row-change::before { content: attr(data-label); content: attr(data-label) / ""; margin-right: 8px; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
-  .report-hierarchy .report-row-toggle { margin: 2px 0 0; padding: 6px 0; font-size: 13px; }
-  /* The row's verdict is already directly above its opened details. */
-  .report-hierarchy .report-detail-fit > :not(.report-detail-scope) { display: none; }
-  .report-hierarchy .report-detail-fit > .report-detail-scope { margin-left: 0; }
-  .report-hierarchy .report-purpose-row-context > td { padding-bottom: 14px; }
+  .report-hierarchy .report-row-change::before { display: block; content: attr(data-label); content: attr(data-label) / ""; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
+  .report-hierarchy .report-row-toggle { justify-content: flex-start; margin: 6px 0 0; padding: 6px 0; font-size: 13px; }
+  .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: auto; }
+  .report-hierarchy .report-purpose-row-context > td { padding: 0 0 4px; }
+  /* Padding, not margin: a margin here would collapse out of the row and split the card. */
+  .report-hierarchy .report-purpose-row-detail > td { padding: 12px 0 16px; }
+  .report-hierarchy .report-detail-fit { padding: 12px 0 0; border-top: 1px solid var(--workspace-line, #e2e1de); }
   .report-hierarchy .report-row-context-notes { padding: 10px 12px; }
   .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row-context .report-row-context-notes .report-row-text { font-size: 14px; line-height: 1.55; }
-  /* A long note folds to two lines while its row is closed; opening the row shows all of it. A conflict keeps its whole reason. */
-  .report-hierarchy .report-purpose-row-context:not(.is-open) .report-row-text.is-foldable { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .report-hierarchy .report-purpose-row-detail > td { padding-bottom: 16px; }
-  .report-hierarchy .report-row-panel { padding: 14px 12px 16px; }
+  /* No box inside the card except the one note. */
+  .report-hierarchy .report-row-panel { padding: 10px 0 0; border-radius: 0; background: transparent; }
   .report-hierarchy .report-row-panel .report-primary-changes > ul { padding-left: 18px; }
   .report-hierarchy:lang(ko) .report-row-panel :is(p, li) { word-break: keep-all; }
   .report-hierarchy .report-row-panel .report-claim > p > a { display: inline-flex; align-items: center; min-height: 44px; }

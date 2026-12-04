@@ -198,7 +198,7 @@ describe("PrEvidenceReview", () => {
       const ko = { ...review([clause(1, { purpose: "대기 중인 작업 유지", changeDescriptions: [{ text: "변경된 소스는 대기 중인 작업을 유지합니다.", evidenceRefs: ["pe_a"] }] })]) };
       ko.purposeReview.locale = "ko";
       const html = renderToStaticMarkup(<PrEvidenceReview review={ko} />);
-      for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','대기 중인 작업 유지','>소스 부합</span>','<h4>변경</h4>','변경된 소스는 대기 중인 작업을 유지합니다.','GitHub에서 열기','README.md:109-116'])expect(html).toContain(text);
+      for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','대기 중인 작업 유지','>소스 부합</span>','<h4>수정 근거</h4>','변경된 소스는 대기 중인 작업을 유지합니다.','GitHub에서 열기','README.md:109-116'])expect(html).toContain(text);
       expect(html).not.toMatch(/Purpose evidence|Model interpretation|Changed material fits|작성자 주장|전체 리비전|작성자 의도 기준|변경 의도와 맞음/);
     });
   });

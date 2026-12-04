@@ -84,7 +84,7 @@ it("keeps the full path behind a keyboard disclosure while per-claim links stay 
 });
 it("uses Korean saved labels without changing model text, and legacy without locale stays English",()=>{
  const ko=summary(purposeReport([{...clauses[0],purpose:'대기 중인 작업 유지',changeDescriptions:[{text:'변경된 소스는 대기 중인 작업을 유지합니다.',evidenceRefs:['pe_h']}]}],refs,'ko'));
- for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>변경</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>소스 부합</span>'])expect(ko).toContain(text);
+ for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>수정 근거</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>소스 부합</span>'])expect(ko).toContain(text);
  expect(ko).not.toMatch(/전체 리비전 보기|작성자 의도 기준|판정과 설명은 모델 해석이며|이 해석은 인용된 변경 소스만/);
  expect(ko).not.toContain('Conclusion');expect(summary(purposeReport(clauses,refs))).toContain('PR purposes vs. actual changes');
 });
@@ -124,10 +124,26 @@ it('keeps table semantics when cells stack, each row id, and the last place of a
  for(const role of ['table','rowgroup','row','columnheader','rowheader','cell'])expect(html).toContain(`role="${role}"`);
  for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(html).toContain(`data-purpose-clause="${id}"`);expect(html).toContain(`<tr class="report-purpose-row-detail" id="purpose-row-${id}"`);expect(rowOf(html,id)).toMatch(/<div class="report-row-panel">[\s\S]*<\/div><\/td><\/tr>$/);}
 });
-it('shows what is left to check on its own line after the verdict, and folds it only where no conflict is stated',()=>{
+it('shows what is left to check on its own line after the verdict, with one screen term per idea',()=>{
  const conflict={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
- const html=summary(purposeReport([coreClause,conflict],refs)),note=(id:string)=>html.match(new RegExp('<tr class="report-purpose-row-context"[^>]*id="purpose-context-'+id+'"[\\s\\S]*?</tr>'))![0];
- expect(note('pc_core')).toContain('report-row-text is-foldable');expect(note('pc_core')).toContain('Left to confirm: </span>Not for cancelled jobs');
- expect(note('pc_2')).not.toContain('is-foldable');expect(note('pc_2')).toContain('The cited retry branch was removed.');
+ const html=summary(purposeReport([coreClause,conflict],refs)),note=(id:string)=>html.match(new RegExp('<tr class="report-purpose-row-context[^"]*"[^>]*id="purpose-context-'+id+'"[\\s\\S]*?</tr>'))![0];
+ // The row knows its note kind and verdict state, so narrow screens can hide a note the opened list repeats.
+ expect(note('pc_core')).toMatch(/class="report-purpose-row-context note-condition state-core"/);expect(note('pc_core')).toContain('Left to confirm: </span>Not for cancelled jobs');
+ expect(note('pc_2')).toMatch(/note-unconfirmed state-conflict/);expect(note('pc_2')).toContain('Why it conflicts: </span>The cited retry branch was removed.');
  expect(rowHtml(html,'pc_core')).not.toContain('Left to confirm:');
+});
+it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned']],['ko',['불일치','확인 필요','핵심 부합','소스 부합']]] as const)('counts the verdicts above the table, most urgent first (%s)',(locale,names)=>{
+ const html=summary(stateReport(locale)),counts=html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0];
+ expect(html.indexOf(counts)).toBeGreaterThan(html.indexOf('<caption'));expect(html.indexOf(counts)).toBeLessThan(html.indexOf('</caption>'));
+ expect([...counts.matchAll(/class="state-(\w+)"><i aria-hidden="true"><\/i>([^<]*) <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2],m[3]])).toEqual([['conflict',names[0],'1'],['check',names[1],'2'],['core',names[2],'1'],['fit',names[3],'1']]);
+ expect(summary(purposeReport([clauses[0]],refs))).not.toContain('report-verdict-counts');
+});
+it('puts conditions past the third and the PR\'s own wording behind their own disclosure',()=>{
+ const many=['A','B','C','D','E'].map((text,i)=>({text:'Condition '+text,kind:'condition' as const,state:i%2?'confirmed' as const:'open' as const}));
+ const html=summary(purposeReport([{...coreClause,claimFit:{version:1,status:'core_supported',conditions:many}}],refs)),row=rowOf(html,'pc_core');
+ const more=row.match(/<details class="report-row-disclosure report-more-conditions">[\s\S]*?<\/details>/)![0];
+ expect(more).toContain('<summary>Show 2 more</summary>');
+ for(const text of ['Condition A','Condition B','Condition C']){expect(row).toContain(text);expect(more).not.toContain(text);}
+ for(const text of ['Condition D','Condition E'])expect(more).toContain(text);
+ expect(row).toContain('Left to confirm: Condition A');expect(row).toContain('Confirmed: Condition B');
 });
