@@ -101,7 +101,7 @@ export function purposeTableRows(review:PurposeReview) {
     const parts=clause.readerRow?purposeChangeParts(clause.readerRow.change.text):null;
     const descriptions = [...clause.changeDescriptions, ...clause.testDescriptions];
     const detailsLabel = descriptions.length
-      ? t.changesInDetails.replace('{n}', String(descriptions.length))
+      ? descriptions.length === 1 ? t.changeInDetails : t.changesInDetails.replace('{n}', String(descriptions.length))
       : t.noInterpretedChange;
     // A refused writer can leave a request-like assessment title in the change column.
     const originalTitle = clause.changeSummary?.text ?? clause.readerPresentation?.title?.text;

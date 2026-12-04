@@ -959,13 +959,6 @@
 .report-hierarchy .report-row-panel .report-claim > ul:not(.report-cited-refs) > li + li { margin-top: 8px; }
 /* A long file name wraps from the left inside its chip. */
 .report-hierarchy .report-ref-read { text-align: left; }
-.report-hierarchy .report-note-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -8px; color: var(--workspace-muted, #5c5a56); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-@media (hover: hover) and (pointer: fine) { .report-hierarchy .report-note-link:hover { color: var(--workspace-ink, #1d1c1a); } }
-/* What the verdicts were compared with opens the evidence, once per row. */
-.report-hierarchy .report-detail-scope { margin: 0 0 12px; color: var(--workspace-muted, #5c5a56); font-size: 12px; line-height: 1.5; }
-.report-hierarchy .report-row-panel > .report-detail-scope + * { margin-top: 0; }
-/* The automated-judgment notice stays above the table at caption size; the table is the content. */
-.github-dashboard .report-workspace .report-hierarchy p.report-purpose-verdict-notice, .report-hierarchy p.report-purpose-verdict-notice { max-width: none; margin: 0 0 8px; color: var(--workspace-muted, #5c5a56); font-size: 13px; line-height: 1.5; }
 .report-hierarchy .report-reader-summary { margin-top: 24px; }
 /* Container width also handles the desktop report/code split, not just the phone viewport.
    Narrow: each purpose is its own card. Closed, a card shows the purpose and its verdict only; opening it adds

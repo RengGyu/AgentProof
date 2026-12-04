@@ -158,11 +158,11 @@ it('says each stored sentence once in an opened row: the change, a shortened not
  // A complete note without evidence adds nothing below; with evidence it keeps the link to the note and its references.
  const bare={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:[]}]},cited={...bare,clauseId:'pc_cited',unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
  const conflicts=summary(purposeReport([bare,cited],refs));
- expect(rowOf(conflicts,'pc_2')).not.toMatch(/report-unconfirmed|Why it conflicts|See the note above/);
- expect(rowOf(conflicts,'pc_cited')).toMatch(/<h4>Why it conflicts<\/h4><div class="report-claim" data-claim="unconfirmed"><p><a class="report-note-link" href="#purpose-context-pc_cited-unconfirmed-0"[^>]*>See the note above<\/a><\/p><ul class="report-cited-refs">/);
+ expect(rowOf(conflicts,'pc_2')).not.toMatch(/report-unconfirmed|Why it conflicts|report-note-link/);
+ expect(rowOf(conflicts,'pc_cited')).toMatch(/<h4>Why it conflicts<\/h4><div class="report-claim" data-claim="unconfirmed"><ul class="report-cited-refs">/);expect(rowOf(conflicts,'pc_cited')).not.toContain('report-note-link');
 });
-it('opens the evidence with what the verdict was compared with, and keeps the verdict itself in the row',()=>{
+it('opens the evidence without a scope caption, and keeps the verdict itself in the row',()=>{
  const html=summary(stateReport('ko'));
- for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel"><div class="report-detail-scope">수집한 소스 기준</div>');expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id)).not.toContain('수집한 소스 기준');expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
  expect(top(html)).not.toContain('수집한 소스 기준');
 });
