@@ -35,8 +35,16 @@ it('binds each row to its own conditions, merged author purposes, counterevidenc
  for(const t of ['Unlisted or missing formats return 415.','Reject unlisted formats','When a list is configured.','Reject missing formats','Not for plain bodies.','a.ts:1-3'])expect(a).toContain(t);
  expect(b).toContain('The retry loop was removed.');expect(b).toContain('Counterevidence');expect(b).toContain('c.ts:2-5');expect(a).not.toContain('Counterevidence');
  // The verdict lives in the visible row only; the opened panel holds its evidence.
- expect(c).toContain('no timing evidence');expect(c).toContain('>Needs confirmation</span>');
+ expect(c).toContain('no timing evidence');for(const row of [a,b,c,d])expect(row).not.toMatch(/report-status-text|<svg[^>]*lucide-circle/);
  expect(d).toContain('Legacy change two.');expect(d).toContain('Legacy condition');
+});
+it('drops a sentence the opened row already shows from the screen only; text and Markdown keep every stored sentence and label',()=>{
+ const r=review();r.clauses[2].changeSummary.text='A parser cache is added; no timing evidence';r.clauses[2].unconfirmed=[{text:'Timing was not measured. Memory use was not measured either.',evidenceRefs:[]}];
+ expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),c=rowOf(html,C);
+ expect(html.split('A parser cache is added; no timing evidence')).toHaveLength(2);expect(c).not.toContain('A parser cache is added');expect(c).toContain('c.ts:2-5');
+ expect(top(html)).toContain('Timing was not measured.');expect(c).not.toContain('Timing was not measured.');expect(c).toContain('<h4>Left to confirm</h4>');expect(c).toContain('<p>Memory use was not measured either.</p>');
+ for(const format of ['text','markdown'] as const){const details=formatPurposeReview(r,{format,part:'details'});for(const stored of ['A parser cache is added; no timing evidence.','Timing was not measured. Memory use was not measured either.','Not confirmed'])expect(details).toContain(stored);expect(details).not.toContain('Left to confirm');}
+ expect(JSON.stringify(r)).toBe(before);
 });
 it('opens only the row that holds the selected code origin and marks only that claim',()=>{
  const readCode={readable:new Set([r1,r2,r3]),onRead:()=>{},selected:{id:r2,origin:{clauseId:B,kind:'change',index:0}}};

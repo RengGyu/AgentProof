@@ -457,8 +457,10 @@
 .report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
 .report-hierarchy .report-point-note { margin-bottom: 8px; }
 .report-hierarchy .report-point-note-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 13px; color: var(--workspace-muted, #5c5a56); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary::before { content: "\25B8"; margin-right: 6px; }
-.report-hierarchy :is(.report-point-notes, .report-row-disclosure)[open] > summary::before { content: "\25BE"; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary { list-style: none; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary::-webkit-details-marker { display: none; }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 10px 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(-45deg); transition: transform 160ms cubic-bezier(.2,.7,.2,1); }
+.report-hierarchy :is(.report-point-notes, .report-row-disclosure)[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .report-hierarchy .report-point-note p { font-size: 14px; }
 .report-hierarchy .report-note-kind { font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-ref-full summary { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-size: 12px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
@@ -499,7 +501,6 @@
 /* Core behavior leads; preserved scope and supporting material remain available in details. */
 .report-hierarchy .report-primary-changes { margin-top: 16px; }
 .report-hierarchy .report-primary-changes .report-claim + .report-claim { margin-top: 16px; }
-.report-hierarchy .report-fit-status { margin-top: 12px; }
 .report-hierarchy .report-purpose-details { margin-top: 16px; }
 .report-hierarchy .report-purpose-details > summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; padding: 10px 0; }
 .report-hierarchy .report-purpose-details .report-intent-scope { margin-top: 20px; }
@@ -888,11 +889,9 @@
 .report-hierarchy .report-verdict-counts .state-core i { color: #167472; }
 .report-hierarchy .report-verdict-counts .state-check i { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-verdict-counts .state-conflict i { color: #a73135; }
-.github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { margin: 0; font: inherit; letter-spacing: 0; }
-.github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font: inherit; letter-spacing: 0; }
+.github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { margin: 0; font: inherit; letter-spacing: 0; }
 .report-hierarchy .report-purpose-table thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); padding: 14px var(--comparison-cell-gap) 10px 0; border-bottom: 1px solid var(--workspace-line, #e2e1de); }
-.report-hierarchy .report-purpose-table thead th:first-child { padding-left: 20px; }
-.report-hierarchy .report-purpose-table thead th:first-child { width: 42%; }
+.report-hierarchy .report-purpose-table thead th:first-child { width: 42%; padding-left: 20px; }
 .report-hierarchy .report-purpose-table thead th:last-child { width: var(--comparison-fit-width); padding-right: 16px; text-align: right; }
 .report-hierarchy .report-purpose-row > :is(th, td) { text-align: left; vertical-align: top; padding: 18px var(--comparison-cell-gap) 18px 0; font-size: var(--comparison-font); font-weight: 400; line-height: 1.6; overflow-wrap: break-word; word-break: normal; border-top: 1px solid var(--workspace-line, #e2e1de); }
 .report-hierarchy .report-purpose-row:first-child > :is(th, td) { border-top: 0; }
@@ -906,22 +905,15 @@
 .report-hierarchy .report-row-change-rest { margin: 0 0 12px; }
 .report-hierarchy .report-row-members { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-purpose-row > .report-row-verdict { padding-right: 16px; }
-.report-hierarchy .report-fit-status { display: flex; align-items: flex-start; gap: 5px; margin: 0; font-size: 13px; font-weight: 600; line-height: 1.45; }
-.report-hierarchy .report-fit-status svg { flex: none; width: 18px; height: 18px; }
-.report-hierarchy .report-fit-status.tone-fit { color: #217345; }
-.report-hierarchy .report-fit-status.tone-partial { color: #167472; }
-.report-hierarchy .report-fit-status.tone-conflict { color: #a73135; }
-.report-hierarchy .report-fit-status.tone-none { color: #646970; }
-.report-hierarchy .report-status-text { min-width: 0; }
 .report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 120ms ease-out; }
 @media (hover: hover) and (pointer: fine) { .report-hierarchy .report-row-toggle:hover .report-row-chevron { color: var(--workspace-ink, #1d1c1a); } }
 .report-hierarchy .report-row-toggle:active .report-status-text { filter: brightness(.97); }
-.report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-fit { color: #217345; }
-.report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-partial { color: #167472; }
-.report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-conflict { color: #a73135; }
-.report-hierarchy :is(.report-row-toggle, .report-detail-fit).tone-none { color: #646970; }
+.report-hierarchy .report-row-toggle.tone-fit { color: #217345; }
+.report-hierarchy .report-row-toggle.tone-partial { color: #167472; }
+.report-hierarchy .report-row-toggle.tone-conflict { color: #a73135; }
+.report-hierarchy .report-row-toggle.tone-none { color: #646970; }
 /* Needs confirmation is not a confirmed core: the same stored tone, its own colour and icon. */
-.report-hierarchy :is(.report-row-toggle, .report-detail-fit).state-check { color: var(--workspace-amber, #8a5a12); }
+.report-hierarchy .report-row-toggle.state-check { color: var(--workspace-amber, #8a5a12); }
 /* The verdict reads as one soft label: the icon sits inside the tinted text, the chevron outside it. */
 .report-hierarchy .report-row-toggle > svg:first-child { position: relative; z-index: 1; flex: none; width: 17px; height: 17px; margin: 0 -26px 0 9px; }
 .report-hierarchy .report-row-toggle .report-status-text { padding: 4px 11px 4px 31px; border-radius: 14px; background: var(--verdict-none-soft); line-height: 1.4; word-break: keep-all; text-wrap: balance; }
@@ -933,12 +925,8 @@
 .report-hierarchy .report-purpose-row-context.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-purpose-row-context.state-conflict .report-note-kind { color: #a73135; }
 .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: 6px; color: var(--workspace-muted); }
-.report-hierarchy .report-detail-fit { display: flex; align-items: center; gap: 6px; padding: 4px 0 8px; font-size: 12px; font-weight: 600; }
-.report-hierarchy .report-detail-fit svg { width: 17px; height: 17px; }
 /* An opened row says each thing once: the verdict stays in the row, the open conditions in their own list. */
-.report-hierarchy .report-detail-fit > :not(.report-detail-scope) { display: none; }
 .report-hierarchy .report-purpose-row-context.note-condition.is-open { display: none; }
-.report-hierarchy .report-detail-scope { margin-left: 0; color: var(--workspace-muted); font-size: 11px; font-weight: 400; }
 .report-hierarchy .report-row-toggle:focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
 .report-hierarchy .report-row-chevron { flex: none; transition: transform 160ms cubic-bezier(.2,.7,.2,1); }
 .report-hierarchy .report-row-toggle[aria-expanded="true"] .report-row-chevron { transform: rotate(180deg); }
@@ -949,28 +937,53 @@
 .report-hierarchy .report-row-context-notes { padding: 12px 16px; border-radius: 12px; background: var(--workspace-canvas, #f4f4f3); overflow-wrap: anywhere; }
 .report-hierarchy .report-row-context-notes > .report-primary-changes { margin-top: 0; }
 .github-dashboard .report-hierarchy .report-row-context-notes .report-claim { margin: 0; padding: 0; box-shadow: none; }
-/* Section names inside a row use the report's own text face. */
-.github-dashboard .report-hierarchy .report-row-panel :is(.report-primary-changes, .report-scope-notes) > h4 { font-family: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; }
+/* Every section name inside a row is the same quiet label in the report's own text face, wherever it is nested. */
+.github-dashboard .report-hierarchy .report-purpose-table .report-row-panel h4, .report-hierarchy .report-row-panel h4 { margin: 0 0 6px; color: var(--workspace-muted, #5c5a56); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.5; letter-spacing: 0; text-transform: none; }
 .github-dashboard .report-workspace .report-row-panel .report-claim:not(.is-code-origin) { margin-inline: 0; padding-inline: 0; box-shadow: none; }
-.report-hierarchy .report-purpose-row-context .report-row-context-notes .report-row-text { font-size: var(--comparison-font); line-height: 1.6; }
 .report-hierarchy .report-row-context-notes .report-claim + .report-claim { margin-top: 8px; }
 .report-hierarchy .report-row-intent-purpose { margin-bottom: 6px; font-weight: 500; }
 .report-hierarchy .report-row-intent > div + div { margin-top: 12px; }
-.report-hierarchy .report-requirement-status { font-size: 12px; color: var(--workspace-muted, #5c5a56); }
+/* One reading size inside the table: the change, its note and the opened evidence share it; only the purpose is heavier. */
+.github-dashboard .report-workspace .report-hierarchy .report-purpose-table tbody :is(p, li), .report-hierarchy .report-purpose-table tbody :is(p, li) { font-size: var(--comparison-font); line-height: 1.6; }
+/* Korean breaks between words, never inside one; a token longer than the line still wraps. */
+.report-hierarchy:lang(ko) .report-purpose-table :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
+/* Links inside a row are graphite like every other link here, each with a 44px target. */
+.report-hierarchy .report-purpose-table a:not([class]) { display: inline-block; padding-block: 12px; color: var(--workspace-ink, #1d1c1a); font-size: 13px; line-height: 20px; text-decoration: underline; text-underline-offset: 3px; }
+.report-hierarchy .report-purpose-table a:not([class])::first-letter { text-transform: uppercase; }
+/* Author text quoted from the PR or issue: marked as a quotation, set quieter than the report's own sentences. */
+.report-hierarchy .report-row-panel blockquote { max-width: 46rem; margin: 4px 0 0; padding: 0; color: var(--workspace-muted, #5c5a56); font-size: 14px; line-height: 1.6; quotes: "\201C" "\201D"; }
+.report-hierarchy .report-row-panel blockquote::before { content: open-quote; }
+.report-hierarchy .report-row-panel blockquote::after { content: close-quote; }
+.report-hierarchy .report-row-panel .report-claim > div + div { margin-top: 12px; }
+.report-hierarchy .report-row-panel .report-claim > ul:not(.report-cited-refs) { margin: 4px 0 0; padding: 0; list-style: none; }
+.report-hierarchy .report-row-panel .report-claim > ul:not(.report-cited-refs) > li + li { margin-top: 8px; }
+/* A long file name wraps from the left inside its chip. */
+.report-hierarchy .report-ref-read { text-align: left; }
+.report-hierarchy .report-note-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -8px; color: var(--workspace-muted, #5c5a56); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .report-hierarchy .report-note-link:hover { color: var(--workspace-ink, #1d1c1a); } }
+/* What the verdicts were compared with opens the evidence, once per row. */
+.report-hierarchy .report-detail-scope { margin: 0 0 12px; color: var(--workspace-muted, #5c5a56); font-size: 12px; line-height: 1.5; }
+.report-hierarchy .report-row-panel > .report-detail-scope + * { margin-top: 0; }
+/* The automated-judgment notice stays above the table at caption size; the table is the content. */
+.github-dashboard .report-workspace .report-hierarchy p.report-purpose-verdict-notice, .report-hierarchy p.report-purpose-verdict-notice { max-width: none; margin: 0 0 8px; color: var(--workspace-muted, #5c5a56); font-size: 13px; line-height: 1.5; }
 .report-hierarchy .report-reader-summary { margin-top: 24px; }
 /* Container width also handles the desktop report/code split, not just the phone viewport.
    Narrow: each purpose is its own card. Closed, a card shows the purpose and its verdict only; opening it adds
    the change, the one note and the evidence. Longer lists and the PR's own wording sit one more tap away. */
 @container purpose-comparison (max-width: 560px) {
-  .report-hierarchy .report-purpose-table { --comparison-font: 14px; background: transparent; box-shadow: none; border-radius: 0; }
+  .report-hierarchy .report-purpose-table { background: transparent; box-shadow: none; border-radius: 0; }
   .report-hierarchy :is(.report-purpose-table, .report-purpose-table > tbody, .report-purpose-table > tbody > tr, .report-purpose-table > tbody > tr > :is(th, td)) { display: block; }
   .report-hierarchy .report-purpose-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .report-hierarchy .report-purpose-table > .report-purpose-table-caption { display: block; padding: 0 0 2px; }
   .report-hierarchy .report-purpose-table-caption > h3 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
   .github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font-size: 17px; font-weight: 700; line-height: 1.4; color: var(--workspace-ink, #1d1c1a); }
   .report-hierarchy .report-verdict-counts { margin-top: 6px; }
-  .report-hierarchy .report-purpose-table > tbody > tr { padding: 0 16px; background: var(--workspace-panel, #fff); }
-  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row { display: flex; flex-direction: column; margin-top: 12px; padding-top: 16px; padding-bottom: 8px; border-radius: 16px; }
+  /* A hairline keeps each card's edge on a white surface too (the report pane beside open code), not only on the canvas. */
+  .report-hierarchy .report-purpose-table > tbody > tr { padding: 0 16px; border-inline: 1px solid var(--workspace-line, #e2e1de); background: var(--workspace-panel, #fff); }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row { border-block: 1px solid var(--workspace-line, #e2e1de); }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row.is-open { border-bottom: 0; }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row-detail { border-bottom: 1px solid var(--workspace-line, #e2e1de); }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row { position: relative; display: flex; flex-direction: column; margin-top: 12px; padding-top: 16px; padding-bottom: 8px; border-radius: 16px; overflow: hidden; }
   .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row.is-open { padding-bottom: 4px; border-radius: 16px 16px 0 0; }
   .report-hierarchy .report-purpose-row > :is(th, td) { padding: 0; border: 0; }
   .report-hierarchy .report-purpose-row > th { order: 1; padding-left: 0; font-size: 16px; font-weight: 600; line-height: 1.45; }
@@ -982,29 +995,25 @@
   .report-hierarchy .report-purpose-row-context:not(.is-open), .report-hierarchy .report-purpose-row-context.note-condition { display: none; }
   .report-hierarchy .report-purpose-row-detail { border-radius: 0 0 16px 16px; }
   .report-hierarchy .report-purpose-row .report-row-text { overflow-wrap: anywhere; }
-  .report-hierarchy:lang(ko) .report-purpose-table .report-row-text { word-break: keep-all; }
-  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row > .report-row-change > .report-row-text { font-size: 15px; line-height: 1.6; }
   /* The header row is visually hidden here, so the change names itself; assistive tech reads the column header instead. */
   .report-hierarchy .report-row-change::before { display: block; content: attr(data-label); content: attr(data-label) / ""; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
-  .report-hierarchy .report-row-toggle { justify-content: flex-start; margin: 6px 0 0; padding: 6px 0; font-size: 13px; }
+  .report-hierarchy .report-row-toggle { position: relative; justify-content: flex-start; margin: 6px 0 0; padding: 6px 0; font-size: 13px; }
+  /* The whole card head opens it: the button's hit area reaches up over the purpose and is clipped by the card. */
+  .report-hierarchy .report-row-toggle::before { content: ""; position: absolute; inset: -100vh -16px 0; }
   .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: auto; }
   .report-hierarchy .report-purpose-row-context > td { padding: 0 0 4px; }
   /* Padding, not margin: a margin here would collapse out of the row and split the card. */
   .report-hierarchy .report-purpose-row-detail > td { padding: 12px 0 16px; }
-  .report-hierarchy .report-detail-fit { padding: 12px 0 0; border-top: 1px solid var(--workspace-line, #e2e1de); }
   .report-hierarchy .report-row-context-notes { padding: 10px 12px; }
-  .github-dashboard .report-hierarchy:is(.report-top-summary) .report-purpose-row-context .report-row-context-notes .report-row-text { font-size: 14px; line-height: 1.55; }
-  /* No box inside the card except the one note. */
-  .report-hierarchy .report-row-panel { padding: 10px 0 0; border-radius: 0; background: transparent; }
-  .report-hierarchy .report-row-panel .report-primary-changes > ul { padding-left: 18px; }
-  .report-hierarchy:lang(ko) .report-row-panel :is(p, li) { word-break: keep-all; }
-  .report-hierarchy .report-row-panel .report-claim > p > a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* No box inside the card except the one note; a rule separates the row from its evidence. */
+  .report-hierarchy .report-row-panel { padding: 12px 0 0; border-top: 1px solid var(--workspace-line, #e2e1de); border-radius: 0; background: transparent; }
+  .report-hierarchy .report-row-panel .report-primary-changes > ul:not(.report-cited-refs) { padding-left: 18px; }
   .report-hierarchy .report-row-panel .report-intent-scope > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 /* Anything placed after a row's evidence stays inside the row's width. */
 .report-hierarchy .report-purpose-row-detail > td > * { min-width: 0; max-width: 100%; }
 .report-hierarchy .report-purpose-row-detail :is(fieldset, textarea, input, select, button) { min-width: 0; max-width: 100%; }
-@media (prefers-reduced-motion: reduce) { .report-hierarchy .report-row-toggle, .report-hierarchy .report-row-chevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .report-hierarchy .report-row-toggle, .report-hierarchy .report-row-chevron, .report-hierarchy :is(.report-point-notes, .report-row-disclosure) > summary::before { transition: none; } }
 .report-hierarchy .report-purpose-table tr[hidden] { display: none; }
 
 /* Compact workspace chrome: one navigation line, the report is the primary surface. */

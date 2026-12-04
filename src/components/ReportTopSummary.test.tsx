@@ -100,7 +100,7 @@ it('puts the short change title in the table, keeps conflicts visible there, and
 it('does not fold a separately selected supported purpose or a conflicting static assertion',()=>{
  const conflict={...clauses[1],changeDescriptions:[{text:'The implementation retries.',evidenceRefs:['pe_h']}],counterEvidenceRefs:['pe_t']};
  const html=summary(purposeReport([clauses[0],clauses[2],conflict],refs)),first=top(html);expect(first).toContain('>Conflicts</span>');expect(first).toContain('>Needs confirmation</span>');
- const row=rowOf(html,'pc_2');expect(row).toContain('The implementation retries.');expect(row).toContain('Counterevidence');expect(row).toContain('>Conflicts</span>');expect(first.match(/<tr class="report-purpose-row"[^>]*data-purpose-clause="pc_2"[\s\S]*?<\/tr>/)![0]).toContain('>Conflicts</span>');expect(rowOf(html,'pc_3')).toContain('A counter field is added.');
+ const row=rowOf(html,'pc_2');expect(row).toContain('The implementation retries.');expect(row).toContain('Counterevidence');expect(row).not.toContain('>Conflicts</span>');expect(first.match(/<tr class="report-purpose-row"[^>]*data-purpose-clause="pc_2"[\s\S]*?<\/tr>/)![0]).toContain('>Conflicts</span>');expect(rowOf(html,'pc_3')).toContain('A counter field is added.');
 });
 
 // Four displayed states plus conflicting purposes, which share the stored 'partial' tone with two of them.
@@ -146,4 +146,23 @@ it('puts conditions past the third and the PR\'s own wording behind their own di
  for(const text of ['Condition A','Condition B','Condition C']){expect(row).toContain(text);expect(more).not.toContain(text);}
  for(const text of ['Condition D','Condition E'])expect(more).toContain(text);
  expect(row).toContain('Left to confirm: Condition A');expect(row).toContain('Confirmed: Condition B');
+});
+it('says each stored sentence once in an opened row: the change, a shortened note and a complete note are not repeated in the evidence',()=>{
+ // The row change is the saved summary; a change description with the same sentence keeps only its evidence below.
+ const same={...clauses[2],changeSummary:{text:'A counter field is added',evidenceRefs:['pe_h']},unconfirmed:[{text:'The reset path was not read. The counter type was not read either.',evidenceRefs:[]}]};
+ const html=summary(purposeReport([same],refs)),row=rowOf(html,'pc_3'),all=html.replace(/aria-label="[^"]*"/g,'');
+ expect(all.split('A counter field is added')).toHaveLength(2);expect(row).toMatch(/<h4>Changes<\/h4><div class="report-claim" data-claim="change"><ul class="report-cited-refs">/);
+ // A shortened note leads in the row; the evidence continues with the rest of the same stored text under the same screen term.
+ expect(all.split('The reset path was not read.')).toHaveLength(2);expect(top(html)).toContain('Left to confirm: </span>The reset path was not read.');
+ expect(row).toMatch(/<h4>Left to confirm<\/h4><div class="report-claim" data-claim="unconfirmed"><p>The counter type was not read either\.<\/p>/);expect(row).not.toContain('Not confirmed');
+ // A complete note without evidence adds nothing below; with evidence it keeps the link to the note and its references.
+ const bare={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:[]}]},cited={...bare,clauseId:'pc_cited',unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
+ const conflicts=summary(purposeReport([bare,cited],refs));
+ expect(rowOf(conflicts,'pc_2')).not.toMatch(/report-unconfirmed|Why it conflicts|See the note above/);
+ expect(rowOf(conflicts,'pc_cited')).toMatch(/<h4>Why it conflicts<\/h4><div class="report-claim" data-claim="unconfirmed"><p><a class="report-note-link" href="#purpose-context-pc_cited-unconfirmed-0"[^>]*>See the note above<\/a><\/p><ul class="report-cited-refs">/);
+});
+it('opens the evidence with what the verdict was compared with, and keeps the verdict itself in the row',()=>{
+ const html=summary(stateReport('ko'));
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel"><div class="report-detail-scope">수집한 소스 기준</div>');expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
+ expect(top(html)).not.toContain('수집한 소스 기준');
 });
