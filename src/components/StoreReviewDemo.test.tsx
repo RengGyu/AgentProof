@@ -10,7 +10,10 @@ it('reuses the saved report renderer without auth, network, mutation or storage 
   const html = renderToStaticMarkup(<StoreReviewDemo />);
   expect(html).toContain('Sample evidence report'); expect(html).toContain('report-purpose-table');
   expect(html).toContain('Fictional sample'); expect(html).toContain('Read only'); expect(html).toContain('src/uploads/retry.ts');
-  expect(html).toContain('Checks not recorded'); expect(html).toContain('href="/privacy"');
+  expect(html).toContain('Checks not recorded');
+  // A location without the reader or GitHub opens its full path from the chip; no "Path" control or page-level how-to text.
+  expect(html).toMatch(/<summary class="report-ref-location"[^>]*>.*?<\/summary><code translate="no">src\/uploads\/retry\.ts<\/code>/);
+  expect(html).not.toMatch(/<summary>Path<\/summary>|Expand the report row|This bundled saved-report sample/); expect(html).toContain('href="/privacy"');
   expect(html).not.toMatch(/<form|href="https?:|Generate report|Enable notifications|Permanently delete/);
   expect(network).not.toHaveBeenCalled();
 });

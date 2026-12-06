@@ -463,9 +463,11 @@
 .report-hierarchy :is(.report-point-notes, .report-row-disclosure)[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .report-hierarchy .report-point-note p { font-size: 14px; }
 .report-hierarchy .report-note-kind { font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
-.report-hierarchy .report-ref-full summary { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-size: 12px; color: var(--workspace-muted, #5c5a56); cursor: pointer; }
+/* A location without the reader or GitHub opens its full path from the chip itself. */
+.report-hierarchy .report-ref-full > summary { list-style: none; cursor: pointer; }
+.report-hierarchy .report-ref-full > summary::-webkit-details-marker { display: none; }
 .report-hierarchy .report-ref-full[open] { flex-basis: 100%; }
-.report-hierarchy .report-ref-full[open] code { display: block; padding-bottom: 12px; }
+.report-hierarchy .report-ref-full[open] > code { display: block; padding-bottom: 12px; overflow-wrap: anywhere; }
 .report-hierarchy :is(a, summary, button):focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
 .report-hierarchy .report-ref-code { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--workspace-muted); cursor: pointer; }
 .report-hierarchy .report-ref-code:hover { background: var(--workspace-sunken); color: var(--workspace-ink); }
@@ -823,8 +825,7 @@
 .report-hierarchy .report-ref-read[aria-pressed="true"] code { border-color: var(--workspace-accent, #33363b); background: var(--workspace-accent, #33363b); color: #fff; }
 .report-hierarchy .report-ref-side { font-family: var(--ws-mono, monospace); font-size: 11px; color: var(--workspace-muted, #5e6672); }
 .report-hierarchy .report-ref-github { width: 44px; min-width: 44px; height: 44px; }
-.report-hierarchy .report-ref-full summary { font-family: var(--ws-mono, monospace); font-size: 11px; }
-.report-hierarchy .report-ref-full[open] code { font-family: var(--ws-mono, monospace); font-size: 12px; color: var(--workspace-muted, #5e6672); }
+.report-hierarchy .report-ref-full[open] > code { font-family: var(--ws-mono, monospace); font-size: 12px; color: var(--workspace-muted, #5e6672); }
 
 /* Cited-code location list: the selected location is the filled chip, as on the home sample. */
 .github-dashboard .report-code-ref { min-height: 44px; padding: 0 10px; gap: 8px; }

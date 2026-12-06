@@ -40,10 +40,10 @@ export function PurposeReferences({ids,saved,review,t,readCode,origin}: {ids:str
     const label=<><code translate="no">{purposeReferenceLabel(ref,saved.references)}</code>{marker?<span className="report-ref-side">{marker}</span>:null}</>;
     const github=`${ref.path}, ${side}, ${t.lines} ${ref.startLine}-${ref.endLine}, ${t.openOnGitHub}`;
     // A readable location's file:line label opens the in-app reader; the exact GitHub link stays a separate control.
+    // A location with neither opens its full path in place, so no separate "Path" control sits beside every chip.
     const readable=readCode?.readable.has(id),pressed=Boolean(readable&&readCode?.selected?.id===id&&sameCodeOrigin(readCode.selected.origin,origin));
-    return <li key={id} data-reference-id={id}>{readable?<button type="button" className="report-ref-read" aria-pressed={pressed} aria-label={`${t.viewCode}: ${ref.path}, ${side}, ${t.lines} ${ref.startLine}-${ref.endLine}`} onClick={event=>readCode!.onRead(id,origin,event.currentTarget)}>{label}</button>:url?<a className="report-purpose-ref-link" href={url} target="_blank" rel="noreferrer" aria-label={github}>{label}<ExternalLink size={13} aria-hidden="true"/></a>:<span className="report-ref-location">{label}</span>}
-      {readable&&url?<a className="report-ref-github" href={url} target="_blank" rel="noreferrer" aria-label={github} title="GitHub"><ExternalLink size={15} aria-hidden="true"/></a>:null}
-      <details className="report-ref-full"><summary>{t.fullPath}</summary><code translate="no">{ref.path}</code></details></li>;
+    return <li key={id} data-reference-id={id}>{readable?<button type="button" className="report-ref-read" aria-pressed={pressed} title={ref.path} aria-label={`${t.viewCode}: ${ref.path}, ${side}, ${t.lines} ${ref.startLine}-${ref.endLine}`} onClick={event=>readCode!.onRead(id,origin,event.currentTarget)}>{label}</button>:url?<a className="report-purpose-ref-link" href={url} target="_blank" rel="noreferrer" title={ref.path} aria-label={github}>{label}<ExternalLink size={13} aria-hidden="true"/></a>:<details className="report-ref-full"><summary className="report-ref-location" aria-label={`${ref.path}, ${side}, ${t.lines} ${ref.startLine}-${ref.endLine}`}>{label}</summary><code translate="no">{ref.path}</code></details>}
+      {readable&&url?<a className="report-ref-github" href={url} target="_blank" rel="noreferrer" aria-label={github} title="GitHub"><ExternalLink size={15} aria-hidden="true"/></a>:null}</li>;
   })}</ul>;
 }
 /** Folded notes: an open code view forces them open, and clearing it never collapses them (the trigger must stay focusable). */

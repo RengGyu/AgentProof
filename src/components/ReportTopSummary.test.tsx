@@ -74,11 +74,11 @@ it("shows every purpose with its own verdict in the table and keeps claims, qual
   expect(html).not.toContain('Model interpretation');
   expect(html).not.toMatch(/model interpretations, not verified|These interpretations cover|Consistent with stated intent|From the stated intent/);
 });
-it("keeps the full path behind a keyboard disclosure while per-claim links stay exact, without revision or author dumps",()=>{
+it("keeps the full path on the location itself while per-claim links stay exact, without revision or author dumps",()=>{
  const review={mode:'change_summary',source:null,changes:[],objectives:[],nextInspection:'',repositoryFullName:'owner/repo',purpose:{goals:[{goalId:'pg_1',authority:'author_claim'}]}} as any;
  const html=renderToStaticMarkup(<ReportTopSummary report={purposeReport(clauses,refs)} review={review}/>);
  expect(html).toContain(`href="https://github.com/owner/repo/blob/${head}/src/queue/worker.py#L3-L9"`);expect(html).toContain('aria-label="src/queue/worker.py, after change, lines 3-9, open on GitHub"');
- expect(html).toContain('<summary>Path</summary><code translate="no">src/queue/worker.py</code>');expect(html).not.toMatch(/<details[^>]* open/);
+ expect(html).toContain('title="src/queue/worker.py"');expect(html).not.toContain('<summary>Path</summary>');expect(html).not.toMatch(/<details[^>]* open/);
  // The exact revision lives only in the links; no revision dump, author source or visible "after change" marker on every reference.
  expect(html.replace(/href="[^"]*"/g,'')).not.toContain(head);expect(html).not.toMatch(/Show full revisions|Author claim|report-ref-side">after change/);
 });

@@ -172,7 +172,7 @@ describe("PrEvidenceReview", () => {
 
     it("keeps saved changes first and preserves conditions and tests in details with exact links", () => {
       const html = renderToStaticMarkup(<PrEvidenceReview review={review([rich])} />);
-      for (const text of ['Purpose text 1','Lead change 1.','Second change 1.','The assertion reads the README.','Execution status needs recorded check or log evidence.','Docs-only runs',`https://github.com/owner/repo/blob/${head}/README.md#L109-L116`,'Path'])expect(html).toContain(text);
+      for (const text of ['Purpose text 1','Lead change 1.','Second change 1.','The assertion reads the README.','Execution status needs recorded check or log evidence.','Docs-only runs',`https://github.com/owner/repo/blob/${head}/README.md#L109-L116`,'title="README.md"'])expect(html).toContain(text);
       // Table first; the row's changes, qualifiers and tests open from that row.
       const first=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'');expect(first).toContain('Purpose text 1');for(const text of ['Lead change 1.','Docs-only runs','The assertion reads the README.'])expect(first).not.toContain(text);
       const row=html.match(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/)![0];expect(row.indexOf('Lead change 1.')).toBeLessThan(row.indexOf('The assertion reads the README.'));
