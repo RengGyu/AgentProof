@@ -161,8 +161,16 @@ it('says each stored sentence once in an opened row: the change, a shortened not
  expect(rowOf(conflicts,'pc_2')).not.toMatch(/report-unconfirmed|Why it conflicts|report-note-link/);
  expect(rowOf(conflicts,'pc_cited')).toMatch(/<h4>Why it conflicts<\/h4><div class="report-claim" data-claim="unconfirmed"><ul class="report-cited-refs">/);expect(rowOf(conflicts,'pc_cited')).not.toContain('report-note-link');
 });
-it('opens the evidence without a scope caption, and keeps the verdict itself in the row',()=>{
+it('opens the evidence under one scope caption, and keeps the verdict itself in the row',()=>{
  const html=summary(stateReport('ko'));
- for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id)).not.toContain('수집한 소스 기준');expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id).split('수집한 소스 기준')).toHaveLength(2);expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
  expect(top(html)).not.toContain('수집한 소스 기준');
+});
+it('offers the problem report form once per opened row only for a stored report of the member\'s workspace',()=>{
+ const report=stateReport('ko'),ids=['pc_1','pc_core','pc_2','pc_3','pc_disputed'];
+ const runtime={request:async()=>new Response('{}')};
+ const withForm=renderToStaticMarkup(<ReportTopSummary report={report} feedback={{reportId:'r1',runtime}}/>);
+ for(const id of ids){expect(rowOf(withForm,id).split(`data-feedback-row="${id}"`)).toHaveLength(2);expect(rowOf(withForm,id)).toContain('이 행의 문제 신고');}
+ expect(top(withForm)).not.toContain('data-feedback-row');
+ expect(summary(report)).not.toContain('data-feedback-row');
 });

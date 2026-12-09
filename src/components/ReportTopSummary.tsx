@@ -7,6 +7,8 @@ import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
 import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
+import {ReportRowFeedback} from './ReportRowFeedback';
+import type {WorkspaceClient} from '@/lib/workspace-client';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
 type PurposeClause = PurposeReview['clauses'][number];
 type PurposeReference = PurposeReview['references'][number];
@@ -53,7 +55,8 @@ function PointNotes({id,keepOpen,label,children}:{id:string;keepOpen:boolean;lab
   return <details ref={ref} id={id} className="report-point-notes"><summary>{label}</summary>{children}</details>;
 }
 /** One renderer owns overview, every claim with its refs, and optional source details. */
-export function ReportTopSummary({report,review,executionItems=[],actions,readCode}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode}) {
+/** feedback: a stored report opened by its own workspace member; each opened row then offers the problem report form. */
+export function ReportTopSummary({report,review,executionItems=[],actions,readCode,feedback}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode;feedback?:{reportId:string;runtime:Pick<WorkspaceClient,'request'>}}) {
   const saved=report?.purposeReview;
   // Row disclosure state; a row holding the selected code origin is opened and stays open so its trigger remains focusable.
   const [openRows,setOpenRows]=useState<ReadonlySet<string>>(()=>new Set());
@@ -94,6 +97,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       return {item,i,link,context:rest||undefined};}).filter(({item,link})=>!link||item.evidenceRefs.length>0);
     const intent=d.intentDetails.filter(m=>m.purpose&&m.purpose!==c.purpose||m.conditions.length||m.exceptions.length);
     return <div className="report-row-panel">
+    <div className="report-detail-scope">{t.sourceScope}</div>
     {!d.readerRow&&d.readerPresentation&&d.changeSummary?<div className={`report-summary-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'summary',index:0})?' is-code-origin':''}`} data-claim="summary"><h4>{t.summaryEvidence}</h4>{refs(d.changeSummary.evidenceRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {d.readerRow?<section className={`report-row-reader-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'reader_row_change',index:0})?' is-code-origin':''}`} data-claim="reader_row_change">{purposeChangeParts(d.readerRow.change.text).rest?<p className="report-row-change-rest">{purposeChangeParts(d.readerRow.change.text).rest}</p>:null}<h4>{t.summaryEvidence}</h4>{refs(d.readerRow.change.evidenceRefs,{clauseId:c.clauseId,kind:'reader_row_change',index:0})}{d.readerRow.notes.length?<section className="report-primary-changes"><h4>{t.rowNotes}</h4>{d.readerRow.notes.map((b,i)=>readerBlock(c,b,'reader_row_note',i))}</section>:null}</section>:null}
     {intent.length?<details className="report-row-disclosure report-row-intent"><summary>{t.statedPurpose}</summary><section className="report-primary-changes">{intent.map((member,index)=><div key={index}>{member.purpose&&member.purpose!==c.purpose?<p className="report-row-intent-purpose">{member.purpose}</p>:null}{member.conditions.length||member.exceptions.length?<dl className="report-intent-scope">{member.conditions.length?<div><dt>{t.conditions}</dt><dd><ul>{member.conditions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}{member.exceptions.length?<div><dt>{t.exceptions}</dt><dd><ul>{member.exceptions.map((v,i)=><li key={i}>{v}</li>)}</ul></dd></div>:null}</dl>:null}</div>)}</section></details>:null}
@@ -123,6 +127,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     {c.sourceAssessment?.excludedClaims.length?<section className="report-primary-changes"><h4>{t.outsideScope}</h4><ul>{c.sourceAssessment.excludedClaims.map((item,i)=><li key={i}>{item.text}</li>)}</ul></section>:null}
     {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.detailTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.detailTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
+    {feedback?<ReportRowFeedback reportId={feedback.reportId} clause={c} locale={saved.locale} runtime={feedback.runtime}/>:null}
   </div>;};
   return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={saved.locale==='ko'?'ko':undefined}>
     <div className="report-overview">
@@ -130,6 +135,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {report?.purposeAssessmentSummary?.limitations.includes('localization_invalid')?<section className="report-localization-limitation" aria-label={t.localizationInvalid}><h3>{t.localizationInvalid}</h3><p>{t.localizationInvalidNote}</p></section>:null}
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
+      <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>
       {/* Explicit table roles: the narrow layout stacks cells with display, which would otherwise drop the table semantics. */}
       <table className="report-purpose-table" role="table">
         <caption className="report-purpose-table-caption"><h3>{t.purposeTable}</h3>{counts.length>0&&rows.length>1?<p className="report-verdict-counts" aria-label={t.verdictCounts}>{counts.map(([state,n])=><span className={`state-${state}`} key={state}><i aria-hidden="true"/>{t.stateName[state]} <b>{n}</b></span>)}</p>:null}</caption>

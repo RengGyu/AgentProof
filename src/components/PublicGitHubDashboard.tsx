@@ -970,7 +970,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
     <header className="quick-summary-header report-context"><h2>{formatPrNumber(detail.pullRequestNumber)}</h2>{versionContext ?? null}<div className="summary-badges"><StatusToken label={quickSummary.freshness} /></div></header>
     {detail.freshness === "refresh_failed" ? <p className="dashboard-boundary dashboard-notice" role="status">Analysis refresh failed. {dashboardAnalysisFailureMessage(detail.failure)}</p> : null}
     <div className="report-workspace-main" ref={workspace ? mainRef : undefined}>
-      <div ref={summaryRef}><ReportTopSummary report={report} review={ordinaryPrReview} stored actions={report?.purposeReview ? (workspace ? workspaceActions : reportActions) : undefined} readCode={readCode} /></div>
+      <div ref={summaryRef}><ReportTopSummary report={report} review={ordinaryPrReview} stored actions={report?.purposeReview ? (workspace ? workspaceActions : reportActions) : undefined} readCode={readCode} feedback={workspace && detail.id ? { reportId: detail.id, runtime } : undefined} /></div>
       {!report?.purposeReview ? reportActions : null}
       {copyFeedback?.detail === detail ? <p role={copyFeedback.state === "failed" ? "alert" : "status"}>{copyFeedback.state === "copied" ? t.reportCopied : t.copyFailed}</p> : null}
       {workspace

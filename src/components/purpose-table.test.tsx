@@ -24,7 +24,7 @@ const top=(h:string)=>h.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\
 it('shows every assessed purpose with its own change title and verdict, in stored order, before any detail',()=>{
  const r=review();expect(isPurposeReview(r)).toBe(true);const html=render(r),first=top(html);
  const order=['Reject unsupported formats | early','Retry failed jobs','Speed up parsing','Legacy flat purpose'].map(p=>first.indexOf(p));expect(order.every((n,i)=>n>0&&(i===0||n>order[i-1]))).toBe(true);
- for(const t of ['>Purpose</th>','>Change</th>','>Source fit</th>','Format gate before handler','Retry loop removed','Parser cache added','2 change descriptions','>Source aligned</span>','>Conflicts</span>','>Needs confirmation</span>'])expect(first).toContain(t);
+ for(const t of ['>Purpose</th>','>Change</th>','>Source fit</th>','Format gate before handler','Retry loop removed','Parser cache added','2 change descriptions in details','>Source aligned</span>','>Conflicts</span>','>Needs confirmation</span>'])expect(first).toContain(t);
  // Details are per row, collapsed with an associated keyboard control; nothing beyond the three columns is shown at first glance.
  for(const c of [A,B,C,D]){expect(html).toContain(`aria-expanded="false" aria-controls="purpose-row-${c}"`);expect(rowOf(html,c)).toMatch(/ hidden=""/);}
  for(const t of ['Unlisted or missing formats return 415.','When a list is configured.','Legacy condition','Counterevidence'])expect(first).not.toContain(t);
@@ -108,7 +108,7 @@ it('uses stored source-only status, including core success with outstanding requ
  r.clauses[0].sourceAssessment.excludedClaims=[{text:'Faster in production.',reason:'execution'}];
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),rows=purposeTableRows(r);
  expect(rows.map(x=>x.verdict[0])).toEqual(['fit','fit','partial','fit']); // E82 W3: an unconfirmed ancillary request no longer lowers a supported core
- expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).not.toContain('수집한 소스 기준');
+ expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).toContain('수집한 소스 기준');
  expect(rows[1].verdictNotes).toEqual([{kind:'ancillary',index:0,label:'부가 요청',text:'1건 확인되지 않음',complete:false}]);expect(top(html)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep the cancellation notice.');expect(formatPurposeReview(r,{part:'details'})).toContain('Faster in production.');
  expect(JSON.stringify(r)).toBe(before);
@@ -181,7 +181,7 @@ it('uses an older saved title or a neutral details fallback, without inventing a
  expect(purposeTableRows(r)[0].change).toBe(c.changeSummary.text);
  expect(rowOf(render(r),A)).toContain('Older saved title');expect(formatPurposeReview(r,{part:'details'})).toContain('Older saved title');
  delete c.changeSummary;expect(purposeTableRows(r)[0].change).toBe('Older saved title');
- c.readerPresentation.title=null;expect(purposeTableRows(r)[0].change).toBe('1 change description');
+ c.readerPresentation.title=null;expect(purposeTableRows(r)[0].change).toBe('1 change descriptions in details');
  expect(top(render(r))).not.toContain('Older full explanation.');expect(rowOf(render(r),A)).toContain('Older full explanation.');
  expect(purposeTableRows(r)[0].purpose).toBe(purpose);expect(purposeTableRows(r)[0].verdict).toEqual(['fit','Source aligned']);
 });
