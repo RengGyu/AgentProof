@@ -14,7 +14,7 @@ import {prepareTenantDetailReportForStorage} from './server-report-store';
 import {projectTenantPersistedReport,validateTenantPersistedReport} from './tenant-report-validation';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
-const env={OPENAI_API_KEY:'OPENAI_CANARY',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'};
+const env={AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'OPENAI_CANARY',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'};
 const req={stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one'}]}} as const;
 const signal=()=>new AbortController().signal;
 const output=(tokens=2)=>({model:'gpt-6-luna',status:'completed',usage:{input_tokens:100,output_tokens:tokens,total_tokens:100+tokens,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens_details:{reasoning_tokens:Math.min(tokens,6000)}},output:[{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}]});
@@ -83,7 +83,7 @@ it('runs Luna analysis then source-grounded Terra rows through the actual runtim
 
 it('requires only the actual OpenAI key and an explicit account contract, without fallback or a network call',async()=>{
  const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'},network=vi.fn();vi.stubGlobal('fetch',network);
- expect(()=>createRuntimePurposeOptions(input,{env:{...env,OPENAI_API_KEY:''},readCurrentInput:async()=>input})).toThrow();
+ expect(()=>createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:''},readCurrentInput:async()=>input})).toThrow();
  expect(()=>createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input})).not.toThrow();
  for(const confirmed of [undefined,'true','0']){
   const r=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:confirmed},readCurrentInput:async()=>input});

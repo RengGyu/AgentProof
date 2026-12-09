@@ -30,7 +30,7 @@ function fixture(delayed=false){
     throw Error('Unexpected network endpoint');
   });
   vi.stubGlobal('fetch',transport);
-  const runtime=createRuntimePurposeOptions(input,{env:{AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>input});
+  const runtime=createRuntimePurposeOptions(input,{env:{AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',privateGrant:identity,readCurrentInput:async()=>input});
   const open=(backend=runtime.localization!.backend,authorize=runtime.authorizePrivate!)=>createPurposeRepository(input,backend,{signal:new AbortController().signal,authorizePrivate:authorize});
   const inspect=(targetId:string)=>({kind:'inspect' as const,view:'source' as const,targetId,clauseId:'c',startLine:1,endLine:1,cursor:0,literal:''});
   return {state,input,grant,status,visible,transport,runtime,open,inspect,reset(){grant.mockClear();status.mockClear();visible.mockClear();transport.mockClear();}};

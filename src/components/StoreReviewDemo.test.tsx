@@ -28,8 +28,10 @@ it('discloses what a problem report collects and when it is removed, in both lan
 });
 it('grounds provider retention and training qualifications in direct official links', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  for (const url of ['https://developers.openai.com/api/docs/guides/your-data', 'https://openai.com/policies/services-agreement/', 'https://supabase.com/kb/faqs/platform/free-plan-backups', 'https://supabase.com/docs/guides/platform/backups']) expect(html).toContain(`href="${url}"`);
-  for (const text of ['OpenAI (United States)', 'unless the customer explicitly agrees', 'up to 30 days', 'does not guarantee OpenAI Zero Data Retention', 'automatic backups are not provided on the Free plan', '24 hours', '90-day', 'seven-day', 'Shared workspaces']) expect(html).toContain(text);
+  for (const url of ['https://platform.claude.com/docs/en/manage-claude/api-and-data-retention', 'https://supabase.com/kb/faqs/platform/free-plan-backups', 'https://supabase.com/docs/guides/platform/backups']) expect(html).toContain(`href="${url}"`);
+  for (const text of ['Claude API of Anthropic (United States)', 'never used for model training without express permission', 'up to 2 years', 'does not guarantee Anthropic Zero Data Retention', 'Anthropic (미국)의 Claude API', 'automatic backups are not provided on the Free plan', '24 hours', '90-day', 'seven-day', 'Shared workspaces']) expect(html).toContain(text);
+  // E85: OpenAI appears only in the dated change notes, not as a current processor.
+  expect(html.match(/OpenAI/g)).toHaveLength(2);
 });
 it('keeps native public policy and deletion links on the configured API origin', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy publicOrigin="https://preview.example/" onBack={() => undefined} />);

@@ -7,6 +7,7 @@ import Ajv from 'ajv';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
 import {analysisDiagnostic,analysisHash,nextAnalysisDiagnosticCall} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_ANALYSIS_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
 import {annotatePurposeFailure, purposeFailureDiagnostic, closedProviderFailure, closedProviderResponseMetadata, type PurposeFailurePhase} from './purpose-failure';
 import {paidPurposeGeneration} from './purpose-generation';
 import { normalizePaidUsage, PaidBudgetError, assertPaidAnalysisScope } from './paid-budget';
@@ -225,7 +226,7 @@ export function purposeProviderInput(request: PurposeProviderRequest) {
 /** Account/model/count/uncached-price contract must be confirmed by the caller before opt-in. */
 export const LUNA_PURPOSE_PROFILE = {model:'gpt-6-luna', effort:'high', maxOutputTokens:32_768, maxInputTokens:64_000} as const;
 export function createPurposeProvider(options: {
-    model: 'gpt-6.1-sol' | 'gpt-6-luna' | 'gpt-6.1-terra';
+    model: 'gpt-6.1-sol' | 'gpt-6-luna' | 'gpt-6.1-terra' | ClaudeModel;
     apiKey: string;
     contractConfirmed: boolean;
     generationRetry?:boolean;
@@ -264,14 +265,18 @@ export function createPurposeProvider(options: {
         const input = purposeProviderInput(request);
         const text = { format: { type: 'json_schema', name: final ? 'purpose_final_v1' : `purpose_${request.stage}_v1`, strict: true, schema: purposeWireSchema(schema) }, verbosity: 'low' };
         // Exact same input/schema/settings for counting and generation; freeze the JSON strings before I/O.
-        const fullProfile = options.model === LUNA_PURPOSE_PROFILE.model || options.model === 'gpt-6.1-terra';
-        const strictGeneration=options.generationRetry&&options.model===LUNA_PURPOSE_PROFILE.model;
-        const maxOutputTokens = fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
+        // Claude (E85) keeps the same prompt text and schema; only the transport, limits and usage fields differ.
+        const claude = isClaudeModel(options.model) ? options.model : null;
+        const fullProfile = options.model === LUNA_PURPOSE_PROFILE.model || options.model === 'gpt-6.1-terra' || Boolean(claude);
+        const strictGeneration=options.generationRetry&&(options.model===LUNA_PURPOSE_PROFILE.model||Boolean(claude));
+        const maxOutputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
+        const maxInputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxInputTokens : LUNA_PURPOSE_PROFILE.maxInputTokens;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
-        const countBody = JSON.stringify(common), generateBody = JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
+        const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:text.format.schema,maxOutputTokens}) : null;
+        const countBody = claudeBodies ? claudeBodies.countBody : JSON.stringify(common), generateBody = claudeBodies ? claudeBodies.generateBody : JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
         const requestHash=purposeHash(request),payloadHash=purposeHash(generateBody),observation=completionScope.getStore();
         if(observation&&(!observation.active||observation.expectedPayloadHash&&observation.expectedPayloadHash!==payloadHash))throw new Error('purpose_provider_assignment_conflict');
-        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` };
+        const headers = claude ? anthropicHeaders(options.apiKey) : { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` };
         // Match the existing operational analysis: purpose/final share its remaining 300s;
         // exploration still has its 60s call and 90s locate deadlines.
         const callerDeadline = fullProfile && request.flow === 'explore_final_v1' && (request.stage === 'purpose' || request.stage === 'assess');
@@ -288,14 +293,14 @@ export function createPurposeProvider(options: {
         phase='count';
         analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash({model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
         const t = performance.now();
-        const countHeaders=()=>fetchFn('https://api.openai.com/v1/responses/input_tokens',{method:'POST',headers,body:countBody,signal,redirect:'error'});
+        const countHeaders=()=>fetchFn(claude?ANTHROPIC_COUNT_URL:'https://api.openai.com/v1/responses/input_tokens',{method:'POST',headers,body:countBody,signal,redirect:'error'});
         const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());
         providerHTTPStatus=counted.status;
         const count = await boundedPurposeJson(counted, signal);
         const countMs = performance.now() - t;
         analysisDiagnostic('provider_count',counted.ok?'success':'failure',()=>({purposeStage:request.stage,counts:{call:diagnosticCall,status:counted.status,countMs,inputTokens:count.input_tokens},hashes:{common:analysisHash(countBody)}}));
-        if(!counted.ok)failureCode=closedProviderFailure(count);
-        if ((count.model !== undefined && count.model !== options.model) || !counted.ok || count.object !== 'response.input_tokens' || !Number.isSafeInteger(count.input_tokens) || count.input_tokens < 0 || count.input_tokens > LUNA_PURPOSE_PROFILE.maxInputTokens)
+        if(!counted.ok)failureCode=claude?closedAnthropicFailure(count):closedProviderFailure(count);
+        if (claude ? readAnthropicCount(counted.ok, count, maxInputTokens) === null : (count.model !== undefined && count.model !== options.model) || !counted.ok || count.object !== 'response.input_tokens' || !Number.isSafeInteger(count.input_tokens) || count.input_tokens < 0 || count.input_tokens > LUNA_PURPOSE_PROFILE.maxInputTokens)
             throw new Error('purpose_token_count_unavailable');
         await authorize();
         phase='budget'; providerHTTPStatus=null;
@@ -304,17 +309,17 @@ export function createPurposeProvider(options: {
         analysisDiagnostic('provider_budget','start',()=>({purposeStage:request.stage,counts:{call:diagnosticCall}}));
         // The pre-count only sizes the reservation. The provider's reported input is what is billed and settled,
         // so a different number is accepted as long as it stays inside the profile's input limit.
-        const overInput = (tokens: unknown) => typeof tokens !== 'number' || tokens > LUNA_PURPOSE_PROFILE.maxInputTokens;
+        const overInput = (tokens: unknown) => typeof tokens !== 'number' || tokens > maxInputTokens;
         const result = await paidPurposeGeneration({
-            stage:request.stage,model:options.model,signal,admission:{input:count.input_tokens,output:maxOutputTokens},
+            stage:request.stage,provider:claude?'anthropic':'openai',model:options.model,signal,admission:{input:count.input_tokens,output:maxOutputTokens},
             ...(callerDeadline?{deadlineSignal:signal}:{}),
-            ...(strictGeneration?{retryExposureCeiling:{input:LUNA_PURPOSE_PROFILE.maxInputTokens,output:maxOutputTokens}}:{}),
+            ...(strictGeneration?{retryExposureCeiling:{input:maxInputTokens,output:maxOutputTokens}}:{}),
             authorize:strictGeneration?authorize:()=>authorize(),
             fetchHeaders:async joined=>{
                 phase='transport';
                 transportStart=performance.now();
                 analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema)}}));
-                const response=await timeLocate('provider_transport',()=>fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers,body:generateBody,signal:joined,redirect:'error'}));
+                const response=await timeLocate('provider_transport',()=>fetchFn(claude?ANTHROPIC_MESSAGES_URL:'https://api.openai.com/v1/responses',{method:'POST',headers,body:generateBody,signal:joined,redirect:'error'}));
                 providerHTTPStatus=response.status;
                 return response;
             },
@@ -322,6 +327,12 @@ export function createPurposeProvider(options: {
                 try {
                     if(!response.ok)failureCode='purpose_provider_http';
                     const body=await timeLocate('provider_body',()=>boundedPurposeJson(response,joined));
+                    if(claude){
+                        providerResponse=closedProviderResponseMetadata(anthropicResponseMetadata(body));
+                        analysisDiagnostic('provider_generate',response.ok?'success':'failure',()=>({purposeStage:request.stage,counts:{call:diagnosticCall,status:response.status,transportMs:performance.now()-transportStart,inputTokens:body?.usage?.input_tokens,outputTokens:body?.usage?.output_tokens,reasoningTokens:null},hashes:{common:analysisHash(countBody),responseModel:analysisHash(body?.model)}}));
+                        if(!response.ok)failureCode=closedAnthropicFailure(body)??'purpose_provider_http';
+                        return {ok:response.ok,body};
+                    }
                     providerResponse=closedProviderResponseMetadata({status:body.status,incompleteReason:body.incomplete_details?.reason,inputTokens:body.usage?.input_tokens,outputTokens:body.usage?.output_tokens,totalTokens:body.usage?.total_tokens,cachedInputTokens:body.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body.usage?.output_tokens_details?.reasoning_tokens});
                     analysisDiagnostic('provider_generate',response.ok?'success':'failure',()=>({purposeStage:request.stage,counts:{call:diagnosticCall,status:response.status,transportMs:performance.now()-transportStart,inputTokens:body.usage?.input_tokens,outputTokens:body.usage?.output_tokens,reasoningTokens:body.usage?.output_tokens_details?.reasoning_tokens??null},hashes:{common:analysisHash(countBody),responseModel:analysisHash(body.model)}}));
                     if(!response.ok)failureCode=closedProviderFailure(body)??'purpose_provider_http';
@@ -330,6 +341,12 @@ export function createPurposeProvider(options: {
             },
             usage:r=>{
                 phase='usage';
+                if(claude){
+                    if(!r.ok){failureCode=closedAnthropicFailure(r.body)??'purpose_provider_http';return null;}
+                    const read=readAnthropicUsage(r.body,{model:claude,maxInputTokens,maxOutputTokens});
+                    failureCode=read.failureCode;
+                    return read.usage;
+                }
                 const u = r.body.usage, detail = u?.input_tokens_details;
                 failureCode=!r.ok?(closedProviderFailure(r.body)??'purpose_provider_http'):r.body.model!==options.model?'purpose_model_mismatch':overInput(u?.input_tokens)?'purpose_usage_unconfirmed':detail?.cached_tokens!==0||detail?.cache_write_tokens!==0?'purpose_cache_usage_unconfirmed':undefined;
                 if (!r.ok || r.body.model !== options.model || overInput(u?.input_tokens) || detail?.cached_tokens !== 0 || detail?.cache_write_tokens !== 0)
@@ -340,22 +357,23 @@ export function createPurposeProvider(options: {
                 return usage && usage.output <= maxOutputTokens && (total === undefined || total === usage.input + usage.output) && validDetail(u?.output_tokens_details?.reasoning_tokens,usage.output) ? usage : null;
             } });
         const b = result.body, u = b.usage, d = u?.input_tokens_details;
-        const usage = normalizePaidUsage('openai', u), known = result.ok && b.model === options.model && !overInput(u?.input_tokens) && d?.cached_tokens === 0 && d?.cache_write_tokens === 0 && Boolean(usage) && usage!.output <= maxOutputTokens && (u.total_tokens === undefined || u.total_tokens === usage!.input + usage!.output) && (u.output_tokens_details?.reasoning_tokens === undefined || Number.isSafeInteger(u.output_tokens_details.reasoning_tokens) && u.output_tokens_details.reasoning_tokens >= 0 && u.output_tokens_details.reasoning_tokens <= usage!.output);
-        options.onDiagnostic?.({ stage: request.stage, countMs, transportMs, budgetedCallMs: performance.now() - start, inputTokens: count.input_tokens, outputTokens: usage?.output ?? null, responseModel: typeof b.model === 'string' && /^gpt-[\w.-]+$/.test(b.model) ? b.model : null, usageKnown: known, payloadHash: purposeHash(generateBody) });
+        const claudeUsage = claude ? (result.ok ? readAnthropicUsage(b,{model:claude,maxInputTokens,maxOutputTokens}).usage : null) : null;
+        const usage = claude ? claudeUsage : normalizePaidUsage('openai', u), known = claude ? Boolean(claudeUsage) : result.ok && b.model === options.model && !overInput(u?.input_tokens) && d?.cached_tokens === 0 && d?.cache_write_tokens === 0 && Boolean(usage) && usage!.output <= maxOutputTokens && (u.total_tokens === undefined || u.total_tokens === usage!.input + usage!.output) && (u.output_tokens_details?.reasoning_tokens === undefined || Number.isSafeInteger(u.output_tokens_details.reasoning_tokens) && u.output_tokens_details.reasoning_tokens >= 0 && u.output_tokens_details.reasoning_tokens <= usage!.output);
+        options.onDiagnostic?.({ stage: request.stage, countMs, transportMs, budgetedCallMs: performance.now() - start, inputTokens: count.input_tokens, outputTokens: usage?.output ?? null, responseModel: typeof b.model === 'string' && /^(?:gpt|claude)-[\w.-]+$/.test(b.model) ? b.model : null, usageKnown: known, payloadHash: purposeHash(generateBody) });
         analysisDiagnostic('provider_budget','success',()=>({purposeStage:request.stage,usageKnown:known,counts:{call:diagnosticCall,budgetedCallMs:performance.now()-start,inputTokens:usage?.input??null,outputTokens:usage?.output??null}}));
         if (!known)
             throw new PaidBudgetError('purpose_usage_unconfirmed');
         // paidProviderCall has returned through successful app settlement, and
         // known excludes null-charge usage. Unsupported adapters cannot mint this proof.
-        if(observation?.active&&options.model===LUNA_PURPOSE_PROFILE.model&&!request.directReport&&(request.stage==='purpose'||request.stage==='assess')){
+        if(observation?.active&&(options.model===LUNA_PURPOSE_PROFILE.model||options.model===CLAUDE_ANALYSIS_PROFILE.model)&&!request.directReport&&(request.stage==='purpose'||request.stage==='assess')){
             completion={usageKnown:true,settlementConfirmed:true,requestHash,payloadHash};observation.completion=completion;
         }
         await authorize();
         phase='parse';
         return timeLocateSync('provider_parse',()=>{
-        if (b.status !== 'completed')
+        if (!claude && b.status !== 'completed')
             throw new Error('purpose_provider_incomplete');
-        const textOutput = purposeResponseText(b.output);
+        const textOutput = claude ? anthropicResponseText(b) : purposeResponseText(b.output);
         if (!textOutput.length || Buffer.byteLength(textOutput) > 256000) throw new Error('purpose_provider_schema');
         let parsed: unknown;
         try { parsed = JSON.parse(textOutput); }
@@ -378,7 +396,7 @@ export function createPurposeProvider(options: {
             if(error instanceof PaidBudgetError && error.code!=='purpose_usage_unconfirmed') {
                 failureCode=undefined; if(error.code!=='budget_call_timeout')phase='budget';
             }
-            annotatePurposeFailure(error,{stage:request.stage,phase,providerHTTPStatus,code:failureCode,...(providerResponse&&error instanceof Error&&error.message==='purpose_provider_incomplete'?{providerResponse}:{})});
+            annotatePurposeFailure(error,{stage:request.stage,phase,providerHTTPStatus,code:failureCode,...(providerResponse&&error instanceof Error&&(error.message==='purpose_provider_incomplete'||isClaudeModel(options.model)&&error.message==='purpose_provider_refusal')?{providerResponse}:{})});
             analysisDiagnostic(phase==='count'?'provider_count':['budget','usage'].includes(phase)?'provider_budget':'provider_generate','failure',()=>({purposeStage:request.stage,counts:{call:diagnosticCall},failure:purposeFailureDiagnostic(error)}));
             throw error;
         } finally {deadline?.dispose();}

@@ -1,0 +1,226 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {createRuntimePurposeOptions} from './purpose-runtime';
+import {createPurposeProvider,LUNA_PURPOSE_PROFILE} from './purpose-provider';
+import {TERRA_READER_PROFILE} from './purpose-reader-writing';
+import {assessPurpose} from './purpose-assessment';
+import {generateVerificationReportV2FromInput} from './verifier';
+import {capturePurposeDiffIndex} from './purpose-github';
+import {purposeRuntimeFetch} from './test-support/purpose-runtime-fixture';
+import {withPaidAnalysis} from './paid-budget';
+import {purposeFailureDiagnostic} from './purpose-failure';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
+
+afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
+const env={ANTHROPIC_API_KEY:'ANTHROPIC_CANARY',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1'};
+const req={stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one'}]}} as const;
+const signal=()=>new AbortController().signal;
+const prices={
+ 'anthropic/claude-haiku-5-5':{inputUsdPerMillion:'0.1',outputUsdPerMillion:'0.5',callReserveKrw:'100',source:'https://platform.claude.com/docs/en/about-claude/pricing'},
+ 'anthropic/claude-sonnet-5-5':{inputUsdPerMillion:'2',outputUsdPerMillion:'10',callReserveKrw:'500',source:'https://platform.claude.com/docs/en/about-claude/pricing'},
+};
+const message=(options:{model?:string;tokens?:number;stop?:string;text?:string;cacheRead?:number;input?:number}={})=>({id:'msg_fixture',type:'message',role:'assistant',model:options.model??'claude-haiku-5-5',stop_reason:options.stop??'end_turn',
+ content:[{type:'thinking',thinking:'PRIVATE_THINKING_CANARY',signature:'sig'},{type:'text',text:options.text??'{"goals":[],"ambiguities":[]}'}],
+ usage:{input_tokens:options.input??100,output_tokens:options.tokens??2,cache_read_input_tokens:options.cacheRead??0,cache_creation_input_tokens:0}});
+function remoteBudget(){
+ const actions:any[]=[];
+ vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.fixture');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','SERVICE_CANARY');
+ vi.stubGlobal('fetch',vi.fn(async(_u,init)=>{const b=JSON.parse(String(init?.body));actions.push(b);return Response.json({allowed:true,...(b.p_action==='config'?{config:{timeZone:'UTC',krwPerUsd:'1500',validUntil:'2099-01-01T00:00:00Z',prices}}:{})});}));
+ return actions;
+}
+function provider(responses:Response[],count=100){
+ const calls:any[]=[];
+ const fetchFn=vi.fn(async(url,init)=>{calls.push({url:String(url),headers:init?.headers,body:JSON.parse(String(init?.body))});return String(url)===ANTHROPIC_COUNT_URL?Response.json({input_tokens:count}):responses.shift()!;});
+ return {calls,fetchFn,p:createPurposeProvider({model:'claude-haiku-5-5',apiKey:env.ANTHROPIC_API_KEY,contractConfirmed:true,generationRetry:true,fetchFn})};
+}
+/** Speaks the Claude wire to the runtime and the existing OpenAI-shaped fixture underneath, so the same fixture proposals drive both routes. */
+function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={}):typeof fetch {
+ return async(target,init)=>{
+  const u=String(target);
+  if(/^https:\/\/budget\.fixture\//.test(u)){
+   const response=await inner(target,init),body=await response.json();
+   if(body.config)body.config.prices={...body.config.prices,...prices};
+   return Response.json(body,{status:response.status});
+  }
+  if(u!==ANTHROPIC_COUNT_URL&&u!==ANTHROPIC_MESSAGES_URL)return inner(target,init);
+  const body=JSON.parse(String(init?.body)),count=u===ANTHROPIC_COUNT_URL;requests.push({url:u,body,count,headers:init?.headers});
+  const openai={model:body.model,input:[{role:'developer',content:body.system},...body.messages],text:{format:{type:'json_schema',strict:true,schema:body.output_config.format.schema}}};
+  const response=await inner(count?'https://api.openai.com/v1/responses/input_tokens':'https://api.openai.com/v1/responses',{method:'POST',body:JSON.stringify(openai)});
+  const out=await response.json();
+  if(count)return Response.json({input_tokens:out.input_tokens});
+  return Response.json(message({model:body.model,text:out.output[0].content[0].text,...(body.model===CLAUDE_WRITER_PROFILE.model?writer:{})}));
+ };
+}
+
+it('selects Claude by default and keeps GPT behind AGENTPROOF_PURPOSE_PROVIDER=openai',()=>{
+ expect(purposeProviderFamily({})).toBe('anthropic');
+ expect(purposeProviderFamily({AGENTPROOF_PURPOSE_PROVIDER:'anthropic'})).toBe('anthropic');
+ expect(purposeProviderFamily({AGENTPROOF_PURPOSE_PROVIDER:' OpenAI '})).toBe('openai');
+ const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'};
+ // A GPT key alone no longer starts analysis on the default route, and a Claude key alone does not start the GPT route.
+ expect(()=>createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY'},readCurrentInput:async()=>input})).toThrow();
+ expect(()=>createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_PURPOSE_PROVIDER:'openai'},readCurrentInput:async()=>input})).toThrow();
+ expect(()=>createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input})).not.toThrow();
+});
+
+it('requires the Anthropic account contract switch for both analysis and writing, without a network call',async()=>{
+ const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'},network=vi.fn();vi.stubGlobal('fetch',network);
+ for(const confirmed of [undefined,'true','0']){
+  const r=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:confirmed,AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:async()=>input});
+  await expect(withPaidAnalysis('claude-missing-contract',()=>r.provider!(req,signal()))).rejects.toThrow('purpose_account_contract_unconfirmed');
+  const {writerComparisonCases}=await import('../../scripts/purpose-writer-comparison-fixtures');await expect(withPaidAnalysis('claude-missing-writer-contract',()=>r.readerWriter!(writerComparisonCases()[0].analysis,signal()))).rejects.toThrow('purpose_account_contract_unconfirmed');
+ }
+ expect(network).not.toHaveBeenCalled();
+});
+
+it('runs Haiku analysis then Sonnet rows through the actual runtime with the same instructions as the GPT route',async()=>{
+ const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
+ const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});options.dualJudgment=false; // single-sample path under test
+ const result=await withPaidAnalysis('runtime-claude',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ const generation=requests.filter(r=>!r.count),analysis=generation.slice(0,-1),writer=generation.at(-1);
+ expect(analysis.map(r=>JSON.parse(r.body.messages[0].content).stage)).toEqual(['purpose','locate','locate','assess']);
+ expect(requests.filter(r=>r.count)).toHaveLength(5);
+ for(const r of requests)expect(r.headers).toMatchObject({'x-api-key':'ANTHROPIC_CANARY','anthropic-version':ANTHROPIC_VERSION});
+ for(const {body} of analysis){
+  expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:32768,thinking:{type:'adaptive'},output_config:{effort:'high',format:{type:'json_schema'}}});
+  expect(body.messages).toHaveLength(1);expect(typeof body.system).toBe('string');
+  expect(JSON.stringify(body)).not.toMatch(/cache_control|"maximum"|"minimum"|"maxItems"/);
+ }
+ expect(writer.body).toMatchObject({model:CLAUDE_WRITER_PROFILE.model,max_tokens:32768,output_config:{effort:'high'}});
+ // The count body is the generation body without max_tokens.
+ const counts=requests.filter(r=>r.count);
+ for(const [i,{body}] of generation.entries()){const {max_tokens,...rest}=body;expect(max_tokens).toBe(32768);expect(counts[i].body).toEqual(rest);}
+ expect(result.report.purposeReview?.clauses[0]).toMatchObject({implementation:'supports',purpose:'대기 중인 작업 유지',readerRow:{change:{text:'대기 중인 작업을 완료할 때까지 유지합니다.'}}});
+ expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
+ const settled=actions.filter(a=>a.p_action==='settle');
+ expect(settled).toHaveLength(5);
+ // Haiku 100/2 tokens: ceil((100*0.1+2*0.5)*1500/1000); Sonnet 100/2 tokens: ceil((100*2+2*10)*1500/1000), in milli-won.
+ expect(settled.slice(0,4).map(a=>a.p_charge)).toEqual(Array(4).fill(Math.ceil((100*.1+2*.5)*1500/1000)));
+ expect(settled[4].p_charge).toBe(Math.ceil((100*2+2*10)*1500/1000));
+ expect(JSON.stringify(result.report)).not.toContain('PRIVATE_THINKING_CANARY');
+});
+
+it('sends the same system text, user turn and schema to Claude as the GPT route sends as developer and user input',async()=>{
+ remoteBudget();const gpt:any[]=[],claude:any[]=[];
+ const luna=createPurposeProvider({model:LUNA_PURPOSE_PROFILE.model,apiKey:'k',contractConfirmed:true,fetchFn:vi.fn(async(url,init)=>{const body=JSON.parse(String(init?.body));gpt.push(body);return Response.json(String(url).endsWith('/input_tokens')?{object:'response.input_tokens',model:'gpt-6-luna',input_tokens:100}:{model:'gpt-6-luna',status:'completed',usage:{input_tokens:100,output_tokens:2,total_tokens:102,input_tokens_details:{cached_tokens:0,cache_write_tokens:0},output_tokens_details:{reasoning_tokens:1}},output:[{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}]});})});
+ const prices2={...prices,'openai/gpt-6-luna':{inputUsdPerMillion:'0.1',outputUsdPerMillion:'0.5',callReserveKrw:'100',source:'https://developers.openai.com/api/docs/models/gpt-6-luna'}};
+ vi.stubGlobal('fetch',vi.fn(async(_u,init)=>{const b=JSON.parse(String(init?.body));return Response.json({allowed:true,...(b.p_action==='config'?{config:{timeZone:'UTC',krwPerUsd:'1500',validUntil:'2099-01-01T00:00:00Z',prices:prices2}}:{})});}));
+ const {p,calls}=provider([Response.json(message())]);
+ await withPaidAnalysis('gpt-shape',()=>luna(req,signal()));await withPaidAnalysis('claude-shape',()=>p(req,signal()));
+ claude.push(...calls.map(c=>c.body));
+ const g=gpt.at(-1),c=claude.at(-1);
+ expect(c.system).toBe(g.input.filter((m:any)=>m.role==='developer').map((m:any)=>m.content).join('\n\n'));
+ expect(c.messages).toEqual(g.input.filter((m:any)=>m.role==='user'));
+ expect(c.output_config.format.schema).toEqual(anthropicWireSchema(g.text.format.schema));
+});
+
+it.each([6001,32768])('admits and settles the 32768 output cap for Haiku output %s, thinking included in output',async tokens=>{
+ const actions=remoteBudget(),{p,calls}=provider([Response.json(message({tokens}))]);
+ expect(await withPaidAnalysis('claude-cap-'+tokens,()=>p(req,signal()))).toEqual({goals:[],ambiguities:[]});
+ expect(calls.map(c=>c.url)).toEqual([ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL]);
+ expect(actions.find(a=>a.p_action==='settle').p_charge).toBe(Math.ceil((100*.1+tokens*.5)*1500/1000));
+});
+
+it.each([
+ ['overflow',message({tokens:32769}),'purpose_usage_unconfirmed'],
+ ['cache',message({cacheRead:1}),'purpose_cache_usage_unconfirmed'],
+ ['model',message({model:'claude-sonnet-5-5'}),'purpose_model_mismatch'],
+ ['input',message({input:80001}),'purpose_usage_unconfirmed'],
+] as const)('keeps unknown usage reserved and rejects %s without retry',async(_kind,raw,code)=>{
+ const actions=remoteBudget(),{p,calls}=provider([Response.json(raw)]);let error;
+ try{await withPaidAnalysis('claude-invalid-'+_kind,()=>p(req,signal()));}catch(e){error=e;}
+ expect(purposeFailureDiagnostic(error)).toMatchObject({code});
+ expect(calls).toHaveLength(2);expect(actions.find(a=>a.p_action==='settle').p_charge).toBeNull();expect(actions.at(-1).p_action).toBe('close');
+});
+
+it('settles a refusal as billed usage, reports purpose_provider_refusal and never parses it',async()=>{
+ const actions=remoteBudget(),{p}=provider([Response.json(message({stop:'refusal',text:'{"goals":[],"ambiguities":[]}'}))]);let error;
+ try{await withPaidAnalysis('claude-refusal',()=>p(req,signal()));}catch(e){error=e;}
+ expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'purpose',phase:'parse',code:'purpose_provider_refusal',providerResponse:{status:'incomplete',incompleteReason:'content_filter'}});
+ expect(actions.find(a=>a.p_action==='settle').p_charge).toBe(Math.ceil((100*.1+2*.5)*1500/1000));
+});
+
+it('reports max_tokens as purpose_provider_incomplete with closed metadata and no thinking text',async()=>{
+ remoteBudget();const {p}=provider([Response.json(message({stop:'max_tokens'}))]);let error;
+ try{await withPaidAnalysis('claude-incomplete',()=>p(req,signal()));}catch(e){error=e;}
+ expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'purpose',phase:'parse',code:'purpose_provider_incomplete',providerHTTPStatus:200,providerResponse:{status:'incomplete',incompleteReason:'max_output_tokens',outputTokens:2}});
+ expect(JSON.stringify(purposeFailureDiagnostic(error))).not.toContain('PRIVATE_THINKING_CANARY');
+});
+
+it('retries one 529 overloaded generation and settles only the answered call',async()=>{
+ const overloaded=()=>Response.json({type:'error',error:{type:'overloaded_error',message:'PRIVATE_MESSAGE_CANARY'}},{status:529});
+ const actions=remoteBudget(),{p,calls}=provider([overloaded(),Response.json(message())]);
+ expect(await withPaidAnalysis('claude-529',()=>p(req,signal()))).toEqual({goals:[],ambiguities:[]});
+ expect(calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL)).toHaveLength(2);
+ expect(actions.filter(a=>a.p_action==='settle').map(a=>a.p_charge).filter(c=>c!==null&&c!==0)).toEqual([Math.ceil((100*.1+2*.5)*1500/1000)]);
+});
+
+it('maps Anthropic error types to the existing closed provider codes without reading the message',()=>{
+ const e=(type:string,details?:object)=>({type:'error',error:{type,message:'PRIVATE_MESSAGE_CANARY',...(details?{details}:{})}});
+ expect(closedAnthropicFailure(e('billing_error'))).toBe('provider_credit_balance_exhausted');
+ expect(closedAnthropicFailure(e('rate_limit_error',{error_code:'enforced_spend_limit_reached'}))).toBe('provider_insufficient_quota');
+ expect(closedAnthropicFailure(e('authentication_error'))).toBe('provider_invalid_api_key');
+ expect(closedAnthropicFailure(e('permission_error'))).toBe('provider_invalid_api_key');
+ expect(closedAnthropicFailure(e('not_found_error'))).toBe('provider_model_not_found');
+ expect(closedAnthropicFailure(e('rate_limit_error'))).toBe('provider_rate_limit_exceeded');
+ expect(closedAnthropicFailure(e('invalid_request_error'))).toBe('provider_invalid_request_error');
+ expect(closedAnthropicFailure(e('overloaded_error'))).toBeUndefined();
+ expect(closedAnthropicFailure(null)).toBeUndefined();
+});
+
+it('rejects an unconfirmed count before any paid generation',async()=>{
+ remoteBudget();
+ for(const count of [80001,-1]){const {p,calls}=provider([],count);await expect(withPaidAnalysis('claude-count-'+count,()=>p(req,signal()))).rejects.toThrow('purpose_token_count_unavailable');expect(calls).toHaveLength(1);}
+ expect(readAnthropicCount(false,{input_tokens:5},80000)).toBeNull();
+ expect(readAnthropicCount(true,{input_tokens:5},80000)).toBe(5);
+});
+
+it('strips only the schema keywords Claude rejects and keeps the rest of the wire schema',()=>{
+ const schema={type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',minItems:2,maxItems:3,items:{type:'integer',minimum:0,maximum:9}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',maxItems:0,items:{type:'string',enum:['x']}}}};
+ expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer'}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',items:{type:'string',enum:['x']}}}});
+});
+
+it('moves developer text to system without changing it and requires a user turn at both ends',()=>{
+ expect(anthropicMessages([{role:'developer',content:'D1'},{role:'user',content:'U1'}])).toEqual({system:'D1',messages:[{role:'user',content:'U1'}]});
+ expect(()=>anthropicMessages([{role:'developer',content:'D1'}])).toThrow('purpose_provider_schema');
+ expect(()=>anthropicMessages([{role:'user',content:'U'},{role:'assistant',content:'A'}])).toThrow('purpose_provider_schema');
+ expect(()=>anthropicMessages([{role:'tool',content:'T'},{role:'user',content:'U'}])).toThrow('purpose_provider_schema');
+ const {countBody,generateBody}=anthropicBodies({model:'claude-haiku-5-5',effort:'high',input:[{role:'developer',content:'D'},{role:'user',content:'U'}],wireSchema:{type:'object'},maxOutputTokens:32768});
+ expect(JSON.parse(generateBody)).toEqual({...JSON.parse(countBody),max_tokens:32768});
+});
+
+it('reads only text after thinking and rejects refusal, truncation and unknown blocks',()=>{
+ expect(anthropicResponseText(message({text:'{"a":1}'}))).toBe('{"a":1}');
+ expect(()=>anthropicResponseText(message({stop:'refusal'}))).toThrow('purpose_provider_refusal');
+ expect(()=>anthropicResponseText(message({stop:'max_tokens'}))).toThrow('purpose_provider_incomplete');
+ expect(()=>anthropicResponseText({...message(),content:[{type:'tool_use',id:'x',name:'y',input:{}}]})).toThrow('purpose_provider_schema');
+ expect(readAnthropicUsage(message(),{model:'claude-haiku-5-5',maxInputTokens:80000,maxOutputTokens:32768})).toEqual({usage:{input:100,output:2}});
+});
+
+it('keeps the profiles in step with the GPT route limits',()=>{
+ expect(CLAUDE_ANALYSIS_PROFILE).toMatchObject({model:'claude-haiku-5-5',effort:'high',maxOutputTokens:LUNA_PURPOSE_PROFILE.maxOutputTokens});
+ expect(CLAUDE_WRITER_PROFILE).toMatchObject({model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:TERRA_READER_PROFILE.maxOutputTokens});
+});
+
+it.each([
+ ['refusal',{stop:'refusal'},'purpose_provider_refusal',Math.ceil((100*2+2*10)*1500/1000)],
+ ['model',{model:'claude-haiku-5-5'},'purpose_model_mismatch',null],
+] as const)('fails closed on a Sonnet writer %s with an exact ledger',async(_kind,writer,code,charge)=>{
+ const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
+ const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,writer));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ let report:any,error:unknown;
+ try{report=(await withPaidAnalysis('claude-writer-'+_kind,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options))).report;}catch(e){error=e;}
+ const settled=actions.filter(a=>a.p_action==='settle');
+ expect(settled).toHaveLength(5);expect(settled[4].p_charge).toBe(charge);
+ expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-sonnet-5-5');
+ const outcome=error?{code:purposeFailureDiagnostic(error)?.code}:{readerWriting:report.purposeReview?.readerWriting,fallbacks:report.purposeReview?.completionFallbacks};
+ if(error)expect(outcome).toEqual({code});else expect(outcome.readerWriting).toBeUndefined();
+ expect(JSON.stringify({report,error:error?purposeFailureDiagnostic(error):null})).not.toContain('PRIVATE_THINKING_CANARY');
+});

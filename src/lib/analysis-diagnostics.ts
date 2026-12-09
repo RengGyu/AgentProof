@@ -14,7 +14,7 @@ export interface AnalysisDiagnosticData {
  localizationInvalid?: {reason:string;hash:string;proposal:string};
  hashes?: Partial<Record<typeof hashKeys[number],string>>;
  counts?: Partial<Record<typeof countKeys[number],number|null>>;
- locale?: 'en'|'ko'; model?: 'gpt-6-luna'|'gpt-6.1-sol'|'gpt-6.1-terra'|'deepseek-flash'; effort?: 'medium'|'high';
+ locale?: 'en'|'ko'; model?: 'gpt-6-luna'|'gpt-6.1-sol'|'gpt-6.1-terra'|'deepseek-flash'|'claude-haiku-5-5'|'claude-sonnet-5-5'; effort?: 'medium'|'high';
  purposeStage?: 'purpose'|'locate'|'assess'|'check';
  reason?: 'continue'|'selected'|'budget'|'unresolved'|'available'|'unavailable'|'rejected'|'metadata_only'|'complete'|'partial'|'unknown';
  usageKnown?: boolean; reportCreatedAt?:string;
@@ -42,7 +42,7 @@ export function analysisDiagnostic(stage:Stage,outcome:Outcome,build:()=>Analysi
   if(s.dropped)counts.droppedEvents=s.dropped;
   clean.hashes=hashes;clean.counts=counts;
   if(['en','ko'].includes(data.locale!))clean.locale=data.locale;
-  if(['gpt-6-luna','gpt-6.1-sol','gpt-6.1-terra','deepseek-flash'].includes(data.model!))clean.model=data.model;
+  if(['gpt-6-luna','gpt-6.1-sol','gpt-6.1-terra','deepseek-flash','claude-haiku-5-5','claude-sonnet-5-5'].includes(data.model!))clean.model=data.model;
   if(['medium','high'].includes(data.effort!))clean.effort=data.effort;
   if(['purpose','locate','assess','check'].includes(data.purposeStage!))clean.purposeStage=data.purposeStage;
   if(['continue','selected','budget','unresolved','available','unavailable','rejected','metadata_only','complete','partial','unknown'].includes(data.reason!))clean.reason=data.reason;

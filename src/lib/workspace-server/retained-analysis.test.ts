@@ -155,7 +155,7 @@ it('does not widen detailed operator diagnostics to a consented private dashboar
 });
 
 it('runs mandatory Luna purpose and the source-grounded Terra row writer from the real paid entry, and reopens the same safe explanation in the authenticated API/UI',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
  enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');
@@ -170,7 +170,7 @@ it('runs mandatory Luna purpose and the source-grounded Terra row writer from th
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it.each(['model','quote','usage','sha','locate'] as const)('does not persist a blank success or retry when purpose %s fails',async failure=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const diagnostic=vi.spyOn(console,'warn').mockImplementation(()=>{});
  const requests:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure,onRequest:(body,count)=>requests.push({body,count})}));const response=await generate();const body=await response.json();
  if(failure==='locate'){
@@ -258,7 +258,7 @@ it.each([
 });
 
 it.each(['implicit','partial'] as const)('completes normal Luna entry with retained-source %s finish, once and persists the same safe purpose',async finish=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{finish,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);expect(body.persistence.status).toBe('saved');expect(body.report.purposeReview.clauses[0].changeDescriptions[0].text).toBe('The changed source retains pending work.');
  expect(body.report.purposeAssessmentSummary.limitations).toContain(finish==='implicit'?'localization_finish_implicit':'localization_selection_partial');
@@ -269,7 +269,7 @@ it.each(['implicit','partial'] as const)('completes normal Luna entry with retai
 });
 
 it.each(['test_only','quote_only','ref_only','observation_refs','partial_hunk'] as const)('round-trips common %s content through actual POST/compiler/source/store/authAPI/UI/export',async variant=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{variant,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status).toBe(200);expect(body.persistence.status).toBe('saved');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview).toEqual(body.report.purposeReview);
@@ -287,7 +287,7 @@ it.each(['test_only','quote_only','ref_only','observation_refs','partial_hunk'] 
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it('stores and reopens model execution prose without turning it into a server execution receipt',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],actions:any[]=[];vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{failure:'execution',onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();expect(response.status).toBe(200);expect(body.persistence.status).toBe('saved');
  const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();
@@ -302,17 +302,17 @@ it('stores and reopens model execution prose without turning it into a server ex
  expect((await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`))).status).toBe(401);
 });
 it.each(['ci','body'] as const)('static freshness distinguishes %s changes without changing execution records',async freshness=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{freshness}));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{freshness}));
  const response=await generate();expect(response.status).toBe(freshness==='ci'?200:503);expect(rows.length).toBe(freshness==='ci'?1:0);if(freshness==='ci')expect((await response.json()).report.testing.ciStatus).toBe('unknown');
 });
 it('never saves a purpose-free deterministic fallback after final runtime validation',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py'));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py'));
  const validation=await import('../report-runtime-validation'),original=validation.resolveRuntimeReportValidation;
  vi.spyOn(validation,'resolveRuntimeReportValidation').mockImplementation((input:any)=>{if(input.report?.purposeReview){const {purposeReview:_r,purposeAssessment:_a,purposeAssessmentSummary:_s,...base}=input.report;return {valid:true,report:base,usedDeterministicFallback:true};}return original(input);});
  const response=await generate();expect(response.status).toBe(503);expect((await response.json()).code).toBe('purpose_unavailable');expect(rows).toHaveLength(0);
 });
 it('preserves valid non-ASCII source locations with encoded exact-SHA links and rejects forged location/authority',async()=>{
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();const path='src/한글 test.py';vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo',path));
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();const path='src/한글 test.py';vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo',path));
  const response=await generate(),body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);const reopened=await(await GET(new Request(`http://localhost/api/dashboard/reports?id=${body.persistence.id}`,{headers:{cookie}}))).json();expect(reopened.report.purposeReview.references[0].path).toBe(path);
  const {buildDashboardPrEvidenceReview,purposeReferenceUrl}=await import('../pr-evidence-review'),{isPurposeReviewForSummary}=await import('../purpose-summary'),view=buildDashboardPrEvidenceReview({...reopened,repositoryFullName:'owner/repo'})!;
  expect(purposeReferenceUrl(view,view.purposeReview!.references[0])).toBe(`https://github.com/owner/repo/blob/${head}/src/${encodeURIComponent('한글 test.py')}#L1`);
@@ -323,7 +323,7 @@ it('preserves valid non-ASCII source locations with encoded exact-SHA links and 
 async function enablePrivatePurposeFixture(){
  privateFixture=true;clearTenantRepositoryGrantsForTests();
  await createTenantRepositoryGrant({tenantId,installationId:42,repositoryId:9,repositoryFullName:'owner/repo',enabled:true,analysisEnabled:true,saveReportsEnabled:true,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:PRIVATE_ANALYSIS_CONSENT_VERSION});
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
 }
 it('reuses persisted private consent for two purpose analyses and owner-only stored API/UI with no raw source/share prose',async()=>{
  await enablePrivatePurposeFixture();const requests:any[]=[],actions:any[]=[];
@@ -351,7 +351,7 @@ it.each(['admission','final','save'] as const)('denies private grant revocation 
 });
 it('does not use request consent booleans as server authority for unconsented private purpose',async()=>{
  privateFixture=true;clearTenantRepositoryGrantsForTests();await createTenantRepositoryGrant({tenantId,installationId:42,repositoryId:9,repositoryFullName:'owner/repo',enabled:true,analysisEnabled:false,saveReportsEnabled:true,commentEnabled:false,repositoryPrivate:true});
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');
  const response=await generate(request({prUrl:url,privateConsent:true,providerRetentionApproved:true}));expect(response.status).not.toBe(200);expect(calls.some(u=>u.startsWith('https://api.openai.com/'))).toBe(false);expect(rows).toHaveLength(0);
 });
 
@@ -361,7 +361,7 @@ it.each([false,true])('freezes the server language through purpose/final, signed
  const setting=await PATCH(new Request('http://localhost/api/tenants/repositories',{method:'PATCH',headers:{origin:'http://localhost',cookie,'content-type':'application/json'},body:JSON.stringify({installationId:42,repositoryId:9,settings:{reportLanguage:'ko'}})}));
  expect(setting.status).toBe(200);expect((await setting.json()).repository.reportLanguage).toBe('ko');
  reportLanguage=(await listTenantRepositoryGrants({tenantId}))[0].reportLanguage!;
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>{requests.push({body,count});if(!count)reportLanguage='en';}}));
  const response=await generate();const body=await response.json();expect(response.status,JSON.stringify(body)).toBe(200);
@@ -387,7 +387,7 @@ it.each([false,true])('freezes the server language through purpose/final, signed
 
 it('uses the same server repository language for mobile analysis without a client locale override',async()=>{
  const {createTenantAuthSessionForMobileMember}=await import('../tenant-auth');cookie=(await createTenantAuthSessionForMobileMember({tenantId,memberId:'github:123'})).sessionCookie;sessionSource='mobile';
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();reportLanguage='ko';const requests:any[]=[];
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();reportLanguage='ko';const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count})}));
  const token=decodeURIComponent(cookie.split(';')[0].split('=').slice(1).join('='));
  const response=await POST(new Request('http://localhost/api/mobile/analyze',{method:'POST',headers:{authorization:`Bearer apm_${token}`,'content-type':'application/json'},body:JSON.stringify({prUrl:url})}),'mobile');const body=await response.json();
@@ -479,7 +479,7 @@ it('correlates two same-PR saves and authenticated reread by stored DTO hash whi
 
 it.each([false,true])('rejects retained Saved reports OFF before count/model/budget work (private=%s)',async privateRepo=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  saveDisabled=true;const requests:any[]=[],actions:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p)}));
  const response=await generate(),body=await response.json();
@@ -488,7 +488,7 @@ it.each([false,true])('rejects retained Saved reports OFF before count/model/bud
 });
 it.each([[false,'save_off'],[false,'revoked'],[true,'save_off'],[true,'revoked']] as const)('rechecks retained grant after generation and never saves after %s/%s',async(privateRepo,change)=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  const requests:any[]=[],actions:any[]=[];vi.spyOn(console,'warn').mockImplementation(()=>{});
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count}),onBudget:p=>actions.push(p),afterFinal:()=>{if(change==='save_off')saveDisabled=true;else grantRevoked=true;}}));
  const response=await generate(),body=await response.json();
@@ -498,7 +498,7 @@ it.each([[false,'save_off'],[false,'revoked'],[true,'save_off'],[true,'revoked']
 });
 it.each([false,true])('keeps non-retained purpose analysis separate from Saved reports OFF (private=%s)',async privateRepo=>{
  if(privateRepo)await enablePrivatePurposeFixture();
- else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
+ else{vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();}
  saveDisabled=true;const requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(fetch,'owner/repo','queue.py',{privateRepository:privateRepo,onRequest:(body,count)=>requests.push({body,count})}));
  const response=await POST(request()),body=await response.json();
@@ -508,7 +508,7 @@ it.each([false,true])('keeps non-retained purpose analysis separate from Saved r
 
 it.each(['en','ko'] as const)('retains cited hierarchy from actual entry to signed store/auth GET and all owner exports in %s',async locale=>{
  reportLanguage=locale;
- vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
+ vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','fixture-model-secret');vi.stubEnv('DEEPSEEK_API_KEY','fixture-deepseek-secret');enablePurposeBudgetFixture();
  const requests:any[]=[],model=purposeRuntimeFetch(fetch,'owner/repo','queue.py',{onRequest:(body,count)=>requests.push({body,count})});
  vi.stubGlobal('fetch',async(u:any,init:any)=>{
   const response=await model(u,init);

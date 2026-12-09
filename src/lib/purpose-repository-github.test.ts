@@ -359,7 +359,7 @@ it('emits the bounded timing contract from the normal runtime without verbose an
     vi.stubGlobal('fetch', f);
     const correlation = '12de46cf-1155-4284-b387-088f5ee38930';
     const options = createRuntimePurposeOptions(input, {
-        env: { OPENAI_API_KEY: 'PRIVATE_KEY_CANARY' }, requestCorrelation: correlation,
+        env: { AGENTPROOF_PURPOSE_PROVIDER: 'openai', OPENAI_API_KEY: 'PRIVATE_KEY_CANARY' }, requestCorrelation: correlation,
         token: 'PRIVATE_TOKEN_CANARY', readCurrentInput: async () => input,
     });
     await options.localization!.backend.manifest('head', head, signal());

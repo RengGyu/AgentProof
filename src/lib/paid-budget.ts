@@ -94,11 +94,11 @@ export function calculateUsageMilliKrw(usage:PaidUsage,price:Price,fx:string):nu
   return safeNumber(ceilDivide((BigInt(usage.input)*input+BigInt(usage.output)*output)*decimal(fx,3),1_000_000_000_000n));
 }
 function token(value:unknown):value is number { return typeof value==='number' && Number.isSafeInteger(value) && value>=0; }
-/** Gemini total already includes thoughts; OpenAI output already includes reasoning. */
-export function normalizePaidUsage(provider:'google'|'openai'|'typesafe',raw:unknown):PaidUsage|null {
+/** Gemini total already includes thoughts; OpenAI output already includes reasoning; Claude output already includes thinking. */
+export function normalizePaidUsage(provider:'google'|'openai'|'typesafe'|'anthropic',raw:unknown):PaidUsage|null {
   if(!raw || typeof raw!=='object')return null;
   const u=raw as Record<string,unknown>;
-  if(provider==='openai'||provider==='typesafe')return token(u.input_tokens)&&token(u.output_tokens)?{input:u.input_tokens,output:u.output_tokens}:null;
+  if(provider==='openai'||provider==='typesafe'||provider==='anthropic')return token(u.input_tokens)&&token(u.output_tokens)?{input:u.input_tokens,output:u.output_tokens}:null;
   if(!token(u.promptTokenCount)||!token(u.candidatesTokenCount)||!token(u.totalTokenCount))return null;
   const output=u.totalTokenCount-u.promptTokenCount;
   if(output<u.candidatesTokenCount || (u.thoughtsTokenCount!==undefined && (!token(u.thoughtsTokenCount)||output!==u.candidatesTokenCount+u.thoughtsTokenCount)) || (u.toolUsePromptTokenCount!==undefined && u.toolUsePromptTokenCount!==0))return null;
@@ -132,7 +132,7 @@ export type PaidWireLedgerEvent =
   | {transition:'settled';callId:string;reserveMilliKrw:number;chargeMilliKrw:number|null}
   | {transition:'ledger_failed';callId:string;reason:'reserve'|'settle'|'retry_wait'};
 export async function paidProviderCall<T>(options:{
-  provider:'google'|'openai'|'typesafe'|'deepseek';model:string;
+  provider:'google'|'openai'|'typesafe'|'deepseek'|'anthropic';model:string;
   invoke:(signal:AbortSignal,markDispatched:()=>void)=>Promise<T>;usage:(result:T)=>PaidUsage|null;
   admission?:PaidUsage;measurements?:ReviewMeasurementContext;deadlineSignal?:AbortSignal;
   wireAttempt?:{
@@ -178,9 +178,10 @@ export async function paidProviderCall<T>(options:{
         options.admission?.input!==1048576||!token(options.admission.output)||options.admission.output<1||options.admission.output>DEEPSEEK_MAX_OUTPUT_TOKENS))throw new PaidBudgetError('budget_price_invalid');
       reserve=safeNumber(decimal(price.callReserveKrw,3));
       if(reserve<=0)throw new PaidBudgetError('budget_reserve_invalid');
-      // Legacy Luna/Terra use the configured estimate. Strict generation also holds
+      // Legacy Luna/Terra and the Claude purpose models use the configured estimate. Strict generation also holds
       // the maximum per-wire exposure below. Both settle verified actual usage.
-      const serviceReservation=options.provider==='openai'&&(options.model==='gpt-6-luna'||options.model==='gpt-6.1-terra');
+      const serviceReservation=options.provider==='openai'&&(options.model==='gpt-6-luna'||options.model==='gpt-6.1-terra')||
+        options.provider==='anthropic'&&(options.model==='claude-haiku-5-5'||options.model==='claude-sonnet-5-5');
       if(options.admission && (!token(options.admission.input)||!token(options.admission.output)||
         (!serviceReservation&&reserve<calculateUsageMilliKrw(options.admission,price,scope.config.krwPerUsd))))throw new PaidBudgetError('budget_reserve_invalid');
       // Reserve the entire published 64k request ceiling; FX comes from the active config.

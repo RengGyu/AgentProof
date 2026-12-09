@@ -13,7 +13,7 @@
 
 > DiffEvidence is a developer tool for GitHub pull requests. We request consideration under the specific third-party service client exception in Guideline 4.8. The live workspace requires GitHub authorization to connect the user’s repositories, verify repository access, read pull requests and their checks, and open or request evidence reports for those pull requests. A login with an unrelated account alone cannot grant access to this GitHub content. The app uses the GitHub sign-in in the browser and returns to the app after authorization.
 >
-> DiffEvidence uses GitHub for repository data and authentication, Vercel for hosting, Supabase for storage, OpenAI for bounded evidence analysis, and Apple Push Notification service for optional iOS notifications. The privacy policy is at https://agentproof-pearl.vercel.app/privacy. Users can start account deletion from the app or at https://agentproof-pearl.vercel.app/account/delete.
+> DiffEvidence uses GitHub for repository data and authentication, Vercel for hosting, Supabase for storage, Anthropic for bounded evidence analysis, and Apple Push Notification service for optional iOS notifications. The privacy policy is at https://agentproof-pearl.vercel.app/privacy. Users can start account deletion from the app or at https://agentproof-pearl.vercel.app/account/delete.
 
 업로드하는 심사용 빌드에서 샘플 진입을 확인했다면 아래 문장을 추가한다.
 

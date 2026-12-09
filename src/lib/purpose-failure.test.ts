@@ -62,7 +62,7 @@ it('keeps inner transport stage over outer wrapping and restricts correlation to
 it('does not throw or log a recoverable rejection with diagnostics off; missing key still fails',()=>{
  vi.stubEnv('AGENTPROOF_ANALYSIS_DIAGNOSTICS','0');const info=vi.spyOn(console,'info').mockImplementation(()=>{});
  const input={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'} as any;
- const o=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>null});
+ const o=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'fixture'},readCurrentInput:async()=>null});
  expect(()=>o.localization!.onInvalid!({reason:'localization_clause_reference',proposal:'secret code',hash:'a'.repeat(64)})).not.toThrow();expect(info).not.toHaveBeenCalled();
  try{createRuntimePurposeOptions(input,{env:{},readCurrentInput:async()=>null});}catch(x){expect(purposeFailureDiagnostic(x)).toMatchObject({code:'purpose_key_missing'});}
 });

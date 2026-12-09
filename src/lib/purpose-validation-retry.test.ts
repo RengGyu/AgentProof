@@ -80,7 +80,7 @@ it.each([['purpose','language'],['purpose','shape'],['assess','language'],['asse
   else if(stage==='purpose')w.goals[0].clauses[0].expectedObservable='x'.repeat(601);
   else w.units[0].purpose='x'.repeat(601);
  }});
- const runtime=createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh});
+ const runtime=createRuntimePurposeOptions(f.input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh});
  expect(runtime.validationReplay).toBeUndefined();
  const r=await f.run({validationReplay:runtime.validationReplay});
  expect(f.generations.filter(g=>g.q.stage===stage)).toHaveLength(2);

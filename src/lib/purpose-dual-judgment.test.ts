@@ -164,8 +164,8 @@ it('W1-4 continues with the other sample when one locate fails non-fatally, and 
 });
 it('W1 runtime turns dual judgment on by default and off only with the explicit switch',()=>{
  const f=fixture();
- expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh}).dualJudgment).toBe(true);
- expect(createRuntimePurposeOptions(f.input,{env:{OPENAI_API_KEY:'API_CANARY',AGENTPROOF_PURPOSE_DUAL_JUDGMENT:'0'},readCurrentInput:f.fresh}).dualJudgment).toBe(false);
+ expect(createRuntimePurposeOptions(f.input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'API_CANARY'},readCurrentInput:f.fresh}).dualJudgment).toBe(true);
+ expect(createRuntimePurposeOptions(f.input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'API_CANARY',AGENTPROOF_PURPOSE_DUAL_JUDGMENT:'0'},readCurrentInput:f.fresh}).dualJudgment).toBe(false);
 });
 
 // ---- E82 W3: fit display and the one-line check note ----

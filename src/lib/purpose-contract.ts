@@ -170,7 +170,7 @@ export interface PurposeReview {
  comparisonBasis?:PurposeComparisonBasis;
  authorReferences?:PurposeAuthorReference[];
  readerSummary?:{version:1;blocks:PurposeSummaryBlock[]};
- readerWriting?:{version:1;model:'deepseek-flash'|'gpt-6-luna'|'gpt-6.1-terra';effort:'high';wallMs:number;totalMs:number;input:number;output:number;reasoning:number|null};
+ readerWriting?:{version:1;model:'deepseek-flash'|'gpt-6-luna'|'gpt-6.1-terra'|'claude-sonnet-5-5';effort:'high';wallMs:number;totalMs:number;input:number;output:number;reasoning:number|null};
     /** Generated language, absent in legacy reports (en); never follow live settings. */
     locale?: import('./tenant-report-language').ReportLanguage;
     version: 1;

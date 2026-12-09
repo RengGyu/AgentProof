@@ -274,7 +274,7 @@ describe("analysis worker preflight", () => {
   it("parks one missing-only retry, resumes from prior and active ids, and completes without a third POST", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     vi.stubEnv("OPENAI_MODEL", "gpt-test");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
@@ -427,7 +427,7 @@ describe("analysis worker preflight", () => {
   it("finishes deterministic-unavailable when both semantic coverage candidates are fully filtered", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: true, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     vi.stubEnv("AGENTPROOF_GITHUB_APP_SAVE_REPORTS", "true");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
@@ -493,7 +493,7 @@ describe("analysis worker preflight", () => {
   it("recovers an expired processing continuation before lease and completes without another provider call", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let responsePostCount = 0;
     let responseRetrieveCount = 0;
@@ -558,7 +558,7 @@ describe("analysis worker preflight", () => {
   it("recovers the first validated response after a crash leaves retry submission uncertain", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let retryPostCount = 0;
@@ -678,7 +678,7 @@ describe("analysis worker preflight", () => {
         }
       });
       vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-      vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+      vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
       vi.stubEnv("AGENTPROOF_GITHUB_APP_SAVE_REPORTS", "true");
       vi.stubEnv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/C");
       const githubFetch = mockSemanticRetryWorkerFetch();
@@ -795,7 +795,7 @@ describe("analysis worker preflight", () => {
       }
     });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     vi.stubEnv("AGENTPROOF_GITHUB_APP_SAVE_REPORTS", "true");
     vi.stubEnv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/C");
     const githubFetch = mockSemanticRetryWorkerFetch();
@@ -859,7 +859,7 @@ describe("analysis worker preflight", () => {
     async (terminalStatus) => {
       stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
       vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-      vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+      vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
       const githubFetch = mockSemanticRetryWorkerFetch();
       let firstCandidate: unknown;
       let requirementCount = 0;
@@ -928,7 +928,7 @@ describe("analysis worker preflight", () => {
   it("preserves prior and active references when retry polling is transiently unavailable", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -985,7 +985,7 @@ describe("analysis worker preflight", () => {
   it("uses the retrieved first candidate when normal retry backoff would cross continuation expiry", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -1048,7 +1048,7 @@ describe("analysis worker preflight", () => {
   it("keeps the first candidate without submitting a pending retry too close to expiry", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -1108,7 +1108,7 @@ describe("analysis worker preflight", () => {
   it("checks retry eligibility with fresh time after a slow first-response retrieval", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -1171,7 +1171,7 @@ describe("analysis worker preflight", () => {
   it("starts retry submission uncertainty timing after first-response retrieval", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -1243,7 +1243,7 @@ describe("analysis worker preflight", () => {
   it("checks pending retry park safety with fresh time after retry submission", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockSemanticRetryWorkerFetch();
     let firstCandidate: unknown;
     let responsePostCount = 0;
@@ -1306,7 +1306,7 @@ describe("analysis worker preflight", () => {
   it("clears background continuation metadata when strict semantic output is rejected", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockWorkerFetch();
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url) === "https://api.openai.com/v1/responses") {
@@ -1346,7 +1346,7 @@ describe("analysis worker preflight", () => {
   it("completes deterministic fallback without resubmitting when a background POST outcome is uncertain", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockWorkerFetch();
     let submitCount = 0;
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -1393,7 +1393,7 @@ describe("analysis worker preflight", () => {
     });
     vi.stubEnv("AGENTPROOF_HYBRID_PROOF_PILOT_ENABLED", "true");
     vi.stubEnv("AGENTPROOF_HYBRID_PROOF_PILOT_TENANT_ALLOWLIST", "tenant_a");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockWorkerFetch();
     let submitCount = 0;
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -1449,7 +1449,7 @@ describe("analysis worker preflight", () => {
     });
     vi.stubEnv("AGENTPROOF_HYBRID_PROOF_PILOT_ENABLED", "true");
     vi.stubEnv("AGENTPROOF_HYBRID_PROOF_PILOT_TENANT_ALLOWLIST", "tenant_a");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     vi.stubEnv("AGENTPROOF_SAVED_REPORTS_ALLOW_MEMORY", "true");
     vi.stubEnv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/C");
     const githubFetch = mockWorkerFetch();
@@ -1546,7 +1546,7 @@ describe("analysis worker preflight", () => {
   it("completes deterministic fallback when a parked provider response expires", async () => {
     stubReadyWorkerEnv({ grant: { llmAnalysisMode: "enhanced", saveReportsEnabled: false, commentEnabled: false } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     const githubFetch = mockWorkerFetch();
     let submitCount = 0;
     let retrieveCount = 0;
@@ -2014,7 +2014,7 @@ describe("analysis worker preflight", () => {
   });
 
   it("runs mandatory Luna purpose and the source-grounded Terra row writer in the worker without a second legacy analysis or private diagnostics",async()=>{
-    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
+    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');vi.stubEnv('OPENAI_MODEL','unrelated-legacy-model');
     // Worker fixtures isolate the durable ledger; the authenticated-entry and provider tests use its real boundary.
     const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),observation=vi.spyOn(generalPrObservationService,'runGeneralPrObservationNowV2');const requests:any[]=[];
     vi.stubGlobal('fetch',purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{onRequest:(body,count)=>requests.push({body,count})}));
@@ -2027,7 +2027,7 @@ describe("analysis worker preflight", () => {
     }finally{scope.mockRestore();observation.mockRestore();}
   });
   it("fails terminal without storing a success when purpose freshness collection fails",async()=>{
-    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
+    stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
     const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{});let reads=0;const github=mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'});
     const original:typeof fetch=async(url,init)=>{if(String(url)==='https://api.github.com/repos/RengGyu/AgentProof/pulls/7'&&++reads>=3)return new Response('missing',{status:404});return github(url,init);};
     vi.stubGlobal('fetch',purposeRuntimeFetch(original,'RengGyu/AgentProof','src/app/api/github/webhook/route.ts'));
@@ -2471,7 +2471,7 @@ describe("analysis worker preflight", () => {
       slackNotificationsEnabled: true
     } });
     vi.stubEnv("AGENTPROOF_LLM_SEMANTIC_ENABLED", "true");
-    vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
+    vi.stubEnv("AGENTPROOF_PURPOSE_PROVIDER", "openai"); vi.stubEnv("OPENAI_API_KEY", "test-openai-key");
     vi.stubEnv("AGENTPROOF_GITHUB_APP_SAVE_REPORTS", "true");
     vi.stubEnv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/T/B/C");
     const baseFetch = mockWorkerFetch();
@@ -3315,20 +3315,20 @@ it('does not substitute Google navigation or retry when mandatory Luna credentia
  const result=await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')});expect(result).toMatchObject({status:'failed_terminal',reason:'purpose_unavailable'});expect(fetchMock.mock.calls.some(([u])=>/openai|generativelanguage/.test(String(u)))).toBe(false);
 });
 it('halts queued purpose on unknown paid usage instead of scheduling another generation',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),requests:any[]=[];
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{}),requests:any[]=[];
  vi.stubGlobal('fetch',purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{failure:'usage',onRequest:(body,count)=>requests.push({body,count})}));await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
  try{expect(await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')})).toMatchObject({status:'failed_terminal',reason:'purpose_usage_unconfirmed'});expect(requests.filter(r=>!r.count)).toHaveLength(1);expect(getAnalysisJobsForTests()[0].status).toBe('failed_terminal');}finally{scope.mockRestore();}
 });
 
 it('stores only a communication error for a queued job when the provider balance is gone',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{});vi.spyOn(console,'warn').mockImplementation(()=>{});
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');const scope=vi.spyOn(paidBudget,'assertPaidAnalysisScope').mockImplementation(()=>{});vi.spyOn(console,'warn').mockImplementation(()=>{});
  const fixtureFetch=purposeRuntimeFetch(mockWorkerFetch({repositoryPrivate:false,pullRequestBody:'Retain pending work.'}),'RengGyu/AgentProof','src/app/api/github/webhook/route.ts',{});
  vi.stubGlobal('fetch',async(url:RequestInfo|URL,init?:RequestInit)=>{const u=String(url);return u.startsWith('https://api.openai.com/')&&!u.endsWith('/input_tokens')?Response.json({error:{code:'credit_balance_exhausted',message:'BALANCE_CANARY'}},{status:429}):fixtureFetch(url,init);});
  await enqueueAnalysisJob(jobInput({saveReport:false,comment:false}));
  try{expect(await runNextAnalysisJob({requestUrl:'https://agentproof.test/api/ops/analysis-jobs/run',now:new Date('2026-06-30T00:01:00Z')})).toMatchObject({status:'failed_terminal'});const job=JSON.stringify(getAnalysisJobsForTests()[0]);expect(job).toContain('A communication error occurred during analysis.');expect(job).not.toMatch(/credit_balance|BALANCE_CANARY|Paid analysis is paused/);}finally{scope.mockRestore();}
 });
 it('queued private purpose reuses the same persisted grant and installation instead of a retention flag',async()=>{
- stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
+ stubReadyWorkerEnv({grant:{saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}});vi.stubEnv('AGENTPROOF_GENERAL_PR_OBSERVATION_MODE','advisory');vi.stubEnv('AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED','1');vi.stubEnv('AGENTPROOF_PURPOSE_PROVIDER','openai');vi.stubEnv('OPENAI_API_KEY','test-openai-key');vi.stubEnv('DEEPSEEK_API_KEY','test-deepseek-key');
  vi.stubEnv('AGENTPROOF_TENANT_GRANTS_ALLOW_MEMORY','true');vi.stubEnv('AGENTPROOF_GITHUB_INSTALLATIONS_ALLOW_MEMORY','true');
  await createTenantRepositoryGrant(grantRecord({saveReportsEnabled:false,commentEnabled:false,repositoryPrivate:true,privateAnalysisConsentVersion:'2026-09-24.v1',reportLanguage:'ko'}));
  const {upsertTenantGitHubInstallation,clearTenantGitHubInstallationsForTests}=await import('./github-installations');await upsertTenantGitHubInstallation({tenantId:'tenant_a',installationId:321,status:'active'});

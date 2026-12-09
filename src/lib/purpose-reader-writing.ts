@@ -1,3 +1,4 @@
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_WRITER_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {assertPurposeLanguage} from './purpose-language';
 /** Shared reader-only writing. Original analysis and source authority stay server-owned. */
@@ -165,7 +166,7 @@ export const editing={
 export type ReaderWriterFormat='units'|'summary'|'rows';
 /** The already evaluated rows profile; analysis remains on Luna. */
 export const TERRA_READER_PROFILE={model:'gpt-6.1-terra',effort:'high',maxInputTokens:64_000,maxOutputTokens:32_768} as const;
-type ReaderModel='deepseek-flash'|'gpt-6-luna'|typeof TERRA_READER_PROFILE.model;
+type ReaderModel='deepseek-flash'|'gpt-6-luna'|typeof TERRA_READER_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
 /** Exact source lines of a selected report reference, read for one request only and never stored. */
 export type ReaderSource={id:string;path:string;side:'head'|'base';revision:string;startLine:number;endLine:number;content:string};
 /** Source-first rule for grounded rows: statements are a draft; the cited lines decide. */
@@ -231,6 +232,12 @@ export function prepareLunaReaderRequest(f:FrozenAnalysis,signal:AbortSignal,for
  const common={model:profile.model,input,text:{format:{type:'json_schema',name:original.text.format.name,strict:true,schema},verbosity:'low'},reasoning:{effort:profile.effort}};
  return {schema,countBody:JSON.stringify(common),generationBody:JSON.stringify({...common,max_output_tokens:profile.maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})};
 }
+/** The same envelope, instructions and input as the GPT writer request, sent to Claude. */
+export function prepareClaudeReaderRequest(f:FrozenAnalysis,signal:AbortSignal,format:ReaderWriterFormat='rows',options:{sources?:readonly ReaderSource[];changeFacts?:ChangeFactsContext}={}) {
+ const shared=prepareLunaReaderRequest(f,signal,format,{...options,model:TERRA_READER_PROFILE.model}),common=JSON.parse(shared.countBody);
+ const bodies=anthropicBodies({model:CLAUDE_WRITER_PROFILE.model,effort:CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:common.text.format.schema,maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
+ return {schema:shared.schema,countBody:bodies.countBody,generationBody:bodies.generateBody};
+}
 
 export interface ReaderWritingResult {
  model?:ReaderModel;
@@ -242,14 +249,14 @@ export type PurposeReaderWriter=(review:PurposeReview,signal:AbortSignal,sources
 /** Generates reader prose inside the existing analysis scope and absolute deadline. */
 export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof fetch;anchor?:LocateTimingAnchor;format?:ReaderWriterFormat;model?:ReaderModel;contractConfirmed?:boolean;generationRetry?:boolean;changeFacts?:ChangeFactsContext;authorizePrivate?:(signal?:AbortSignal)=>Promise<boolean>}):PurposeReaderWriter {
  return async(review,signal,suppliedSource)=>{
-  const model=options.model??'deepseek-flash',strictGeneration=options.generationRetry&&model===TERRA_READER_PROFILE.model,started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
+  const model=options.model??'deepseek-flash',claude=model===CLAUDE_WRITER_PROFILE.model,strictGeneration=options.generationRetry&&(model===TERRA_READER_PROFILE.model||claude),started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
   let outcome:'ok'|'failed'='failed';
   try{
    assertPaidAnalysisScope();signal.throwIfAborted();if(!options.apiKey.trim())throw new Error('purpose_key_missing');
-   if(!['gpt-6-luna','gpt-6.1-terra','deepseek-flash'].includes(model))throw new Error('purpose_model_mismatch');
+   if(!['gpt-6-luna','gpt-6.1-terra','deepseek-flash',CLAUDE_WRITER_PROFILE.model].includes(model))throw new Error('purpose_model_mismatch');
    if(model!=='deepseek-flash'&&!options.contractConfirmed)throw new Error('purpose_account_contract_unconfirmed');
    const format=options.format??'units',f=freezeReaderAnalysis(review);
-   if(model==='gpt-6.1-terra'&&(format!=='rows'||!suppliedSource?.length))throw new Error('purpose_writer_source_invalid');
+   if((model==='gpt-6.1-terra'||claude)&&(format!=='rows'||!suppliedSource?.length))throw new Error('purpose_writer_source_invalid');
    const sourceOptions=format==='rows'&&suppliedSource?{sources:suppliedSource,...(options.changeFacts?{changeFacts:options.changeFacts}:{})}:{};
    if(options.changeFacts&&(format!=='rows'||!suppliedSource))throw new Error('purpose_change_facts_context');
    const prepared=prepareWriter(f,signal,format,sourceOptions);
@@ -265,17 +272,20 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
      active.throwIfAborted();
     };
     let raw:any,luna:ReturnType<typeof prepareLunaReaderRequest>|undefined;
-    if(model==='gpt-6-luna'||model==='gpt-6.1-terra'){
-     const profile=model===TERRA_READER_PROFILE.model?TERRA_READER_PROFILE:LUNA_PURPOSE_PROFILE;
-     luna=prepareLunaReaderRequest(f,signal,format,{...sourceOptions,model});const headers={'Content-Type':'application/json',Authorization:`Bearer ${options.apiKey}`};
+    if(model==='gpt-6-luna'||model==='gpt-6.1-terra'||claude){
+     const profile=claude?CLAUDE_WRITER_PROFILE:model===TERRA_READER_PROFILE.model?TERRA_READER_PROFILE:LUNA_PURPOSE_PROFILE;
+     // Claude (E85) receives the same envelope, instructions and input; only the transport and usage fields differ.
+     luna=claude?prepareClaudeReaderRequest(f,signal,format,sourceOptions):prepareLunaReaderRequest(f,signal,format,{...sourceOptions,model:model as 'gpt-6-luna'|'gpt-6.1-terra'});
+     const headers=claude?anthropicHeaders(options.apiKey):{'Content-Type':'application/json',Authorization:`Bearer ${options.apiKey}`};
      await authorize();phase='count';
-     const countHeaders=()=>fetchFn('https://api.openai.com/v1/responses/input_tokens',{method:'POST',redirect:'error',signal,headers,body:luna!.countBody});
+     const countHeaders=()=>fetchFn(claude?ANTHROPIC_COUNT_URL:'https://api.openai.com/v1/responses/input_tokens',{method:'POST',redirect:'error',signal,headers,body:luna!.countBody});
      const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());status=counted.status;
      const count=await boundedPurposeJson(counted,signal);signal.throwIfAborted();
-     if(!counted.ok)failureCode=closedProviderFailure(count);
-     if(!counted.ok||count.model!==undefined&&count.model!==model||count.object!=='response.input_tokens'||!Number.isSafeInteger(count.input_tokens)||count.input_tokens<0||count.input_tokens>profile.maxInputTokens)throw new Error('purpose_token_count_unavailable');
+     if(!counted.ok)failureCode=claude?closedAnthropicFailure(count):closedProviderFailure(count);
+     if(claude?readAnthropicCount(counted.ok,count,profile.maxInputTokens)===null:!counted.ok||count.model!==undefined&&count.model!==model||count.object!=='response.input_tokens'||!Number.isSafeInteger(count.input_tokens)||count.input_tokens<0||count.input_tokens>profile.maxInputTokens)throw new Error('purpose_token_count_unavailable');
      await authorize();phase='budget';status=null;
      const measured=(body:any)=>{
+      if(claude){const read=readAnthropicUsage(body,{model:CLAUDE_WRITER_PROFILE.model,maxInputTokens:profile.maxInputTokens,maxOutputTokens:profile.maxOutputTokens});failureCode=read.failureCode;return read.usage?{input:read.usage.input,output:read.usage.output,total:read.usage.input+read.usage.output,cachedInput:0,reasoning:null}:null;}
       try{
        if(body?.model!==model){failureCode='purpose_model_mismatch';return null;}
        const u=readDeepSeekUsage(body.usage);
@@ -286,20 +296,20 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
       }catch{failureCode='purpose_usage_unconfirmed';return null;}
      };
      const result=await paidPurposeGeneration({
-      stage:'write',model,signal,deadlineSignal:signal,admission:{input:count.input_tokens,output:profile.maxOutputTokens},
+      stage:'write',provider:claude?'anthropic':'openai',model,signal,deadlineSignal:signal,admission:{input:count.input_tokens,output:profile.maxOutputTokens},
       ...(strictGeneration?{retryExposureCeiling:{input:profile.maxInputTokens,output:profile.maxOutputTokens}}:{}),
       authorize,
       fetchHeaders:async joined=>{
        phase='transport';
-       const response=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',signal:joined,headers,body:luna!.generationBody});
+       const response=await fetchFn(claude?ANTHROPIC_MESSAGES_URL:'https://api.openai.com/v1/responses',{method:'POST',redirect:'error',signal:joined,headers,body:luna!.generationBody});
        status=response.status;
        return response;
       },
       process:async(response,joined)=>{
        const body=await boundedPurposeJson(response,joined);joined.throwIfAborted();
-       providerResponse=closedProviderResponseMetadata({status:body?.status,incompleteReason:body?.incomplete_details?.reason,inputTokens:body?.usage?.input_tokens,outputTokens:body?.usage?.output_tokens,totalTokens:body?.usage?.total_tokens,cachedInputTokens:body?.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body?.usage?.output_tokens_details?.reasoning_tokens});
+       providerResponse=closedProviderResponseMetadata(claude?anthropicResponseMetadata(body):{status:body?.status,incompleteReason:body?.incomplete_details?.reason,inputTokens:body?.usage?.input_tokens,outputTokens:body?.usage?.output_tokens,totalTokens:body?.usage?.total_tokens,cachedInputTokens:body?.usage?.input_tokens_details?.cached_tokens,reasoningTokens:body?.usage?.output_tokens_details?.reasoning_tokens});
        return {ok:response.ok,body};
-      },usage:r=>{phase='usage';if(!r.ok){failureCode=closedProviderFailure(r.body)??'purpose_provider_http';return null;}const u=measured(r.body);return u?{input:u.input,output:u.output}:null;}});
+      },usage:r=>{phase='usage';if(!r.ok){failureCode=(claude?closedAnthropicFailure(r.body):closedProviderFailure(r.body))??'purpose_provider_http';return null;}const u=measured(r.body);return u?{input:u.input,output:u.output}:null;}});
      if(!result.ok)throw new Error('purpose_provider_http');
      usage=measured(result.body)??undefined;if(!usage)throw new PaidBudgetError('purpose_usage_unconfirmed');
      raw=result.body;await authorize();
@@ -314,8 +324,8 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
      if(usage.input>DEEPSEEK_PURPOSE_PROFILE.inputUpperBound||usage.output>DEEPSEEK_PURPOSE_PROFILE.maxOutputTokens)throw new Error('purpose_usage_unconfirmed');
      await authorize();
     }
-    phase='parse';if(raw.status!=='completed')throw new Error('purpose_provider_incomplete');
-    const text=purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
+    phase='parse';if(!claude&&raw.status!=='completed')throw new Error('purpose_provider_incomplete');
+    const text=claude?anthropicResponseText(raw):purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
     value=normalizePurposeGeneratedProse(value,options.changeFacts?'writerFacts':format==='rows'?'writerRows':format==='summary'?'writerSummary':'writerUnits',luna?'result':undefined);
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}

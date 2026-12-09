@@ -7,6 +7,7 @@ import {readGitHubRepositoryPrivate} from './github-repository-visibility';
 import {isPurposeReviewForSummary} from './purpose-summary';
 import {analysisDiagnostic} from './analysis-diagnostics';
 import {createPurposeProvider,LUNA_PURPOSE_PROFILE} from './purpose-provider';
+import {CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,purposeProviderFamily} from './anthropic-purpose-wire';
 import {createGitHubPurposeRepositoryBackend} from './purpose-repository-github';
 import {purposeFailureDiagnostic} from './purpose-failure';
 import type {PurposeSourceTiming} from './purpose-source-timing';
@@ -32,12 +33,16 @@ export function createRuntimePurposeOptions(input:PullRequestInput,options:{env:
   signal?.throwIfAborted();
   return privateNow===true&&await timeLocate('private_grant',()=>isPrivateAnalysisGrantCurrent(grant!,options.env as NodeJS.ProcessEnv));
  }):undefined;
- if(!options.env.OPENAI_API_KEY?.trim())throw new PurposeAnalysisError(new Error('purpose_key_missing'));
+ // E85: Claude by default; AGENTPROOF_PURPOSE_PROVIDER=openai restores the previous Luna/Terra route.
+ const claude=purposeProviderFamily(options.env)==='anthropic';
+ const apiKey=(claude?options.env.ANTHROPIC_API_KEY:options.env.OPENAI_API_KEY)?.trim();
+ if(!apiKey)throw new PurposeAnalysisError(new Error('purpose_key_missing'));
+ // An API key alone does not attest the account's count/uncached-price contract.
+ const contractConfirmed=(claude?options.env.AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED)==='1';
  const requestCorrelation=purposeFailureDiagnostic(null,options.requestCorrelation).requestCorrelation;
  const onSourceTiming=(event:PurposeSourceTiming)=>console.info('agentproof_source_timing',JSON.stringify({...event,requestCorrelation}));
- // Luna analyzes; Terra writes source-grounded rows for those same purposes.
- // An API key alone does not attest the account's count/uncached-price contract.
- return {readerWriter:createPurposeReaderWriter({apiKey:options.env.OPENAI_API_KEY.trim(),model:TERRA_READER_PROFILE.model,generationRetry:true,format:'rows',contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate,anchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])}}),mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',qualifierAssessment:'member_comparison_v2',dualJudgment:options.env.AGENTPROOF_PURPOSE_DUAL_JUDGMENT!=='0',reportLanguage:resolveReportLanguage(options.reportLanguage),provider:createPurposeProvider({model:LUNA_PURPOSE_PROFILE.model,generationRetry:true,apiKey:options.env.OPENAI_API_KEY.trim(),contractConfirmed:options.env.AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED==='1',authorizePrivate}),signal:options.signal,authorizePrivate,readCurrentInput:async(signal)=>{
+ // Luna (or Claude Haiku) analyzes; Terra (or Claude Sonnet) writes source-grounded rows for those same purposes.
+ return {readerWriter:createPurposeReaderWriter({apiKey,model:claude?CLAUDE_WRITER_PROFILE.model:TERRA_READER_PROFILE.model,generationRetry:true,format:'rows',contractConfirmed,authorizePrivate,anchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])}}),mode:'advisory',flow:'explore_final_v1',finalFormat:'purpose_units_v2',qualifierAssessment:'member_comparison_v2',dualJudgment:options.env.AGENTPROOF_PURPOSE_DUAL_JUDGMENT!=='0',reportLanguage:resolveReportLanguage(options.reportLanguage),provider:createPurposeProvider({model:claude?CLAUDE_ANALYSIS_PROFILE.model:LUNA_PURPOSE_PROFILE.model,generationRetry:true,apiKey,contractConfirmed,authorizePrivate}),signal:options.signal,authorizePrivate,readCurrentInput:async(signal)=>{
    const active=signal&&options.signal?AbortSignal.any([signal,options.signal]):signal??options.signal;
    active?.throwIfAborted();
    if(authorizePrivate&&!await authorizePrivate(active))throw new Error('purpose_private_consent_required');

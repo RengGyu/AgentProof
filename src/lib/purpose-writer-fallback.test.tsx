@@ -48,7 +48,7 @@ function fixture({reason='analysis_ambiguous',locale='en',unknown=false,wire,aft
   return Response.json(raw);
  }));
  // Test the assessment consent gate independently from the adapter's grant lookup.
- const fresh=vi.fn(async()=>input),options=createRuntimePurposeOptions({...input,repositoryPrivate:false},{env:{OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:fresh,reportLanguage:locale}); options.dualJudgment=dual; // single-sample path unless a test opts in
+ const fresh=vi.fn(async()=>input),options=createRuntimePurposeOptions({...input,repositoryPrivate:false},{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'synthetic-key',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:fresh,reportLanguage:locale}); options.dualJudgment=dual; // single-sample path unless a test opts in
  let draft:PurposeReview|undefined;
  const writer=options.readerWriter!;
  options.readerWriter=vi.fn(async(r,s,sources)=>{draft=structuredClone(r);return writer(r,s,sources);});

@@ -4,7 +4,8 @@ import {observePurposeMeasurement,type PurposeGenerationObservation,type Purpose
 import {checkPurposeDeadline,untilSourceAbort} from './purpose-timeout';
 
 export const PURPOSE_GENERATION_FIRST_BACKOFF_MS=200;
-const gatewayStatus=new Set([502,503,504]);
+// 529 is Claude's overloaded status; GPT does not send it.
+const gatewayStatus=new Set([502,503,504,529]);
 
 /** Bounded exponential schedule at its first (and only) retry delay. */
 async function waitForRetry(signal:AbortSignal) {
@@ -17,6 +18,7 @@ async function waitForRetry(signal:AbortSignal) {
 /** A logical generation can send at most two identical POSTs, each with its own durable reservation. */
 export async function paidPurposeGeneration<T>(options:{
     stage:PurposeGenerationStage;
+    provider?:'openai'|'anthropic';
     model:string;
     signal:AbortSignal;
     deadlineSignal?:AbortSignal;
@@ -38,7 +40,7 @@ export async function paidPurposeGeneration<T>(options:{
         checkPurposeDeadline(signal);
         try{
             const result=await paidProviderCall({
-                provider:'openai',model:options.model,admission:options.admission,
+                provider:options.provider??'openai',model:options.model,admission:options.admission,
                 deadlineSignal:retryExposureCeiling?signal:options.deadlineSignal,
                 ...(retryExposureCeiling&&requestId?{wireAttempt:{
                     exposureCeiling:retryExposureCeiling,

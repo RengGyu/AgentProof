@@ -3413,7 +3413,7 @@ describe('snapshot collection cancellation',()=>{
    return Response.json(url.includes('check-runs')?{total_count:0,check_runs:[]}:{statuses:[]});
   });vi.stubGlobal('fetch',fetchMock);
   const input={url:'https://github.com/acme/repo/pull/12',repositoryPrivate:false} as any;
-  const options=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'mock-key'},signal:caller.signal,readCurrentInput:signal=>buildGitHubPullRequestInput(input.url,undefined,'',undefined,{signal})});
+  const options=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'mock-key'},signal:caller.signal,readCurrentInput:signal=>buildGitHubPullRequestInput(input.url,undefined,'',undefined,{signal})});
   const result=options.readCurrentInput!(analysis.signal);const rejected=expect(result).rejects.toBe(reason);
   await ready;analysis.abort(reason);await rejected;expect(httpSignal?.aborted).toBe(true);expect(httpSignal?.reason).toBe(reason);
   expect(caller.signal.aborted).toBe(false);

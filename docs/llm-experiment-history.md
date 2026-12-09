@@ -619,3 +619,15 @@ diffevidence-writer-contract-live-claude-20261104
 - 같은 커밋이 바꾼 수정 칸 대체 문구("수정 설명 {n}개 · 근거에서 확인" → "수정 설명 {n}개", "1 change descriptions in details" → "1 change description")는 텍스트·Markdown 내보내기에도 나온다. 사용자 결정 전까지 기존 문구를 유지한다.
 - 신고 양식을 저장된 보고서의 펼친 행 끝에 붙였다(작업공간 회원이 연 저장 보고서만). 신고 테이블 마이그레이션 `202612040001`은 운영에 적용하지 않았다.
 - 검사: 전체 5,213 통과·9 실패·111 건너뜀. 실패 9건은 모두 실험 도구 테스트의 macOS 전용 경로(`/private/tmp`) 문제다. 타입 검사 통과, mobile 35/35 통과.
+
+### E85 · 2026-12-09 — 분석·작성 공급자를 Claude로 전환 (코드만, 유료 호출 0회)
+
+- 모델: 분석(purpose·locate·assess) `claude-haiku-5-5`, 작성 `claude-sonnet-5-5`, 둘 다 effort high·adaptive thinking·출력 상한 32,768·입력 상한 80,000(Claude 토큰 수가 같은 글에서 약 30% 많아 GPT 64k를 늘림, Haiku 저가 구간 100k 아래). 사용자 결정 A안.
+- 기본 경로가 Claude다. `AGENTPROOF_PURPOSE_PROVIDER=openai`이면 이전 Luna/Terra 경로를 그대로 쓴다. 키는 `ANTHROPIC_API_KEY`, 계약 확인 스위치는 `AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED=1`.
+- 지시문은 그대로다. developer 문장은 `system`으로, user 문장은 그대로 옮긴다. 동결 테스트 `purpose-instruction-freeze` 통과. 스키마는 Claude가 거부하는 `minimum`·`maximum`·`maxItems`와 0·1이 아닌 `minItems`만 빼서 보내고, 받은 답은 기존 전체 스키마로 다시 검사한다.
+- 비용·예약: 사전 토큰 계산(`count_tokens`) → 예약 → 생성 → 실제 사용량 정산. 캐시 읽기·쓰기가 0이 아니거나 모델이 다르면 사용량 미확인으로 예약을 그대로 둔다. 거절(`refusal`)은 청구된 사용량으로 정산하고 `purpose_provider_refusal`로 닫는다. 529 과부하는 기존 게이트웨이 1회 재시도에 넣었다. 서버 측 거절 대체 모델은 켜지 않았다(정확 사용량 정산과 맞지 않음).
+- 예산 가격 설정(`anthropic/claude-haiku-5-5`, `anthropic/claude-sonnet-5-5`)은 사용자 지시로 넣지 않았다. 설정 전에는 Claude 호출이 `budget_price_unconfigured`로 닫힌다.
+- 개인정보 방침(한·영)과 스토어 원고 D2·D3의 AI 처리자를 Anthropic으로 바꿨다. 보관·학습 문장은 Anthropic 공식 API 데이터 보관 문서에서 확인한 내용만 적었다. 옛 관찰·의미 보강·하이브리드 계획·운영자 검증 경로는 여전히 OpenAI 키가 있고 각 스위치가 켜져 있을 때 OpenAI를 부른다.
+- 기존 GPT 경로 테스트 16개 파일은 환경에 `AGENTPROOF_PURPOSE_PROVIDER:'openai'`를 넣어 GPT 회귀로 유지했다. 새 `purpose-runtime-claude.test.ts` 21개는 실제 runtime으로 Haiku 4회·Sonnet 1회와 정산 금액, 거절·잘림·캐시·모델 불일치·529 재시도·오류 매핑을 확인한다.
+- 검사: 전체 5,233 통과·9 실패·111 건너뜀(실패 9건은 E84와 같은 macOS 전용 경로 문제). 타입 검사·빌드 통과, mobile 35/35 통과.
+- 연습 5건·24건과 봉인 시험지는 아직 실행하지 않았다. API 키와 가격 설정이 필요하다. 건당 비용은 추정치(GPT 약 55원 → Claude A안 약 86원)이며 시간은 측정 전이다.

@@ -5,7 +5,7 @@ const anchor={requestCorrelation:'12de46cf-1155-4284-b387-088f5ee38930',pullRequ
 afterEach(()=>{vi.restoreAllMocks();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 it('binds server-owned request/job and PR anchors to localization without exposing repository names',()=>{
  const input={url:'https://github.com/owner/repo/pull/45',repositoryPrivate:false} as any;
- const options=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},requestCorrelation:anchor.requestCorrelation,readCurrentInput:async()=>input} as any);
+ const options=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},requestCorrelation:anchor.requestCorrelation,readCurrentInput:async()=>input} as any);
  expect((options.localization as any).timingAnchor).toEqual(anchor);
 });
 
@@ -22,7 +22,7 @@ it('times the real private runtime grant/visibility checks with the same signal 
  vi.spyOn(access,'isPrivateAnalysisGrantCurrent').mockImplementation(async()=>{await wait(30);return true;});
  const seen=vi.spyOn(visibility,'readGitHubRepositoryPrivate').mockImplementation(async(_r,_t,o)=>{await wait(40);expect(o?.signal).toBe(controller.signal);return true;});
  const controller=new AbortController();const input={url:'https://github.com/owner/repo/pull/45',repositoryPrivate:true} as any;
- const opts=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',requestCorrelation:anchor.requestCorrelation,privateGrant:{tenantId:'TENANT_CANARY',repositoryFullName:'owner/repo',installationId:3,repositoryId:4},readCurrentInput:async()=>input});
+ const opts=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'OPENAI_CANARY',DEEPSEEK_API_KEY:'KEY_CANARY'},token:'TOKEN_CANARY',requestCorrelation:anchor.requestCorrelation,privateGrant:{tenantId:'TENANT_CANARY',repositoryFullName:'owner/repo',installationId:3,repositoryId:4},readCurrentInput:async()=>input});
  const result=withLocateTimings(anchor,controller.signal,async()=>{setLocateTimingRound(0);return opts.authorizePrivate!(controller.signal);});
  await vi.advanceTimersByTimeAsync(100);expect(await result).toBe(true);const event=events()[0];
  // First grant (30ms) overlaps visibility (40ms); the post-visibility grant recheck still follows.
@@ -84,7 +84,7 @@ it.each(['allowed','before','after'] as const)('freshness runtime retains privat
  const visibilityRead=vi.spyOn(visibility,'readGitHubRepositoryPrivate').mockResolvedValue(true);
  const input={url:'https://github.com/owner/repo/pull/45',repositoryPrivate:true} as any;
  const read=vi.fn(async(signal?:AbortSignal)=>{expect(signal).toBe(controller.signal);if(state==='after')revoked=true;return input;});
- const options=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'mock-key'},token:'mock-token',privateGrant:{tenantId:'tenant',repositoryFullName:'owner/repo',installationId:3,repositoryId:4},readCurrentInput:read});
+ const options=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'mock-key'},token:'mock-token',privateGrant:{tenantId:'tenant',repositoryFullName:'owner/repo',installationId:3,repositoryId:4},readCurrentInput:read});
  if(state==='allowed')await expect(options.readCurrentInput!(controller.signal)).resolves.toBe(input);
  else await expect(options.readCurrentInput!(controller.signal)).rejects.toThrow('purpose_private_consent_required');
  expect(read).toHaveBeenCalledTimes(state==='before'?0:1);expect(grants).toHaveBeenCalledTimes(state==='allowed'?4:state==='before'?1:3);

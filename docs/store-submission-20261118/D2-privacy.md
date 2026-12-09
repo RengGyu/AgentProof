@@ -9,9 +9,9 @@
 | 모바일 공통 | 앱이 GitHub 브라우저 인증을 시작하고 PKCE 검증 후 일회용 코드로 백엔드 세션을 교환한다. 앱의 bearer는 실행 메모리에서 사용한다. 앱에서 이메일·이름을 별도 입력받는 흐름은 확인되지 않았다. 모바일 GitHub 콜백은 GitHub 응답의 숫자 ID를 사용한다. [인증 UI](../../mobile/src/MobileApp.tsx) · [모바일 콜백](../../src/app/api/mobile/auth/callback/route.ts) · [세션](../../src/lib/mobile-auth.ts) |
 | iOS SDK | 의존성에 Capacitor App/Browser/Push, React가 있고 네이티브 푸시는 APNs다. 소스 Pod 잠금과 프로젝트에서 iOS Firebase/광고 SDK는 확인되지 않았다. 최종 아카이브의 합산 privacy manifest, Required Reason API, 연결 프레임워크 및 앱 내 웹 표면을 대조한다. [패키지](../../mobile/package.json) · [Pod 잠금](../../mobile/ios/App/Podfile.lock) · [APNs 권한](../../mobile/ios/App/App/App.entitlements) · [Apple Privacy Manifest](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) |
 | Android SDK | Android 코드에는 알림·인터넷 권한과 FCM 경로가 있다. Google Services 플러그인은 배포 루트의 설정 파일이 있을 때 적용된다. SDK 자동 수집 여부는 앱 알림 토글과 별개로 최종 AAB의 merged manifest, dependencies, Firebase auto-init 및 데이터 수집 설정으로 확인한다. [Android manifest](../../mobile/android/app/src/main/AndroidManifest.xml) · [Gradle](../../mobile/android/app/build.gradle) · [Firebase 데이터 가이드](https://firebase.google.com/docs/android/play-data-disclosure) |
-| 백엔드 | Vercel은 HTTPS 호스팅, Supabase는 계정·보고서·운영 기록 저장, GitHub는 인증·저장소 연결·PR 근거, OpenAI는 제한된 PR·코드·검사 자료 분석을 담당한다. APNs/FCM에는 푸시 대상 토큰, 일반 안내와 불투명한 ID를 사용한다. 사용자가 켠 GitHub 댓글·Slack 요약도 외부 전송에 해당할 수 있다. [정책 원문](../../src/components/PrivacyPolicy.tsx) · [OpenAI 요청 경로](../../src/lib/openai-semantic.ts) · [GitHub 근거](../../src/lib/github.ts) · [Slack](../../src/lib/slack.ts) · [서버 푸시](../../src/lib/mobile-push.ts) |
+| 백엔드 | Vercel은 HTTPS 호스팅, Supabase는 계정·보고서·운영 기록 저장, GitHub는 인증·저장소 연결·PR 근거, Anthropic(Claude API)은 제한된 PR·코드·검사 자료 분석·작성을 담당한다(2026-12 E85에서 OpenAI에서 변경). APNs/FCM에는 푸시 대상 토큰, 일반 안내와 불투명한 ID를 사용한다. 사용자가 켠 GitHub 댓글·Slack 요약도 외부 전송에 해당할 수 있다. [정책 원문](../../src/components/PrivacyPolicy.tsx) · [Claude 요청 경로](../../src/lib/anthropic-purpose-wire.ts) · [GitHub 근거](../../src/lib/github.ts) · [Slack](../../src/lib/slack.ts) · [서버 푸시](../../src/lib/mobile-push.ts) |
 | 보고서 문제 신고 (2026-12-04 추가) | 사용자가 보낸 신고는 계정 삭제 때 함께 삭제한다. 보고서만 삭제하거나 만료되면 신고는 남는다. 메모는 자유 입력이라 사용자가 개인정보나 코드를 적을 가능성이 있다. 화면에 적지 말라는 안내가 있고 알려진 형식의 비밀값을 저장 전에 가린다. [신고 읽기](../report-feedback.md) · [정책 원문](../../src/components/PrivacyPolicy.tsx) |
-| 보관과 삭제 | 정책상 저장 보고서는 보고서·계정 삭제까지, 기존 만료형 보고서는 지정 만료일, 임시 보고서는 기본 24시간, 삭제 확인 해시는 24시간이다. 일부 보관 기간은 예약·기회적 정리의 기준이다. OpenAI `store: false` 요청 경로가 있으며, 별도 공급자 보관이나 모델 호출 모드까지 일괄 무보관으로 처리하지 않는다. [권한·삭제 저장소](../../src/lib/personal-deletion-store.ts) · [공개 정책](https://agentproof-pearl.vercel.app/privacy) · [OpenAI API 데이터 설정](https://developers.openai.com/api/docs/guides/your-data) |
+| 보관과 삭제 | 정책상 저장 보고서는 보고서·계정 삭제까지, 기존 만료형 보고서는 지정 만료일, 임시 보고서는 기본 24시간, 삭제 확인 해시는 24시간이다. 일부 보관 기간은 예약·기회적 정리의 기준이다. Anthropic 문서상 사용 모델의 대화 내용은 기본 비보관이지만, 정책 위반 표시 시 최대 2년 보관과 구조화 출력 스키마 24시간 캐시가 있어 공급자 무보관으로 처리하지 않는다. [권한·삭제 저장소](../../src/lib/personal-deletion-store.ts) · [공개 정책](https://agentproof-pearl.vercel.app/privacy) · [Anthropic API 데이터 보관](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) |
 
 ## Apple App Privacy
 
@@ -31,7 +31,7 @@
 | Purchases / Payment Info / Other Financial Info | **UNCLEAR** | 계정의 결제·플랜 관련 소스가 있으므로 실제 운영·모바일 접근·제공 업체에 따라 선택. 소스의 서버 비용 회계는 결제 카드 정보의 증거가 아니다. [구독 로직](../../src/lib/billing-beta.ts) |
 | Photos/Videos/Audio, Contacts, Location, Sensitive Info, Health/Fitness, Browsing/Search History, Advertising Data, 환경·신체 데이터 | 확인된 앱 수집 경로 없음. | 최종 SDK·로그·연동과 제출된 제품 범위를 확인해 각 미사용 유형을 미선택한다. 승인 저장소의 자유 텍스트 자체에 개인 정보가 들어갈 가능성은 별도 확인. |
 
-**Apple 5.1.2(i) 확인 필요.** Apple은 개인 데이터의 제3자 전송에 제3자 AI가 포함될 경우 전송 전에 접근 가능한 공개 설명과 명시적 허락을 요구한다. 정책은 OpenAI를 명시하며 비공개 저장소 연결 UI는 모델 제공자로의 제한 자료 전송 안내와 별도 체크를 제공한다. 공개 PR 요청 및 자동 분석의 허락 흐름, UI에서 수신자 확인 가능 여부, PR 작성자 등 제3자의 개인 데이터가 실제 모델 요청에 포함되는지와 허용 근거는 **UNCLEAR**다. 영수증과 정책 링크만으로 충족 판정할 수 없다. [분석 동의 UI](../../src/components/PublicGitHubDashboard.tsx) · [Apple §5.1.2](https://developer.apple.com/app-store/review/guidelines/#privacy) · [Apple 계정 삭제](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+**Apple 5.1.2(i) 확인 필요.** Apple은 개인 데이터의 제3자 전송에 제3자 AI가 포함될 경우 전송 전에 접근 가능한 공개 설명과 명시적 허락을 요구한다. 정책은 Anthropic을 명시하며 비공개 저장소 연결 UI는 모델 제공자로의 제한 자료 전송 안내와 별도 체크를 제공한다. 공개 PR 요청 및 자동 분석의 허락 흐름, UI에서 수신자 확인 가능 여부, PR 작성자 등 제3자의 개인 데이터가 실제 모델 요청에 포함되는지와 허용 근거는 **UNCLEAR**다. 영수증과 정책 링크만으로 충족 판정할 수 없다. [분석 동의 UI](../../src/components/PublicGitHubDashboard.tsx) · [Apple §5.1.2](https://developer.apple.com/app-store/review/guidelines/#privacy) · [Apple 계정 삭제](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
 
 ## Google Play Data safety
 
@@ -60,12 +60,12 @@
 | Financial info → Purchase history / User payment info / Other financial info | **UNCLEAR**. 실제 결제 기능과 사업자 데이터 흐름 확인 | 실제 목적 기준 |
 | 위치, 건강, 개인정보의 다른 항목, 사진·동영상·오디오, 연락처, 웹 탐색, 광고 등 | 확인된 수집 경로 없음. SDK, 로그 및 배포 판단에 따라 확정. | 해당 개별 타입 기준 |
 
-**Shared 판단을 행별로 확정한다.** Vercel·Supabase·OpenAI·푸시 전송이 운영자 지시에 따라 처리하는 서비스 제공자 예외에 해당하려면 실제 계약과 구성, 독자적 이용 여부를 확인한다. OpenAI의 기본 학습 제외는 서비스 제공자 예외 전체의 증거가 아니다. GitHub 인증은 사용자가 직접 수행하는 OAuth인 반면, 앱이 GitHub로 게시하는 댓글 및 Slack 요약은 별도 전송이다. 사용자의 구체적 실행과 합리적으로 예상 가능한 전송 예외가 해당하는지 각각 확인하고, 예외가 증명되지 않으면 실제 전달된 타입에 Shared를 선택한다. 아래 후보를 실제 수신자별로 확인한다. [Google 공유·서비스 제공자 정의](https://support.google.com/googleplay/android-developer/answer/10787469) · [실제 처리업체 공시](https://agentproof-pearl.vercel.app/privacy)
+**Shared 판단을 행별로 확정한다.** Vercel·Supabase·Anthropic·푸시 전송이 운영자 지시에 따라 처리하는 서비스 제공자 예외에 해당하려면 실제 계약과 구성, 독자적 이용 여부를 확인한다. Anthropic의 학습 제외 설명은 서비스 제공자 예외 전체의 증거가 아니다. GitHub 인증은 사용자가 직접 수행하는 OAuth인 반면, 앱이 GitHub로 게시하는 댓글 및 Slack 요약은 별도 전송이다. 사용자의 구체적 실행과 합리적으로 예상 가능한 전송 예외가 해당하는지 각각 확인하고, 예외가 증명되지 않으면 실제 전달된 타입에 Shared를 선택한다. 아래 후보를 실제 수신자별로 확인한다. [Google 공유·서비스 제공자 정의](https://support.google.com/googleplay/android-developer/answer/10787469) · [실제 처리업체 공시](https://agentproof-pearl.vercel.app/privacy)
 
 | 타입 | Shared 질문의 입력 조건 |
 |---|---|
 | User IDs | GitHub·가동 중인 외부 서비스에 실제로 전달되는 앱 사용자 식별자가 있는지 확인. 자체 DB 저장에만 또는 입증된 서비스 제공자에만 보내면 No. 그 외 공유가 있으면 Yes. |
-| Other user-generated content / Files and docs | OpenAI와 GitHub 댓글, Slack의 실제 전송 데이터 및 각 예외를 검토. 해당 타입이 예외 밖으로 전송되면 Yes, 나머지는 No. |
+| Other user-generated content / Files and docs | Anthropic과 GitHub 댓글, Slack의 실제 전송 데이터 및 각 예외를 검토. 해당 타입이 예외 밖으로 전송되면 Yes, 나머지는 No. |
 | App interactions / Other actions / Diagnostics | 요청 로그와 통합 모니터링이 운영자용 처리 범위에 머물면 No, 제3자의 별도 목적 이용 등 예외 밖 전송이 있으면 Yes. |
 | Device or other IDs | FCM/Firebase SDK와 push 대상 ID 전달의 실제 용도·약관을 확인. 서비스 제공자 예외에만 해당하면 No, 예외 밖 사용이 있으면 Yes. |
 | 수집을 확정하지 않은 지원/결제/기타 타입 | 해당 타입 사용을 확인한 뒤 위와 같은 수신자·예외 기준으로 각각 입력. |
@@ -74,5 +74,5 @@
 
 - AAB/아카이브의 정확한 SDK 목록, iOS 통합 manifest 및 SDK 서명, Android Firebase FID/auto-init/BigQuery/Analytics/Crashlytics, 네트워크 전송 구성.
 - Vercel 로그 필드와 보존, IP로 위치를 추정하는지, Analytics·광고·데이터 판매·브로커/타사 결합 여부, 진단 플래그 및 실제 모니터링.
-- 처리자별 계약·지역·보관·재사용과 Slack/GitHub 전송 의도 표시, OpenAI 요청에 포함되는 개인 정보와 전송 전 명시적 허락, 구독·문의 처리 범위.
+- 처리자별 계약·지역·보관·재사용과 Slack/GitHub 전송 의도 표시, Anthropic 요청에 포함되는 개인 정보와 전송 전 명시적 허락, 구독·문의 처리 범위.
 - 제출 계정과 같은 경로의 삭제 요청·완료 및 공유 작업공간의 이메일 처리, 부분 삭제 가능 범위. 정책의 30일 약속과 공급자 사본 조건을 일치시킨다.
