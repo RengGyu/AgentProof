@@ -631,3 +631,4 @@ diffevidence-writer-contract-live-claude-20261104
 - 기존 GPT 경로 테스트 16개 파일은 환경에 `AGENTPROOF_PURPOSE_PROVIDER:'openai'`를 넣어 GPT 회귀로 유지했다. 새 `purpose-runtime-claude.test.ts` 21개는 실제 runtime으로 Haiku 4회·Sonnet 1회와 정산 금액, 거절·잘림·캐시·모델 불일치·529 재시도·오류 매핑을 확인한다.
 - 검사: 전체 5,233 통과·9 실패·111 건너뜀(실패 9건은 E84와 같은 macOS 전용 경로 문제). 타입 검사·빌드 통과, mobile 35/35 통과.
 - 연습 5건·24건과 봉인 시험지는 아직 실행하지 않았다. API 키와 가격 설정이 필요하다. 건당 비용은 추정치(GPT 약 55원 → Claude A안 약 86원)이며 시간은 측정 전이다.
+- 2026-12-09 정리: Claude 분석 경로에서 공급자 거절(예: HTTP 400 invalid_request_error)이 예산 중지 문구 대신 `provider_invalid_request_error` 같은 공급자 실패로 남도록 고쳤다. Anthropic 문서(errors·pricing)에 오류 응답의 과금 여부가 명시돼 있지 않아 정산은 바꾸지 않았다(미확인 유지, 예약 보류). 진단용 effort·profile 해시의 GPT 전용 값 제거, 테스트 입력 공유.

@@ -274,6 +274,7 @@ export function createPurposeProvider(options: {
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
         const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:text.format.schema,maxOutputTokens}) : null;
         const countBody = claudeBodies ? claudeBodies.countBody : JSON.stringify(common), generateBody = claudeBodies ? claudeBodies.generateBody : JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
+        const diagnosticEffort=(claude?CLAUDE_ANALYSIS_PROFILE.effort:common.reasoning.effort) as 'medium'|'high';
         const requestHash=purposeHash(request),payloadHash=purposeHash(generateBody),observation=completionScope.getStore();
         if(observation&&(!observation.active||observation.expectedPayloadHash&&observation.expectedPayloadHash!==payloadHash))throw new Error('purpose_provider_assignment_conflict');
         const headers = claude ? anthropicHeaders(options.apiKey) : { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` };
@@ -291,7 +292,7 @@ export function createPurposeProvider(options: {
         };
         await authorize();
         phase='count';
-        analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash({model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
+        analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash(claude?{model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,max_tokens:maxOutputTokens}:{model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
         const t = performance.now();
         const countHeaders=()=>fetchFn(claude?ANTHROPIC_COUNT_URL:'https://api.openai.com/v1/responses/input_tokens',{method:'POST',headers,body:countBody,signal,redirect:'error'});
         const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());
@@ -318,7 +319,7 @@ export function createPurposeProvider(options: {
             fetchHeaders:async joined=>{
                 phase='transport';
                 transportStart=performance.now();
-                analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:common.reasoning.effort as 'medium'|'high',counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema)}}));
+                analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema)}}));
                 const response=await timeLocate('provider_transport',()=>fetchFn(claude?ANTHROPIC_MESSAGES_URL:'https://api.openai.com/v1/responses',{method:'POST',headers,body:generateBody,signal:joined,redirect:'error'}));
                 providerHTTPStatus=response.status;
                 return response;
@@ -361,6 +362,10 @@ export function createPurposeProvider(options: {
         const usage = claude ? claudeUsage : normalizePaidUsage('openai', u), known = claude ? Boolean(claudeUsage) : result.ok && b.model === options.model && !overInput(u?.input_tokens) && d?.cached_tokens === 0 && d?.cache_write_tokens === 0 && Boolean(usage) && usage!.output <= maxOutputTokens && (u.total_tokens === undefined || u.total_tokens === usage!.input + usage!.output) && (u.output_tokens_details?.reasoning_tokens === undefined || Number.isSafeInteger(u.output_tokens_details.reasoning_tokens) && u.output_tokens_details.reasoning_tokens >= 0 && u.output_tokens_details.reasoning_tokens <= usage!.output);
         options.onDiagnostic?.({ stage: request.stage, countMs, transportMs, budgetedCallMs: performance.now() - start, inputTokens: count.input_tokens, outputTokens: usage?.output ?? null, responseModel: typeof b.model === 'string' && /^(?:gpt|claude)-[\w.-]+$/.test(b.model) ? b.model : null, usageKnown: known, payloadHash: purposeHash(generateBody) });
         analysisDiagnostic('provider_budget','success',()=>({purposeStage:request.stage,usageKnown:known,counts:{call:diagnosticCall,budgetedCallMs:performance.now()-start,inputTokens:usage?.input??null,outputTokens:usage?.output??null}}));
+        // A provider rejection on the Claude route is a provider failure (failureCode is already its closed code);
+        // the budget text is for calls whose usage could not be confirmed. The reservation stays held either way.
+        if (!known && claude && !result.ok)
+            throw new Error('purpose_provider_http');
         if (!known)
             throw new PaidBudgetError('purpose_usage_unconfirmed');
         // paidProviderCall has returned through successful app settlement, and

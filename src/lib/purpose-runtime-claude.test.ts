@@ -32,6 +32,13 @@ function provider(responses:Response[],count=100){
  const fetchFn=vi.fn(async(url,init)=>{calls.push({url:String(url),headers:init?.headers,body:JSON.parse(String(init?.body))});return String(url)===ANTHROPIC_COUNT_URL?Response.json({input_tokens:count}):responses.shift()!;});
  return {calls,fetchFn,p:createPurposeProvider({model:'claude-haiku-5-5',apiKey:env.ANTHROPIC_API_KEY,contractConfirmed:true,generationRetry:true,fetchFn})};
 }
+/** The pull request input the runtime tests share; its diff index is captured so the fixture can serve the file. */
+function pullRequestInput(){
+ const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
+ const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+ capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+ return {input,path};
+}
 /** Speaks the Claude wire to the runtime and the existing OpenAI-shaped fixture underneath, so the same fixture proposals drive both routes. */
 function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={}):typeof fetch {
  return async(target,init)=>{
@@ -73,9 +80,7 @@ it('requires the Anthropic account contract switch for both analysis and writing
 });
 
 it('runs Haiku analysis then Sonnet rows through the actual runtime with the same instructions as the GPT route',async()=>{
- const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
- const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
- capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+  const {input,path}=pullRequestInput();
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
  vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests));
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});options.dualJudgment=false; // single-sample path under test
@@ -135,6 +140,16 @@ it.each([
  try{await withPaidAnalysis('claude-invalid-'+_kind,()=>p(req,signal()));}catch(e){error=e;}
  expect(purposeFailureDiagnostic(error)).toMatchObject({code});
  expect(calls).toHaveLength(2);expect(actions.find(a=>a.p_action==='settle').p_charge).toBeNull();expect(actions.at(-1).p_action).toBe('close');
+});
+
+it('reports a 400 provider rejection as its provider failure, not the budget text, and keeps the reservation held',async()=>{
+ const rejected=()=>Response.json({type:'error',error:{type:'invalid_request_error',message:'PRIVATE_MESSAGE_CANARY'}},{status:400});
+ const actions=remoteBudget(),{p,calls}=provider([rejected()]);let error:any;
+ try{await withPaidAnalysis('claude-400',()=>p(req,signal()));}catch(e){error=e;}
+ expect(error).toBeInstanceOf(Error);expect(error.name).not.toBe('PaidBudgetError');expect(error.message).not.toMatch(/budget/i);
+ expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'purpose',phase:'usage',providerHTTPStatus:400,code:'provider_invalid_request_error'});
+ expect(calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL)).toHaveLength(1);
+ expect(actions.find(a=>a.p_action==='settle').p_charge).toBeNull();
 });
 
 it('settles a refusal as billed usage, reports purpose_provider_refusal and never parses it',async()=>{
@@ -219,9 +234,7 @@ it.each([
  ['refusal',{stop:'refusal'},'purpose_provider_refusal',Math.ceil((100*2+2*10)*1500/1000)],
  ['model',{model:'claude-haiku-5-5'},'purpose_model_mismatch',null],
 ] as const)('fails closed on a Sonnet writer %s with an exact ledger',async(_kind,writer,code,charge)=>{
- const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
- const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
- capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+  const {input,path}=pullRequestInput();
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
  vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,writer));
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
