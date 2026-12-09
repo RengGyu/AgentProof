@@ -88,6 +88,7 @@ it('runs Haiku analysis then Sonnet rows through the actual runtime with the sam
   expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:32768,thinking:{type:'adaptive'},output_config:{effort:'high',format:{type:'json_schema'}}});
   expect(body.messages).toHaveLength(1);expect(typeof body.system).toBe('string');
   expect(JSON.stringify(body)).not.toMatch(/cache_control|"maximum"|"minimum"|"maxItems"/);
+  const {$defs:_defs,...inline}=body.output_config.format.schema;expect(JSON.stringify(inline)).not.toMatch(/"type":"array","items":\{"type":"string","enum"/);
  }
  expect(writer.body).toMatchObject({model:CLAUDE_WRITER_PROFILE.model,max_tokens:32768,output_config:{effort:'high'}});
  // The count body is the generation body without max_tokens.
@@ -180,7 +181,16 @@ it('rejects an unconfirmed count before any paid generation',async()=>{
 
 it('strips only the schema keywords Claude rejects and keeps the rest of the wire schema',()=>{
  const schema={type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',minItems:2,maxItems:3,items:{type:'integer',minimum:0,maximum:9}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',maxItems:0,items:{type:'string',enum:['x']}}}};
- expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer'}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',items:{type:'string',enum:['x']}}}});
+ expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer'}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{$ref:'#/$defs/ids0'}},$defs:{ids0:{type:'array',items:{type:'string',enum:['x']}}}});
+});
+
+it('writes each repeated ID list once and references it, keeping the accepted values',()=>{
+ const ids={type:'array',items:{type:'string',enum:['pe_1a2b3c','pe_4d5e6f']}},one={...ids,minItems:1};
+ const schema={type:'object',additionalProperties:false,required:['units'],properties:{units:{type:'array',items:{type:'object',additionalProperties:false,required:['a','b','c','d'],properties:{a:ids,b:ids,c:one,d:{type:'string',enum:['supports','unknown']}}}}}};
+ const wire:any=anthropicWireSchema(schema);
+ expect(wire.$defs).toEqual({ids0:ids,ids1:one});
+ expect(wire.properties.units.items.properties).toEqual({a:{$ref:'#/$defs/ids0'},b:{$ref:'#/$defs/ids0'},c:{$ref:'#/$defs/ids1'},d:{type:'string',enum:['supports','unknown']}});
+ expect(anthropicWireSchema({type:'object',properties:{x:{type:'string'}}})).toEqual({type:'object',properties:{x:{type:'string'}}});
 });
 
 it('moves developer text to system without changing it and requires a user turn at both ends',()=>{
