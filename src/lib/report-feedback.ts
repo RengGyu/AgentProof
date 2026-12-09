@@ -1,0 +1,37 @@
+import type { PurposeReview } from "./purpose-contract";
+import { purposeClauseHasInterpretation } from "./purpose-summary";
+import { sourceFitImplementation } from "./purpose-source-assessment";
+import { purposeVerdict } from "./shared-report-copy";
+import { reportCopy } from "@/components/report-copy";
+import type { WorkspaceClient } from "./workspace-client";
+
+export const REPORT_FEEDBACK_CATEGORIES = ["verdict_wrong", "explanation_wrong", "missing", "other"] as const;
+export type ReportFeedbackCategory = (typeof REPORT_FEEDBACK_CATEGORIES)[number];
+export const REPORT_FEEDBACK_VERDICTS = ["supports", "core_supported", "contradicts", "intent_conflict", "unknown"] as const;
+export type ReportFeedbackVerdict = (typeof REPORT_FEEDBACK_VERDICTS)[number];
+export const REPORT_FEEDBACK_MEMO_LIMIT = 500;
+export type ReportFeedbackInput = { reportId: string; rowId: string; shownVerdict: ReportFeedbackVerdict; category: ReportFeedbackCategory; memo?: string };
+
+/** Names the verdict the row displays; the display rule itself stays in purposeVerdict. */
+export function shownReportVerdict(clause: PurposeReview["clauses"][number]): ReportFeedbackVerdict {
+  const [tone] = purposeVerdict(clause, reportCopy("en"));
+  if (tone === "fit") return "supports";
+  if (tone === "conflict") return "contradicts";
+  if (clause.sourceConflicts?.length) return "intent_conflict";
+  return clause.claimFit && purposeClauseHasInterpretation(clause) && sourceFitImplementation(clause) === "unknown" ? "core_supported" : "unknown";
+}
+
+export type ReportFeedbackResult = "saved" | "limited" | "failed";
+export async function sendReportFeedback(runtime: Pick<WorkspaceClient, "request">, input: ReportFeedbackInput): Promise<ReportFeedbackResult> {
+  try {
+    const memo = input.memo?.trim();
+    const response = await runtime.request("/api/dashboard/report-feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-agentproof-csrf": "same-origin" },
+      body: JSON.stringify({ reportId: input.reportId, rowId: input.rowId, shownVerdict: input.shownVerdict, category: input.category, ...(memo ? { memo } : {}) })
+    });
+    return response.ok ? "saved" : response.status === 429 ? "limited" : "failed";
+  } catch {
+    return "failed";
+  }
+}

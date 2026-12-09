@@ -19,6 +19,10 @@ it('publishes both languages, confirmed operator/contact/date and a usable delet
   for (const text of ['lang="ko"', 'lang="en"', '개인정보처리방침', 'Privacy Policy', 'Renggyu', 'mailto:wjdrb3434@gmail.com', '2026-11-16', 'href="/privacy"', 'href="/account/delete"', '30일 이내', 'within 30 days', 'Production']) expect(html).toContain(text);
   expect(html).not.toMatch(/Draft|NOT CONFIRMED|information still required|\[[A-Z ]+\]/);
 });
+it('discloses what a problem report collects and when it is removed, in both languages', () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  for (const text of ['보고서 ID, 행 ID, 신고 당시 표시된 판정', '500자 이내', '소스 코드와 PR 본문을 신고에 복사하지 않습니다', '신고 기록은 계정 삭제 시 함께 삭제', 'the report ID, row ID, the verdict shown at that time', 'up to 500 characters', 'Source code and PR text are not copied', 'Problem reports you send are removed on account deletion']) expect(html).toContain(text);
+});
 it('grounds provider retention and training qualifications in direct official links', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   for (const url of ['https://developers.openai.com/api/docs/guides/your-data', 'https://openai.com/policies/services-agreement/', 'https://supabase.com/kb/faqs/platform/free-plan-backups', 'https://supabase.com/docs/guides/platform/backups']) expect(html).toContain(`href="${url}"`);

@@ -10,6 +10,7 @@
 | iOS SDK | 의존성에 Capacitor App/Browser/Push, React가 있고 네이티브 푸시는 APNs다. 소스 Pod 잠금과 프로젝트에서 iOS Firebase/광고 SDK는 확인되지 않았다. 최종 아카이브의 합산 privacy manifest, Required Reason API, 연결 프레임워크 및 앱 내 웹 표면을 대조한다. [패키지](../../mobile/package.json) · [Pod 잠금](../../mobile/ios/App/Podfile.lock) · [APNs 권한](../../mobile/ios/App/App/App.entitlements) · [Apple Privacy Manifest](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) |
 | Android SDK | Android 코드에는 알림·인터넷 권한과 FCM 경로가 있다. Google Services 플러그인은 배포 루트의 설정 파일이 있을 때 적용된다. SDK 자동 수집 여부는 앱 알림 토글과 별개로 최종 AAB의 merged manifest, dependencies, Firebase auto-init 및 데이터 수집 설정으로 확인한다. [Android manifest](../../mobile/android/app/src/main/AndroidManifest.xml) · [Gradle](../../mobile/android/app/build.gradle) · [Firebase 데이터 가이드](https://firebase.google.com/docs/android/play-data-disclosure) |
 | 백엔드 | Vercel은 HTTPS 호스팅, Supabase는 계정·보고서·운영 기록 저장, GitHub는 인증·저장소 연결·PR 근거, OpenAI는 제한된 PR·코드·검사 자료 분석을 담당한다. APNs/FCM에는 푸시 대상 토큰, 일반 안내와 불투명한 ID를 사용한다. 사용자가 켠 GitHub 댓글·Slack 요약도 외부 전송에 해당할 수 있다. [정책 원문](../../src/components/PrivacyPolicy.tsx) · [OpenAI 요청 경로](../../src/lib/openai-semantic.ts) · [GitHub 근거](../../src/lib/github.ts) · [Slack](../../src/lib/slack.ts) · [서버 푸시](../../src/lib/mobile-push.ts) |
+| 보고서 문제 신고 (2026-12-04 추가) | 사용자가 보낸 신고는 계정 삭제 때 함께 삭제한다. 보고서만 삭제하거나 만료되면 신고는 남는다. 메모는 자유 입력이라 사용자가 개인정보나 코드를 적을 가능성이 있다. 화면에 적지 말라는 안내가 있고 알려진 형식의 비밀값을 저장 전에 가린다. [신고 읽기](../report-feedback.md) · [정책 원문](../../src/components/PrivacyPolicy.tsx) |
 | 보관과 삭제 | 정책상 저장 보고서는 보고서·계정 삭제까지, 기존 만료형 보고서는 지정 만료일, 임시 보고서는 기본 24시간, 삭제 확인 해시는 24시간이다. 일부 보관 기간은 예약·기회적 정리의 기준이다. OpenAI `store: false` 요청 경로가 있으며, 별도 공급자 보관이나 모델 호출 모드까지 일괄 무보관으로 처리하지 않는다. [권한·삭제 저장소](../../src/lib/personal-deletion-store.ts) · [공개 정책](https://agentproof-pearl.vercel.app/privacy) · [OpenAI API 데이터 설정](https://developers.openai.com/api/docs/guides/your-data) |
 
 ## Apple App Privacy
@@ -21,6 +22,7 @@
 | Identifiers → User ID | Yes | GitHub 숫자 ID에 연계한 tenant/member ID와 세션. [계정 저장소](../../src/lib/tenant-accounts.ts) · [모바일 콜백](../../src/app/api/mobile/auth/callback/route.ts) |
 | Identifiers → Device ID | Yes, 알림 제공 빌드 | 로컬 무작위 설치 ID와 서버의 암호화된 APNs 토큰/세션 연결. [기기 등록](../../mobile/src/push.ts) · [푸시 저장소](../../supabase/migrations/202610180001_mobile_push.sql) |
 | User Content → Other User Content | Yes | 승인된 PR 목적, 선택된 작성 코드, 문서·검사 텍스트, 저장 보고서의 선택 요약·파일 참조. [분석 엔드포인트](../../src/app/api/mobile/dashboard-analyze/route.ts) · [GitHub 근거](../../src/lib/github.ts) |
+| User Content → Other User Content (보고서 문제 신고, 2026-12-04 추가) | Yes, 신고 기능 포함 빌드 | 보고서 ID, 행 ID, 표시 판정, 선택 항목, 메모(선택, 500자), 시각을 계정에 연결해 저장한다. 소스 코드·PR 본문은 복사하지 않는다. Linked = Yes, Tracking = No 초안. 오류 확인과 개선에 쓰므로 용도는 App Functionality에 더해 Analytics도 선택하는 초안이다. Customer Support 타입으로 볼지는 운영자가 확정한다. [저장 구조](../../supabase/migrations/202612040001_report_feedback.sql) · [API](../../src/lib/workspace-server/report-feedback.ts) |
 | Usage Data → Product Interaction / Other Usage Data | Yes 초안, 질문 분류별 | 연결·보고서 실행·내부 감사·쿼터 및 설정 변경 등 기록된다. 상호작용 이벤트는 Product Interaction, 별도 사용량 지표를 처리한다면 Other Usage Data도 선택. [감사](../../src/lib/audit-log.ts) · [쿼터](../../src/lib/usage-quota.ts) · [설정 API](../../src/app/api/mobile/repository-settings/route.ts) |
 | Diagnostics → Other Diagnostic Data | Yes | 작업 오류, 서비스 요청·오류 로그, 알림 전달 상태. [공개 정책](https://agentproof-pearl.vercel.app/privacy) · [푸시 저장소](../../supabase/migrations/202610180001_mobile_push.sql) |
 | Diagnostics → Crash Data / Performance Data | **UNCLEAR** | 최종 SDK, Vercel 호스팅 기록·모니터링 설정 확인. 서버 오류 로그만으로 네이티브 crash 또는 체감 성능 측정을 확정할 수 없다. |
@@ -48,6 +50,7 @@
 |---|---|---|
 | Personal info → User IDs | Yes · Required, 라이브 워크스페이스 | Account management, App functionality, Fraud prevention/security/compliance |
 | App activity → Other user-generated content | Yes · 분석만 묻는 경우 선택적. 연결 후 표시·처리까지 포함한 실빌드에서 확인 | App functionality |
+| App activity → Other user-generated content (보고서 문제 신고, 2026-12-04 추가) | Yes · Optional. 사용자가 신고를 보낼 때만 수집하며 메모는 선택 | App functionality, Analytics 초안(오류 확인과 개선). 저장은 Supabase이며 공유 여부는 아래 행별 판단을 따른다. |
 | Files and docs | 선택한 소스·문서 일부의 수집이 적용되면 Yes · 저장소 이용에서 수집을 피할 수 있는지 확인 | App functionality |
 | App activity → App interactions / Other actions | Yes · 필수 워크스페이스 동작의 기록은 Required | Account management, App functionality, Fraud prevention/security/compliance. 행태 평가를 실제 하는 경우 Analytics 추가. |
 | App info and performance → Diagnostics | Yes · 정상 기능에 동반되는 오류/요청 기록은 Required 초안 | App functionality, Fraud prevention/security/compliance(보안 로그). 서비스 성능 분석에 사용하는 범위에서 Analytics 추가. |
