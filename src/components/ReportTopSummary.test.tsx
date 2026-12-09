@@ -74,17 +74,17 @@ it("shows every purpose with its own verdict in the table and keeps claims, qual
   expect(html).not.toContain('Model interpretation');
   expect(html).not.toMatch(/model interpretations, not verified|These interpretations cover|Consistent with stated intent|From the stated intent/);
 });
-it("keeps the full path behind a keyboard disclosure while per-claim links stay exact, without revision or author dumps",()=>{
+it("keeps the full path on the location itself while per-claim links stay exact, without revision or author dumps",()=>{
  const review={mode:'change_summary',source:null,changes:[],objectives:[],nextInspection:'',repositoryFullName:'owner/repo',purpose:{goals:[{goalId:'pg_1',authority:'author_claim'}]}} as any;
  const html=renderToStaticMarkup(<ReportTopSummary report={purposeReport(clauses,refs)} review={review}/>);
  expect(html).toContain(`href="https://github.com/owner/repo/blob/${head}/src/queue/worker.py#L3-L9"`);expect(html).toContain('aria-label="src/queue/worker.py, after change, lines 3-9, open on GitHub"');
- expect(html).toContain('<summary>Path</summary><code translate="no">src/queue/worker.py</code>');expect(html).not.toMatch(/<details[^>]* open/);
+ expect(html).toContain('title="src/queue/worker.py"');expect(html).not.toContain('<summary>Path</summary>');expect(html).not.toMatch(/<details[^>]* open/);
  // The exact revision lives only in the links; no revision dump, author source or visible "after change" marker on every reference.
  expect(html.replace(/href="[^"]*"/g,'')).not.toContain(head);expect(html).not.toMatch(/Show full revisions|Author claim|report-ref-side">after change/);
 });
 it("uses Korean saved labels without changing model text, and legacy without locale stays English",()=>{
  const ko=summary(purposeReport([{...clauses[0],purpose:'대기 중인 작업 유지',changeDescriptions:[{text:'변경된 소스는 대기 중인 작업을 유지합니다.',evidenceRefs:['pe_h']}]}],refs,'ko'));
- for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>변경</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>소스 부합</span>'])expect(ko).toContain(text);
+ for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>수정 근거</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>소스 부합</span>'])expect(ko).toContain(text);
  expect(ko).not.toMatch(/전체 리비전 보기|작성자 의도 기준|판정과 설명은 모델 해석이며|이 해석은 인용된 변경 소스만/);
  expect(ko).not.toContain('Conclusion');expect(summary(purposeReport(clauses,refs))).toContain('PR purposes vs. actual changes');
 });
@@ -100,5 +100,69 @@ it('puts the short change title in the table, keeps conflicts visible there, and
 it('does not fold a separately selected supported purpose or a conflicting static assertion',()=>{
  const conflict={...clauses[1],changeDescriptions:[{text:'The implementation retries.',evidenceRefs:['pe_h']}],counterEvidenceRefs:['pe_t']};
  const html=summary(purposeReport([clauses[0],clauses[2],conflict],refs)),first=top(html);expect(first).toContain('>Conflicts</span>');expect(first).toContain('>Needs confirmation</span>');
- const row=rowOf(html,'pc_2');expect(row).toContain('The implementation retries.');expect(row).toContain('Counterevidence');expect(row).toContain('>Conflicts</span>');expect(first.match(/<tr class="report-purpose-row"[^>]*data-purpose-clause="pc_2"[\s\S]*?<\/tr>/)![0]).toContain('>Conflicts</span>');expect(rowOf(html,'pc_3')).toContain('A counter field is added.');
+ const row=rowOf(html,'pc_2');expect(row).toContain('The implementation retries.');expect(row).toContain('Counterevidence');expect(row).not.toContain('>Conflicts</span>');expect(first.match(/<tr class="report-purpose-row"[^>]*data-purpose-clause="pc_2"[\s\S]*?<\/tr>/)![0]).toContain('>Conflicts</span>');expect(rowOf(html,'pc_3')).toContain('A counter field is added.');
+});
+
+// Four displayed states plus conflicting purposes, which share the stored 'partial' tone with two of them.
+const cond=[{text:'Only for pending items',kind:'condition' as const,state:'confirmed' as const},{text:'Not for cancelled jobs',kind:'exception' as const,state:'open' as const}];
+const coreClause:Review['clauses'][number]={...clauses[0],clauseId:'pc_core',implementation:'unknown',claimFit:{version:1,status:'core_supported',conditions:cond}};
+const disputed:Review['clauses'][number]={...clauses[2],clauseId:'pc_disputed',sourceConflicts:[{memberId:'pc_disputed',prBodySpanId:'a_body',linkedIssueSpanId:'a_issue',prBodyMeaning:'Keep it on disk.',linkedIssueMeaning:'Keep it in memory.'}] as never};
+const stateReport=(locale?:'en'|'ko')=>{const report=purposeReport([clauses[0],coreClause,clauses[1],clauses[2],disputed],refs,locale);(report!.purposeReview as any).authorReferences=[['a_body','pr_body'],['a_issue','linked_issue']].map(([id,kind])=>({id,sourceUnitId:id,kind,start:0,end:9,textHash:'a'.repeat(64),excerpt:kind}));return report;};
+const rowHtml=(html:string,id:string)=>html.match(new RegExp('<tr class="report-purpose-row"[^>]*data-purpose-clause="'+id+'"[\\s\\S]*?</tr>'))![0];
+it.each([['en',['Source aligned','Core aligned · 1 left to confirm','Conflicts','Needs confirmation','PR body and linked issue conflict']],['ko',['소스 부합','핵심 부합 · 남은 확인 1건','불일치','확인 필요','PR 본문과 연결 이슈 충돌']]] as const)('tells the four states apart by icon, visible text and accessible name, not only by colour (%s)',(locale,labels)=>{
+ const html=summary(stateReport(locale)),rows=['pc_1','pc_core','pc_2','pc_3','pc_disputed'].map(id=>rowHtml(html,id));
+ const state=(row:string)=>row.match(/state-(\w+)/)![1],icon=(row:string)=>row.match(/<svg[\s\S]*?<\/svg>/)![0].replace(/^<svg[^>]*>/,'');
+ expect(rows.map(state)).toEqual(['fit','core','conflict','check','check']);
+ expect(new Set(rows.slice(0,4).map(icon)).size).toBe(4);
+ // Conflicting purposes never borrow the core-aligned icon or label.
+ expect(icon(rows[4])).toBe(icon(rows[3]));expect(rows[4]).not.toMatch(/state-core|Core aligned|핵심 부합/);
+ rows.forEach((row,i)=>{expect(row).toContain(`<span class="report-status-text">${labels[i]}</span>`);expect(row).toMatch(new RegExp('aria-label="[^"]*'+labels[i]+'"'));});
+ expect(new Set(rows.map(row=>row.match(/aria-label="[^"]*?· ([^"]*)"/)![1])).size).toBe(5);
+});
+it('keeps table semantics when cells stack, each row id, and the last place of an opened row for later content',()=>{
+ const html=summary(stateReport());
+ for(const role of ['table','rowgroup','row','columnheader','rowheader','cell'])expect(html).toContain(`role="${role}"`);
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(html).toContain(`data-purpose-clause="${id}"`);expect(html).toContain(`<tr class="report-purpose-row-detail" id="purpose-row-${id}"`);expect(rowOf(html,id)).toMatch(/<div class="report-row-panel">[\s\S]*<\/div><\/td><\/tr>$/);}
+});
+it('shows what is left to check on its own line after the verdict, with one screen term per idea',()=>{
+ const conflict={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
+ const html=summary(purposeReport([coreClause,conflict],refs)),note=(id:string)=>html.match(new RegExp('<tr class="report-purpose-row-context[^"]*"[^>]*id="purpose-context-'+id+'"[\\s\\S]*?</tr>'))![0];
+ // The row knows its note kind and verdict state, so narrow screens can hide a note the opened list repeats.
+ expect(note('pc_core')).toMatch(/class="report-purpose-row-context note-condition state-core"/);expect(note('pc_core')).toContain('Left to confirm: </span>Not for cancelled jobs');
+ expect(note('pc_2')).toMatch(/note-unconfirmed state-conflict/);expect(note('pc_2')).toContain('Why it conflicts: </span>The cited retry branch was removed.');
+ expect(rowHtml(html,'pc_core')).not.toContain('Left to confirm:');
+});
+it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned']],['ko',['불일치','확인 필요','핵심 부합','소스 부합']]] as const)('counts the verdicts above the table, most urgent first (%s)',(locale,names)=>{
+ const html=summary(stateReport(locale)),counts=html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0];
+ expect(html.indexOf(counts)).toBeGreaterThan(html.indexOf('<caption'));expect(html.indexOf(counts)).toBeLessThan(html.indexOf('</caption>'));
+ expect([...counts.matchAll(/class="state-(\w+)"><i aria-hidden="true"><\/i>([^<]*) <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2],m[3]])).toEqual([['conflict',names[0],'1'],['check',names[1],'2'],['core',names[2],'1'],['fit',names[3],'1']]);
+ expect(summary(purposeReport([clauses[0]],refs))).not.toContain('report-verdict-counts');
+});
+it('puts conditions past the third and the PR\'s own wording behind their own disclosure',()=>{
+ const many=['A','B','C','D','E'].map((text,i)=>({text:'Condition '+text,kind:'condition' as const,state:i%2?'confirmed' as const:'open' as const}));
+ const html=summary(purposeReport([{...coreClause,claimFit:{version:1,status:'core_supported',conditions:many}}],refs)),row=rowOf(html,'pc_core');
+ const more=row.match(/<details class="report-row-disclosure report-more-conditions">[\s\S]*?<\/details>/)![0];
+ expect(more).toContain('<summary>Show 2 more</summary>');
+ for(const text of ['Condition A','Condition B','Condition C']){expect(row).toContain(text);expect(more).not.toContain(text);}
+ for(const text of ['Condition D','Condition E'])expect(more).toContain(text);
+ expect(row).toContain('Left to confirm: Condition A');expect(row).toContain('Confirmed: Condition B');
+});
+it('says each stored sentence once in an opened row: the change, a shortened note and a complete note are not repeated in the evidence',()=>{
+ // The row change is the saved summary; a change description with the same sentence keeps only its evidence below.
+ const same={...clauses[2],changeSummary:{text:'A counter field is added',evidenceRefs:['pe_h']},unconfirmed:[{text:'The reset path was not read. The counter type was not read either.',evidenceRefs:[]}]};
+ const html=summary(purposeReport([same],refs)),row=rowOf(html,'pc_3'),all=html.replace(/aria-label="[^"]*"/g,'');
+ expect(all.split('A counter field is added')).toHaveLength(2);expect(row).toMatch(/<h4>Changes<\/h4><div class="report-claim" data-claim="change"><ul class="report-cited-refs">/);
+ // A shortened note leads in the row; the evidence continues with the rest of the same stored text under the same screen term.
+ expect(all.split('The reset path was not read.')).toHaveLength(2);expect(top(html)).toContain('Left to confirm: </span>The reset path was not read.');
+ expect(row).toMatch(/<h4>Left to confirm<\/h4><div class="report-claim" data-claim="unconfirmed"><p>The counter type was not read either\.<\/p>/);expect(row).not.toContain('Not confirmed');
+ // A complete note without evidence adds nothing below; with evidence it keeps the link to the note and its references.
+ const bare={...clauses[1],unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:[]}]},cited={...bare,clauseId:'pc_cited',unconfirmed:[{text:'The cited retry branch was removed.',evidenceRefs:['pe_t']}]};
+ const conflicts=summary(purposeReport([bare,cited],refs));
+ expect(rowOf(conflicts,'pc_2')).not.toMatch(/report-unconfirmed|Why it conflicts|report-note-link/);
+ expect(rowOf(conflicts,'pc_cited')).toMatch(/<h4>Why it conflicts<\/h4><div class="report-claim" data-claim="unconfirmed"><ul class="report-cited-refs">/);expect(rowOf(conflicts,'pc_cited')).not.toContain('report-note-link');
+});
+it('opens the evidence without a scope caption, and keeps the verdict itself in the row',()=>{
+ const html=summary(stateReport('ko'));
+ for(const id of ['pc_1','pc_core','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id)).not.toContain('수집한 소스 기준');expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
+ expect(top(html)).not.toContain('수집한 소스 기준');
 });

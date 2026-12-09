@@ -84,15 +84,15 @@ it('stores title, points and unconfirmed without a writer call; author purpose a
  expect(JSON.stringify(review)).not.toContain('# pending until complete');
  expect(r.finals).toHaveLength(1);expect(r.finals[0].finalFormat).toBe('purpose_units_v3');
 });
-it('renders unconfirmed under the points with the label 확인되지 않음 in UI, text and Markdown, with no empty location list; English uses Not confirmed',async()=>{
+it('renders unconfirmed under the points, labelled 남은 확인 on screen and 확인되지 않음 in text and Markdown, with no empty location list; English uses Left to confirm and Not confirmed',async()=>{
  const r=await runV3(),html=renderToStaticMarkup(createElement(ReportTopSummary,{report:r.report} as any));
- // In the row details: what the PR asks for (qualifiers) first, then points, then the unconfirmed label and item.
- const row=html.match(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/)![0],p0=row.indexOf(POINT0),p1=row.indexOf(POINT1),label=row.indexOf('확인되지 않음'),open=row.indexOf(OPEN),qualifier=row.indexOf('unless cancelled');
+ // In the row details: what the PR asks for (qualifiers) first, then points, then the screen label for what is left and its item.
+ const row=html.match(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/)![0],p0=row.indexOf(POINT0),p1=row.indexOf(POINT1),label=row.indexOf('남은 확인'),open=row.indexOf(OPEN),qualifier=row.indexOf('unless cancelled');
  expect(qualifier).toBeGreaterThan(-1);expect(p0).toBeGreaterThan(qualifier);expect(p1).toBeGreaterThan(p0);expect(label).toBeGreaterThan(p1);expect(open).toBeGreaterThan(label);
  expect(html).toMatch(/data-claim="unconfirmed"[^>]*><p>[^<]+<\/p><\/div>/);
  expect(html.replace(row,'')).not.toContain('unless cancelled');
  for(const format of ['text','markdown'] as const){const out=formatPurposeReview(r.report.purposeReview!,{format});const a=out.indexOf(POINT1),b=out.indexOf('확인되지 않음'),c=out.indexOf(OPEN.replace(/\./g,''));expect(a).toBeGreaterThan(-1);expect(b).toBeGreaterThan(a);expect(c).toBeGreaterThan(b);}
- const en=await runV3({locale:'en'});expect(renderToStaticMarkup(createElement(ReportTopSummary,{report:en.report} as any))).toContain('Not confirmed');
+ const en=await runV3({locale:'en'});const enHtml=renderToStaticMarkup(createElement(ReportTopSummary,{report:en.report} as any));expect(enHtml).toContain('Left to confirm');expect(enHtml).not.toContain('Not confirmed');expect(row).not.toContain('확인되지 않음');expect(formatPurposeReview(en.report.purposeReview!)).toContain('Not confirmed');
 });
 it('keeps actual counterevidence: a candidate counter link must reach its unit and is rendered as counterevidence beside the points',async()=>{
  // The locator label is provisional: the unit must keep that acquired source, and only the final decides whether it is counterevidence.

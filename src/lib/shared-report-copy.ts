@@ -59,6 +59,14 @@ export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnT
   if(implementation==='unknown'&&clause.claimFit)return ['partial',t.coreSupported.replace('{n}',String(purposeOpenConditions(clause).length))];
   return implementation==='supports'?['fit',t.fit.supports]:implementation==='contradicts'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
 }
+export type PurposeVerdictState='fit'|'core'|'conflict'|'check';
+/** Screen-only state of a verdict (icon and colour). Stored values, notes and exports keep using purposeVerdict: a confirmed core
+ * with open conditions and a row that still needs confirmation are both 'partial' there. Conflicting purposes are never a core match. */
+export function purposeVerdictState(clause:PurposeReview['clauses'][number]):PurposeVerdictState {
+  const tone=purposeVerdict(clause,reportCopy(undefined))[0];
+  if(tone==='fit'||tone==='conflict')return tone;
+  return clause.claimFit&&!clause.sourceConflicts?.length&&purposeClauseHasInterpretation(clause)&&sourceFitImplementation(clause)==='unknown'?'core':'check';
+}
 /** Splits stored text at its first sentence end, unchanged. Anything ambiguous (code, quotes, abbreviations, a lowercase continuation) stays in the lead. */
 export function purposeChangeParts(text:string):{lead:string;rest:string} {
   let code=false,quote=false;
@@ -93,7 +101,7 @@ export function purposeTableRows(review:PurposeReview) {
     const parts=clause.readerRow?purposeChangeParts(clause.readerRow.change.text):null;
     const descriptions = [...clause.changeDescriptions, ...clause.testDescriptions];
     const detailsLabel = descriptions.length
-      ? t.changesInDetails.replace('{n}', String(descriptions.length))
+      ? descriptions.length === 1 ? t.changeInDetails : t.changesInDetails.replace('{n}', String(descriptions.length))
       : t.noInterpretedChange;
     // A refused writer can leave a request-like assessment title in the change column.
     const originalTitle = clause.changeSummary?.text ?? clause.readerPresentation?.title?.text;

@@ -24,7 +24,7 @@ const top=(h:string)=>h.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\
 it('shows every assessed purpose with its own change title and verdict, in stored order, before any detail',()=>{
  const r=review();expect(isPurposeReview(r)).toBe(true);const html=render(r),first=top(html);
  const order=['Reject unsupported formats | early','Retry failed jobs','Speed up parsing','Legacy flat purpose'].map(p=>first.indexOf(p));expect(order.every((n,i)=>n>0&&(i===0||n>order[i-1]))).toBe(true);
- for(const t of ['>Purpose</th>','>Change</th>','>Source fit</th>','Format gate before handler','Retry loop removed','Parser cache added','2 change descriptions in details','>Source aligned</span>','>Conflicts</span>','>Needs confirmation</span>'])expect(first).toContain(t);
+ for(const t of ['>Purpose</th>','>Change</th>','>Source fit</th>','Format gate before handler','Retry loop removed','Parser cache added','2 change descriptions','>Source aligned</span>','>Conflicts</span>','>Needs confirmation</span>'])expect(first).toContain(t);
  // Details are per row, collapsed with an associated keyboard control; nothing beyond the three columns is shown at first glance.
  for(const c of [A,B,C,D]){expect(html).toContain(`aria-expanded="false" aria-controls="purpose-row-${c}"`);expect(rowOf(html,c)).toMatch(/ hidden=""/);}
  for(const t of ['Unlisted or missing formats return 415.','When a list is configured.','Legacy condition','Counterevidence'])expect(first).not.toContain(t);
@@ -35,8 +35,16 @@ it('binds each row to its own conditions, merged author purposes, counterevidenc
  for(const t of ['Unlisted or missing formats return 415.','Reject unlisted formats','When a list is configured.','Reject missing formats','Not for plain bodies.','a.ts:1-3'])expect(a).toContain(t);
  expect(b).toContain('The retry loop was removed.');expect(b).toContain('Counterevidence');expect(b).toContain('c.ts:2-5');expect(a).not.toContain('Counterevidence');
  // The verdict lives in the visible row only; the opened panel holds its evidence.
- expect(c).toContain('no timing evidence');expect(c).toContain('>Needs confirmation</span>');
+ expect(c).toContain('no timing evidence');for(const row of [a,b,c,d])expect(row).not.toMatch(/report-status-text|<svg[^>]*lucide-circle/);
  expect(d).toContain('Legacy change two.');expect(d).toContain('Legacy condition');
+});
+it('drops a sentence the opened row already shows from the screen only; text and Markdown keep every stored sentence and label',()=>{
+ const r=review();r.clauses[2].changeSummary.text='A parser cache is added; no timing evidence';r.clauses[2].unconfirmed=[{text:'Timing was not measured. Memory use was not measured either.',evidenceRefs:[]}];
+ expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),c=rowOf(html,C);
+ expect(html.split('A parser cache is added; no timing evidence')).toHaveLength(2);expect(c).not.toContain('A parser cache is added');expect(c).toContain('c.ts:2-5');
+ expect(top(html)).toContain('Timing was not measured.');expect(c).not.toContain('Timing was not measured.');expect(c).toContain('<h4>Left to confirm</h4>');expect(c).toContain('<p>Memory use was not measured either.</p>');
+ for(const format of ['text','markdown'] as const){const details=formatPurposeReview(r,{format,part:'details'});for(const stored of ['A parser cache is added; no timing evidence.','Timing was not measured. Memory use was not measured either.','Not confirmed'])expect(details).toContain(stored);expect(details).not.toContain('Left to confirm');}
+ expect(JSON.stringify(r)).toBe(before);
 });
 it('opens only the row that holds the selected code origin and marks only that claim',()=>{
  const readCode={readable:new Set([r1,r2,r3]),onRead:()=>{},selected:{id:r2,origin:{clauseId:B,kind:'change',index:0}}};
@@ -100,7 +108,7 @@ it('uses stored source-only status, including core success with outstanding requ
  r.clauses[0].sourceAssessment.excludedClaims=[{text:'Faster in production.',reason:'execution'}];
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),rows=purposeTableRows(r);
  expect(rows.map(x=>x.verdict[0])).toEqual(['fit','fit','partial','fit']); // E82 W3: an unconfirmed ancillary request no longer lowers a supported core
- expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).toContain('수집한 소스 기준');
+ expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).not.toContain('수집한 소스 기준');
  expect(rows[1].verdictNotes).toEqual([{kind:'ancillary',index:0,label:'부가 요청',text:'1건 확인되지 않음',complete:false}]);expect(top(html)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep the cancellation notice.');expect(formatPurposeReview(r,{part:'details'})).toContain('Faster in production.');
  expect(JSON.stringify(r)).toBe(before);
@@ -173,7 +181,7 @@ it('uses an older saved title or a neutral details fallback, without inventing a
  expect(purposeTableRows(r)[0].change).toBe(c.changeSummary.text);
  expect(rowOf(render(r),A)).toContain('Older saved title');expect(formatPurposeReview(r,{part:'details'})).toContain('Older saved title');
  delete c.changeSummary;expect(purposeTableRows(r)[0].change).toBe('Older saved title');
- c.readerPresentation.title=null;expect(purposeTableRows(r)[0].change).toBe('1 change descriptions in details');
+ c.readerPresentation.title=null;expect(purposeTableRows(r)[0].change).toBe('1 change description');
  expect(top(render(r))).not.toContain('Older full explanation.');expect(rowOf(render(r),A)).toContain('Older full explanation.');
  expect(purposeTableRows(r)[0].purpose).toBe(purpose);expect(purposeTableRows(r)[0].verdict).toEqual(['fit','Source aligned']);
 });
@@ -231,7 +239,10 @@ it.each(['ko','en'] as const)('keeps stored verdict context visible before discl
    expect(formatPurposeReview(r,{part:'main',format})).toContain(unconfirmed);expect(formatPurposeReview(r,{part:'main',format})).not.toContain(sourceText);
    for(const text of [sourceText,unconfirmed]){expect(formatPurposeReview(r,{part:'details',format})).toContain(text);expect(formatPurposeReview(r,{format}).split(text)).toHaveLength(2);}
   }
-  expect(context).not.toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'확인되지 않음':'Not confirmed');
+  expect(context).not.toContain(locale==='ko'?'출처 메모':'Source notes');expect(context).toContain(locale==='ko'?'남은 확인':'Left to confirm');
+  // The screen label is its own; text and Markdown exports keep the stored label.
+  const stored=locale==='ko'?'확인되지 않음':'Not confirmed';
+  for(const format of ['text','markdown'] as const){const main=formatPurposeReview(r,{part:'main',format});expect(main).toContain(stored);expect(main).not.toContain(locale==='ko'?'남은 확인':'Left to confirm');}
   expect(main).not.toContain('Persist the parser cache.');expect(main).not.toContain('https://github.com/example/work/pull/9');
   const details=rowOf(html,C);expect(details).toContain('Persist the parser cache.');expect(details).toContain('https://github.com/example/work/pull/9');expect(details).toContain('data-reference-id="'+r3+'"');
   expect(main.indexOf('purpose-context-'+C)).toBeGreaterThan(main.indexOf('data-purpose-clause="'+C+'"'));expect(main.indexOf('purpose-context-'+C)).toBeLessThan(main.indexOf('data-purpose-clause="'+D+'"'));
@@ -257,14 +268,14 @@ it('shows conflict context in its own row, escapes prose, and leaves absent lega
  c.sourceNotes=[{text:note,sourceRefs:['author_body'],evidenceRefs:[r2]}];
  r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Keep retries enabled.'}];
  expect(isPurposeReview(r)).toBe(true);const main=top(render(r)),md=formatPurposeReview(r,{part:'main',format:'markdown'});
- expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).toContain('purpose-context-'+C); // E82 W3: an unconfirmed row without stored notes gets the fixed check line
+ expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).not.toContain('purpose-context-'+C); // E82 W3: the fixed check line stays in exports; on screen it would only repeat the verdict
  expect(md).toContain('\\<retry\\> \\| enabled. The inspected change disables retries.');
  expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([{kind:'focus',index:0,label:'To check',text:'Check the core behavior in the evidence links.',complete:false}]);
- expect(top(render(review())).match(/report-purpose-row-context/g)?.length).toBe(purposeTableRows(review()).filter(x=>x.verdict[0]==='partial').length);
+ expect(top(render(review())).match(/report-purpose-row-context/g)?.length??0).toBe(purposeTableRows(review()).filter(x=>x.verdict[0]==='partial'&&x.verdictNotes.some(n=>n.text!=='Check the core behavior in the evidence links.')).length);
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep retries enabled.');
 });
 
-it('keeps each visible context note once while the opened details retain its own provenance link',()=>{
+it('keeps each visible context note once while the opened details keep only its evidence and provenance',()=>{
  const r=withReaderRows(),c=r.clauses[2];
  c.sourceNotes=[{text:'The body requests a durable cache.',sourceRefs:['author_body'],evidenceRefs:[r1]},{text:'The title describes a memory cache.',sourceRefs:['author_title'],evidenceRefs:[r2]}];
  c.unconfirmed=[{text:'Restart persistence is unresolved.',evidenceRefs:[r3]}];
@@ -275,7 +286,7 @@ it('keeps each visible context note once while the opened details retain its own
  expect(details).not.toContain('hidden=""');expect(html).toContain('class="report-row-context-notes"');
  for(const note of purposeTableRows(r)[2].verdictNotes){
   const target=`purpose-context-${C}-${note.kind}-${note.index}`;
-  expect(top(html)).toContain(`id="${target}"`);expect(details).toContain(`href="#${target}"`);
+  expect(top(html)).toContain(`id="${target}"`);expect(details).not.toContain(`href="#${target}"`);
   expect(html.split(note.text)).toHaveLength(2);expect(details).not.toContain(note.text);
   for(const format of ['text','markdown'] as const){expect(formatPurposeReview(r,{format}).split(note.text)).toHaveLength(2);expect(formatPurposeReview(r,{part:'details',format})).toContain(note.text);}
  }

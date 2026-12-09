@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { purposeVerdictState } from './shared-report-copy';
 import { createStoreReviewClient, getStoreReviewSample, storeReviewDemoEnabled } from './store-review-demo';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -25,4 +26,10 @@ it('refuses service reads, paid analysis, mutations, authentication and storage 
   expect(() => client.navigate('/analyze')).toThrow();
   for (const storage of [client.storage, client.launchStorage]) { expect(storage.getItem('credential')).toBeNull(); expect(() => storage.setItem('report', 'data')).toThrow(); }
   expect(fetch).not.toHaveBeenCalled();
+});
+it('shows each of the four verdict states once, in fictional rows with their own references', () => {
+  const review = getStoreReviewSample()!.report!.purposeReview!;
+  expect(review.clauses.map(purposeVerdictState)).toEqual(['check', 'core', 'fit', 'conflict']);
+  const ids = new Set(review.references.map(reference => reference.id));
+  for (const clause of review.clauses) for (const item of [...clause.changeDescriptions, ...(clause.unconfirmed ?? [])]) for (const ref of item.evidenceRefs) expect(ids.has(ref)).toBe(true);
 });
