@@ -40,7 +40,7 @@ function pullRequestInput(){
  return {input,path};
 }
 /** Speaks the Claude wire to the runtime and the existing OpenAI-shaped fixture underneath, so the same fixture proposals drive both routes. */
-function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={}):typeof fetch {
+function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={},mutateWriter?:(rows:any[])=>void):typeof fetch {
  return async(target,init)=>{
   const u=String(target);
   if(/^https:\/\/budget\.fixture\//.test(u)){
@@ -54,7 +54,9 @@ function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<
   const response=await inner(count?'https://api.openai.com/v1/responses/input_tokens':'https://api.openai.com/v1/responses',{method:'POST',body:JSON.stringify(openai)});
   const out=await response.json();
   if(count)return Response.json({input_tokens:out.input_tokens});
-  return Response.json(message({model:body.model,text:out.output[0].content[0].text,...(body.model===CLAUDE_WRITER_PROFILE.model?writer:{})}));
+  let text=out.output[0].content[0].text;
+  if(mutateWriter&&body.model===CLAUDE_WRITER_PROFILE.model){const parsed=JSON.parse(text);mutateWriter(parsed.result.rows);text=JSON.stringify(parsed);}
+  return Response.json(message({model:body.model,text,...(body.model===CLAUDE_WRITER_PROFILE.model?writer:{})}));
  };
 }
 
@@ -107,6 +109,25 @@ it('runs Haiku analysis then Sonnet rows through the actual runtime with the sam
  expect(settled.slice(0,4).map(a=>a.p_charge)).toEqual(Array(4).fill(Math.ceil((100*.1+2*.5)*1500/1000)));
  expect(settled[4].p_charge).toBe(Math.ceil((100*2+2*10)*1500/1000));
  expect(JSON.stringify(result.report)).not.toContain('PRIVATE_THINKING_CANARY');
+});
+
+it('trims Sonnet row notes beyond the row limits (2 conditions, 1 detail) before validation and records counts only',async()=>{
+ // Claude's wire schema cannot carry maxItems (live API: "property 'maxItems' is not supported"), so Sonnet can return 2 details.
+ const {input,path}=pullRequestInput();
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,{},rows=>{
+  const block=(t:string)=>({text:t,from:[...rows[0].result.from]});
+  rows[0].conditions=[block('Condition one holds.'),block('Condition two holds.'),block('Condition three holds.')];
+  rows[0].details=[block('First detail stays.'),block('Second detail goes.')];
+ }));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const direct=vi.spyOn(console,'info').mockImplementation(()=>{});
+ const result=await withPaidAnalysis('claude-writer-trim',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ direct.mockRestore();
+ expect(JSON.stringify(requests.filter(r=>!r.count).at(-1).body.output_config.format.schema)).not.toContain('maxItems');
+ const notes=result.report.purposeReview?.clauses[0].readerRow?.notes.map(n=>n.text);
+ expect(notes).toEqual(['Condition one holds.','Condition two holds.','First detail stays.']);
+ expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
 });
 
 it('sends the same system text, user turn and schema to Claude as the GPT route sends as developer and user input',async()=>{

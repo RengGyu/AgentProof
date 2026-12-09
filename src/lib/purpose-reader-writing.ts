@@ -77,6 +77,18 @@ function dedupeRowAddresses(value:unknown):{value:unknown;duplicates:number}{
  let duplicates=0;const once=(b:any)=>b&&Array.isArray(b.from)?(()=>{const from=[...new Set(b.from)];duplicates+=b.from.length-from.length;return {...b,from};})():b;
  return {value:{...v,rows:v.rows.map((r:any)=>r&&typeof r==='object'?{...r,result:once(r.result),...(Array.isArray(r.conditions)?{conditions:r.conditions.map(once)}:{}),...(Array.isArray(r.details)?{details:r.details.map(once)}:{})}:r)},duplicates};
 }
+/** Claude's JSON outputs cannot carry maxItems, so the model never sees the per-row note limits. Keep the first-listed conditions (2) and details (1) of each row; anything else is validated unchanged. */
+function trimRowNotes(value:unknown):{value:unknown;conditions:number;details:number}{
+ const rows=(value as any)?.result?.rows;if(!Array.isArray(rows))return {value,conditions:0,details:0};
+ let conditions=0,details=0;
+ const next=rows.map((r:any)=>{
+  if(!r||typeof r!=='object')return r;const out={...r};
+  if(Array.isArray(r.conditions)&&r.conditions.length>2){conditions+=r.conditions.length-2;out.conditions=r.conditions.slice(0,2);}
+  if(Array.isArray(r.details)&&r.details.length>1){details+=r.details.length-1;out.details=r.details.slice(0,1);}
+  return out;
+ });
+ return {value:{...(value as object),result:{...(value as any).result,rows:next}},conditions,details};
+}
 function bindRows(f:FrozenAnalysis,rows:StoredRow[],invalid:(reason:SummaryRejection['reason'])=>Error){
  // No new or missing purpose: the rows are the supplied units, each once.
  if(rows.length!==f.view.units.length||new Set(rows.map(r=>r.clauseId)).size!==rows.length||rows.some(r=>!Object.hasOwn(f.tables,r.clauseId)))throw invalid('row_coverage');
@@ -244,6 +256,8 @@ export interface ReaderWritingResult {
  presentation:Extract<ReturnType<typeof projectWriter>|ReturnType<typeof projectSummaryWriter>|ReturnType<typeof projectRowsWriter>,{status:'ok'}>;
  usage:ReturnType<typeof readDeepSeekUsage>;
  wallMs:number;
+ /** Claude only: notes beyond the row limits that were dropped before validation. Counts, never text. */
+ trimmedNotes?:{conditions:number;details:number};
 }
 export type PurposeReaderWriter=(review:PurposeReview,signal:AbortSignal,sources?:readonly ReaderSource[])=>Promise<ReaderWritingResult>;
 /** Generates reader prose inside the existing analysis scope and absolute deadline. */
@@ -326,8 +340,10 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     }
     phase='parse';if(!claude&&raw.status!=='completed')throw new Error('purpose_provider_incomplete');
     const text=claude?anthropicResponseText(raw):purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
+    let trimmedNotes:{conditions:number;details:number}|undefined;
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
     value=normalizePurposeGeneratedProse(value,options.changeFacts?'writerFacts':format==='rows'?'writerRows':format==='summary'?'writerSummary':'writerUnits',luna?'result':undefined);
+    if(claude){const t=trimRowNotes(value);value=t.value;if(t.conditions||t.details)trimmedNotes={conditions:t.conditions,details:t.details};}
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}
     if(new Ajv().compile(JSON.parse(prepared.schemaJson))(value)){
      const supplied=JSON.parse(prepared.bodyJson).input.filter((m:{role:string})=>m.role==='user').map((m:{content:string})=>f.view.locale==='ko'?JSON.parse(m.content):m.content);
@@ -335,7 +351,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     }
     let presentation:ReturnType<typeof projectWriter>|ReturnType<typeof projectSummaryWriter>|ReturnType<typeof projectRowsWriter>;try{presentation=options.changeFacts?projectChangeFacts(f,suppliedSource!,options.changeFacts,value):format==='rows'?projectRowsWriter(f,value):format==='summary'?projectSummaryWriter(f,value):projectWriter(f,value);}catch(error){const r=readerWriterRejection(error);throw r?rejected('purpose_writer_invalid',r,value):new Error('purpose_writer_invalid');}
     if(presentation.status!=='ok')throw rejected('purpose_writer_cannot_write',{reason:'cannot_write',cannotWrite:presentation.reason});
-    return {model,presentation,usage:usage!,wallMs:performance.now()-started};
+    return {model,presentation,usage:usage!,wallMs:performance.now()-started,...(trimmedNotes?{trimmedNotes}:{})};
    })();exchange.catch(()=>{});
    if(strictGeneration){const result=await exchange;signal.throwIfAborted();outcome='ok';return result;}
    let onAbort=()=>{};
