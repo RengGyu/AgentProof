@@ -60,3 +60,16 @@ export function purposeRuntimeFetch(original:typeof fetch,repo:string,path:strin
   return response;
  };
 }
+/** Reads a Claude user turn as the one JSON object the single-block request carried: blocks merge, a later localization extends the
+ * earlier one, and hunkUpdates replace the diff hunks with the same id (E85 S3 member and S6 cached-locate requests). */
+export function joinClaudeUserBlocks(content:unknown):any {
+ if(typeof content==='string')return JSON.parse(content);
+ const parts=(content as {text:string}[]).map(b=>JSON.parse(b.text));
+ const joined=Object.assign({},...parts),local=parts.filter(p=>p.localization).map(p=>p.localization);
+ if(local.length>1){
+  const {hunkUpdates,...l}=Object.assign({},...local);
+  if(hunkUpdates&&l.diff)l.diff={...l.diff,hunks:l.diff.hunks.map((h:any)=>hunkUpdates.find((u:any)=>u.id===h.id)??h)};
+  joined.localization=l;
+ }
+ return joined;
+}

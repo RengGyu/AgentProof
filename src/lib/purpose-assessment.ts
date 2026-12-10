@@ -10,7 +10,7 @@ import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
 import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
 import { createPurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
-import { localizePurpose, type LocalizationMode } from './purpose-localization';
+import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
 import { buildPurposeSources, compilePurposeSpec, compilePurposeUnitSpec, purposeAuthorReferences, purposeProseShapeFailure } from './purpose-spec';
@@ -48,6 +48,8 @@ export interface PurposeAssessmentOptions {
     dualJudgment?: boolean;
     /** E85 S3 (Claude route): a units-v2 final judges each purpose member in its own request over one cached shared prefix. */
     assessFanout?: boolean;
+    /** E85 S6 (Claude route): explore-final AI locate requests carry a cached stable block, warmed once before the samples start. */
+    locateCache?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -86,7 +88,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     let calls = 0;
     const dual = options.dualJudgment === true && options.flow === 'explore_final_v1' && options.finalFormat === 'purpose_units_v2' && Boolean(options.localization);
     let fanout = options.assessFanout === true && finalOnly && options.finalFormat === 'purpose_units_v2';
-    let callCap = dual ? 18 : 9;
+    let locateCache = options.locateCache === true && finalOnly && options.localization?.mode === 'ai', locateCacheUnavailable = false;
+    // One more call for the locate cache warm-up.
+    let callCap = (dual ? 18 : 9) + (locateCache ? 1 : 0);
     const stageTimes: {
         stage: string;
         elapsedMs: number;
@@ -190,7 +194,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     analysisDiagnostic('purpose','success',()=>({hashes:{source:sources.sourceBundleHash,spec:analysisHash(spec)},counts:{clauses:clauses.length,conditions:clauses.reduce((n,c)=>n+c.conditions.length,0),exceptions:clauses.reduce((n,c)=>n+c.exceptions.length,0)},parts:clauses.map(c=>({idHash:analysisHash(c.id),textHash:analysisHash(c.expectedObservable),conditions:c.conditions.map(analysisHash),exceptions:c.exceptions.map(analysisHash),refs:c.sourceRefs.map(analysisHash)}))}));
     if(finalOnly&&!clauses.length){const error=new Error('purpose_no_core_goal');annotatePurposeFailure(error,{stage:'purpose',phase:'validation',counts:{clauses:0,evidence:0}});throw error;}
     // Per member: one request and at most one replay per sample, plus purpose, locate, the cache warm-up and the writer.
-    if(fanout)callCap=12+4*clauses.length;
+    if(fanout)callCap=12+4*clauses.length+(locateCache?1:0);
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
     let collector = createPurposeCollector(input, readSource, signal);
     let localization: Awaited<ReturnType<typeof localizePurpose>> | undefined;
@@ -204,7 +208,18 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         const repository = await pendingRepository!;
         const repositoryB = pendingRepositoryB ? await pendingRepositoryB : undefined;
         failurePhase='validation';
-        const locate = (repo: typeof repository) => localizePurpose(input, spec, repo, {...options.localization!, flow: options.flow, invoke, signal});
+        if (locateCache) {
+            // Both samples send their first round at once; one max_tokens 1 request writes the shared block first. It runs before any
+            // locate clock starts, so it does not shorten a sample's 90 s budget. A non-fatal failure only loses the cache; an HTTP 400
+            // means Claude rejects this request shape, and every locate request goes as the single block.
+            const warm = locateWarmupRequest(input, spec, repository);
+            if (warm) try { await invoke({...warm, locateCache: true, cacheWarmup: true}); } catch (error) {
+                if (isDualSampleFatal(error, signal)) throw error;
+                if (purposeFailureDiagnostic(error).providerHTTPStatus === 400) { locateCache = false; locateCacheUnavailable = true; }
+            }
+        }
+        const locateInvoke: PurposeProvider = (q, s) => invoke(locateCache ? {...q, locateCache: true} : q, s);
+        const locate = (repo: typeof repository) => localizePurpose(input, spec, repo, {...options.localization!, flow: options.flow, invoke: locateInvoke, signal});
         if (!repositoryB) localization = await locate(repository);
         else {
             const [a, b] = await Promise.allSettled([withPurposeMeasurementSample('A', () => locate(repository)), withPurposeMeasurementSample('B', () => locate(repositoryB))]);
@@ -236,7 +251,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     }
     const signals = collectPurposeTestEvidence(input);
     const observations = new Map<string, AssessmentProposal['clauses'][number]>(), sent = new Map<string, Set<string>>();
-    const limitations = [...(localization?.limitations ?? []), ...diffIndex.limitations, ...signals.limitations, ...(spec.unprocessedSourceRefs.length ? ['source_unprocessed'] : []), ...(spec.ambiguities.length ? ['source_ambiguous'] : [])];
+    const limitations = [...(locateCacheUnavailable ? ['locate_cache_unavailable'] : []), ...(localization?.limitations ?? []), ...diffIndex.limitations, ...signals.limitations, ...(spec.unprocessedSourceRefs.length ? ['source_unprocessed'] : []), ...(spec.ambiguities.length ? ['source_ambiguous'] : [])];
     let facts: PurposeFacts | undefined;
     let reportSpec=spec;
     if (finalOnly) {

@@ -37,8 +37,10 @@ export interface PurposeProviderRequest {
     inventory?: string[];
     /** E85 S3, Claude route: judge this one purpose member over the shared final request. */
     focus?: {clauseId: string};
-    /** E85 S3: a max_tokens 1 member request that only writes the shared prefix to Claude's prompt cache; its content is ignored. */
+    /** E85 S3/S6: a max_tokens 1 request that only writes the shared prefix to Claude's prompt cache; its content is ignored. */
     cacheWarmup?: true;
+    /** E85 S6, Claude route: send an explore-final locate request as a cached stable block and a per-round block. */
+    locateCache?: true;
 }
 export type PurposeProvider = (request: PurposeProviderRequest, signal: AbortSignal) => Promise<unknown>;
 /** Process-private proof for this exact invocation, never a response/request JSON field. */
@@ -177,7 +179,7 @@ function localizationView(localization: unknown, diffFirst: boolean): unknown {
 }
 /** Transmitted copy only; validation, authority, compile and storage keep the original request objects. */
 function transmittedRequest(request: PurposeProviderRequest): PurposeProviderRequest {
-    const {qualifierAssessment:_qualifierAssessment,focus:_focus,cacheWarmup:_warmup,...r} = request as PurposeProviderRequest & Record<string, unknown>;
+    const {qualifierAssessment:_qualifierAssessment,focus:_focus,cacheWarmup:_warmup,locateCache:_locateCache,...r} = request as PurposeProviderRequest & Record<string, unknown>;
     return {...r,
         ...(r.sources !== undefined ? {sources: sourcesView(r.sources)} : {}),
         ...(Array.isArray(r.evidence) ? {evidence: r.evidence.map(e => {
@@ -202,9 +204,27 @@ export const CLAUDE_ASSESS_MEMBER_EDITS:readonly (readonly [string,string])[]=[
  ['Assign each candidate exactly once to a unit or context. ',''],
 ];
 export function claudeAssessMemberText(text:string){for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){if(text.split(from).length!==2)throw new Error('claude_assess_edit_anchor');text=text.replace(from,()=>to);}return text;}
-/** A focus request is a Claude units-v2 final; its shared part is the user turn without focus, then one small focus turn. */
+// E85 S6: Claude cached-locate edit; one sentence added after the patchOmitted sentence, found exactly once.
+const P='patchOmitted=covered_by_selection_sources: the sides are already in coveredBy selectionSources.';
+export const CLAUDE_LOCATE_CACHE_EDITS:readonly (readonly [string,string])[]=[[P,P+' The request is two JSON blocks: the second holds this round\'s localization state, and a hunk in its hunkUpdates replaces the diff hunk with the same id.']];
+export function claudeLocateCacheText(text:string){for(const [from,to] of CLAUDE_LOCATE_CACHE_EDITS){if(text.split(from).length!==2)throw new Error('claude_locate_edit_anchor');text=text.replace(from,()=>to);}return text;}
+/** Per-round localization state; everything else in an explore-final locate request is the same in every round and sample. */
+const LOCATE_ROUND_KEYS=new Set(['results','readOutcomes','sourceReadAttempts','omittedToolResults','selectionSources','omittedCandidates','round','actionsRemaining','roundsRemaining']);
+/** A focus request is a Claude units-v2 final; its shared part is the user turn without focus, then one small focus turn.
+ * A locateCache request (Claude) is the same user JSON split in two: the stable part, with the diff hunks as they read before any
+ * selection, then the round's state with hunkUpdates (each hunk whose view this round's selectionSources change, in full). */
 export function purposeProviderInput(request: PurposeProviderRequest, options?: {claude?: boolean}): {role: string; content: string}[] {
-    if(request.focus||request.cacheWarmup){
+    if(request.locateCache&&options?.claude){
+        if(request.stage!=='locate'||request.flow!=='explore_final_v1'||request.focus)throw new Error('purpose_focus_unsupported');
+        const [developer,user]=purposeProviderInput({...request,locateCache:undefined,cacheWarmup:undefined},options);
+        const q=JSON.parse(user.content),l=q.localization as Record<string,any>,stable:Record<string,unknown>={},round:Record<string,unknown>={};
+        const before=localizationView({...(request.localization as object),selectionSources:[]},true) as Record<string,any>;
+        const hunks=l.diff?.hunks as {id?:unknown}[]|undefined,keyed=Array.isArray(hunks)&&hunks.every(h=>typeof h.id==='string')&&before.diff?.hunks?.length===hunks.length;
+        for(const [key,value] of Object.entries(l))(LOCATE_ROUND_KEYS.has(key)||key==='diff'&&!keyed?round:stable)[key]=key==='diff'&&keyed?before.diff:value;
+        if(keyed)round.hunkUpdates=hunks!.filter((h,i)=>JSON.stringify(h)!==JSON.stringify(before.diff.hunks[i]));
+        return [{role:'developer',content:claudeLocateCacheText(developer.content)},{role:'user',content:JSON.stringify({...q,localization:stable})},{role:'user',content:JSON.stringify({localization:round})}];
+    }
+    if(request.focus||request.cacheWarmup&&!request.locateCache){
         if(!options?.claude||!request.focus||request.stage!=='assess'||request.flow!=='explore_final_v1'||request.finalFormat!=='purpose_units_v2'||request.directReport)throw new Error('purpose_focus_unsupported');
         const [developer,user]=purposeProviderInput({...request,focus:undefined,cacheWarmup:undefined},options);
         return [{role:'developer',content:claudeAssessMemberText(developer.content)},user,{role:'user',content:JSON.stringify({focus:{clauseId:request.focus.clauseId}})}];
@@ -290,7 +310,7 @@ export function createPurposeProvider(options: {
         const input = purposeProviderInput(request, {claude: Boolean(claude)});
         const text = { format: { type: 'json_schema', name: final ? 'purpose_final_v1' : `purpose_${request.stage}_v1`, strict: true, schema: purposeWireSchema(schema) }, verbosity: 'low' };
         // E85 S3 member request: the sent schema carries no request ID, so every member and PR reuses one grammar; text.format.schema (with IDs) restores and validates.
-        const member = Boolean(claude && request.focus);
+        const member = Boolean(claude && request.focus), locateSplit = Boolean(claude && request.locateCache);
         const sentSchema = member ? purposeWireSchema(purposeFinalRequestSchema(request.spec, request.evidence, request.finalFormat, request.sources as {spans:PurposeAuthorSpan[]}|undefined, request.qualifierAssessment, true)) : text.format.schema;
         // Exact same input/schema/settings for counting and generation; freeze the JSON strings before I/O.
         // Claude (E85) keeps the same schema and, except the S1 purpose edits, the same prompt text; only the transport, limits and usage fields differ.
@@ -299,7 +319,7 @@ export function createPurposeProvider(options: {
         const maxOutputTokens = claude ? request.cacheWarmup ? 1 : member ? CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS : CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
         const maxInputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxInputTokens : LUNA_PURPOSE_PROFILE.maxInputTokens;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
-        const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:sentSchema,maxOutputTokens,cachePrefix:member}) : null;
+        const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:sentSchema,maxOutputTokens,cachePrefix:member||locateSplit}) : null;
         const countBody = claudeBodies ? claudeBodies.countBody : JSON.stringify(common), generateBody = claudeBodies ? claudeBodies.generateBody : JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
         const diagnosticEffort=(claude?CLAUDE_ANALYSIS_PROFILE.effort:common.reasoning.effort) as 'medium'|'high';
         const requestHash=purposeHash(request),payloadHash=purposeHash(generateBody),observation=completionScope.getStore();

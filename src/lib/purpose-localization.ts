@@ -86,6 +86,46 @@ const roles = ['implementationRefs', 'definitionRefs', 'callerRefs', 'testSetupR
 // Recorded 52-run selection p95=35,437ms; action-round p95=22,721ms.
 // Rounded up separately. A reserve is not a deadline extension or a completion guarantee.
 const selectionReserveMs = 36000, readRoundEstimateMs = 23000;
+/** Diff-first navigation, identical for every round and every sample of one analysis. */
+function locateDiff(input: PullRequestInput, initial: ReturnType<PurposeRepository['initial']>, cumulative: boolean) {
+    const diffIndex = getPurposeDiffIndex(input);
+    const diffFirst = cumulative && diffIndex.files.length > 0;
+    const diff = diffFirst ? {policy: 'diff_first_v1', citable: false, comparison: diffIndex.comparison ?? null, beforeCoordinatesVerified: Boolean(diffIndex.comparison), files: diffIndex.files,
+        hunks: diffIndex.hunks.map(h => ({...h, targets: initial.changed.filter(f => f.side === 'head' ? f.path === h.path : Boolean(diffIndex.comparison) && f.path === h.previousPath).map(f => ({id: f.id, side: f.side, revision: f.revision}))})), limitations: diffIndex.limitations} : undefined;
+    return {diffIndex, diffFirst, diff};
+}
+/** Each stateless request carries bounded actual earlier source, not metadata-only memory. */
+function locateSelection(candidates: readonly PurposeEvidence[]) {
+    const selectionSources: PurposeEvidence[] = [], omittedCandidates: {id: string; reason: string}[] = [];
+    for (const candidate of candidates) {
+        const next = [...selectionSources, candidate];
+        if (next.length > 16 || Buffer.byteLength(JSON.stringify(next)) > 48000)
+            omittedCandidates.push({id: candidate.id, reason: 'selection_context_budget'});
+        else selectionSources.push(candidate);
+    }
+    return {selectionSources, omittedCandidates};
+}
+/** One round's locate request; the round loop and the Claude cache warm-up (E85 S6) build it the same way. */
+function locateRoundRequest(input: PullRequestInput, spec: PurposeSpec, p: {cumulative: boolean; diffFirst: boolean; initial: ReturnType<PurposeRepository['initial']>; diff: ReturnType<typeof locateDiff>['diff']; toolMetadata: unknown[]; readOutcomes: PurposeCoverage['readOutcomes']; repository: PurposeRepository; omittedToolResults: ReadonlySet<number>; selectionSources: PurposeEvidence[]; omittedCandidates: {id: string; reason: string}[]; round: number; finalOnly: boolean; ids: ReadonlySet<string>}) {
+    const {cumulative, diffFirst, initial, diff, toolMetadata, readOutcomes, repository, omittedToolResults, selectionSources, omittedCandidates, round, finalOnly, ids} = p;
+    const localization = {
+                initial: cumulative ? {changed: initial.changed} : initial, ...(diff ? {diff} : {}), results: toolMetadata,
+                ...(cumulative ? {readOutcomes, sourceReadAttempts: repository.metrics().attempts, omittedToolResults: [...omittedToolResults]} : {}), selectionSources, omittedCandidates,
+                selectionRule: 'Select only selectionSources IDs; metadata/omitted IDs are not available source. Code is never summarized or byte-truncated.',
+                ...(cumulative ? {} : {candidateMetadata: repository.candidates.map(({content: _content, ...e}) => e)}), round, actionsRemaining: finalOnly ? 0 : 4, roundsRemaining: finalOnly ? 0 : 3 - round,
+                protocol: cumulative ? {validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once with evidenceRefs and counterEvidenceRefs from selectionSources'}, tools: {inspect: {targetKinds: ['file'], view: 'source'}}} : {
+                    validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once; role refs must be shown selectionSources IDs, or honest unresolved searchState'}, tools: {browse: {targetKinds: ['directory'], view: 'none'}, inspect: {targetKinds: ['file', 'occurrence'], views: ['source', 'outline', 'diff']}, definition: {targetKinds: ['occurrence'], view: 'none'}, references: {targetKinds: ['directory', 'occurrence'], view: 'none'}, searchText: {targetKinds: ['directory', 'occurrence'], view: 'none', literal: 'Nonempty literal <=120 characters'}}, unusedFields: 'Use view=none, startLine=endLine=cursor=0, literal=empty when not used; clauseId is always required and valid.'
+                }, limits: {sourceRangeLines: diffFirst ? 1000000 : 80, sourceRangeBytes: diffFirst ? null : 8000, sourceReads: 24, sourceBytes: 4194304, evidenceSlots: 16, evidenceBytes: 48000}, rolesAreHypotheses: true
+            };
+    return {stage: 'locate' as const, ...(cumulative ? {flow: 'explore_final_v1' as const} : {}), sources: buildPurposeSources(input), spec, localization};
+}
+/** E85 S6: the first round's request of an explore-final AI locate, built before the rounds start, for the Claude prompt-cache warm-up. */
+export function locateWarmupRequest(input: PullRequestInput, spec: PurposeSpec, repository: PurposeRepository) {
+    const initial = repository.initial(), {diffIndex, diffFirst, diff} = locateDiff(input, initial, true);
+    if (!diffIndex.hunks.length) return undefined;
+    const {selectionSources, omittedCandidates} = locateSelection(repository.candidates);
+    return locateRoundRequest(input, spec, {cumulative: true, diffFirst, initial, diff, toolMetadata: [], readOutcomes: [], repository, omittedToolResults: new Set(), selectionSources, omittedCandidates, round: 0, finalOnly: false, ids: new Set(spec.goals.flatMap(g => g.clauses.map(c => c.id)))});
+}
 export type LocalizationMode = 'hunk' | 'lexical' | 'structural' | 'ai';
 export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec, repository: PurposeRepository, options: {
     mode: LocalizationMode;
@@ -118,12 +158,9 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
             throw recordPurposeTimeout(new Error('localization_deadline'),'localization_deadline',90000,started);
     };
     const cumulative = options.flow === 'explore_final_v1';
-    const diffIndex = getPurposeDiffIndex(input);
-    const diffFirst = cumulative && diffIndex.files.length > 0;
-    if (diffFirst && !diffIndex.comparison) limitations.push(PURPOSE_DIFF_LIMITATIONS.baseUnconfirmed);
     const initial = repository.initial();
-    const diff = diffFirst ? {policy: 'diff_first_v1', citable: false, comparison: diffIndex.comparison ?? null, beforeCoordinatesVerified: Boolean(diffIndex.comparison), files: diffIndex.files,
-        hunks: diffIndex.hunks.map(h => ({...h, targets: initial.changed.filter(f => f.side === 'head' ? f.path === h.path : Boolean(diffIndex.comparison) && f.path === h.previousPath).map(f => ({id: f.id, side: f.side, revision: f.revision}))})), limitations: diffIndex.limitations} : undefined;
+    const {diffIndex, diffFirst, diff} = locateDiff(input, initial, cumulative);
+    if (diffFirst && !diffIndex.comparison) limitations.push(PURPOSE_DIFF_LIMITATIONS.baseUnconfirmed);
     const readOutcomes: PurposeCoverage['readOutcomes'] = [], omittedToolResults = new Set<number>();
     let modelSearchClaims: Array<{clauseId: string; searchState: LocatedClause['searchState']}> = [];
     let selected: LocatedClause[] = [], calls = 0, results: any[] = [];
@@ -182,13 +219,7 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
             const finalOnly = round === 3 || timeBudgetLimited;
             if (round === 3 && !timeBudgetLimited) await seedUnread();
             // Each stateless request carries bounded actual earlier source, not metadata-only memory.
-            const selectionSources: PurposeEvidence[] = [], omittedCandidates: {id: string; reason: string}[] = [];
-            for (const candidate of repository.candidates) {
-                const next = [...selectionSources, candidate];
-                if (next.length > 16 || Buffer.byteLength(JSON.stringify(next)) > 48000)
-                    omittedCandidates.push({id: candidate.id, reason: 'selection_context_budget'});
-                else selectionSources.push(candidate);
-            }
+            const {selectionSources, omittedCandidates} = locateSelection(repository.candidates);
             const available = new Set(selectionSources.map(e => e.id));
             if (omittedCandidates.length && !limitations.includes('localization_packet_budget')) limitations.push('localization_packet_budget');
             // Avoid duplicating raw source in the latest tool results. Full retained code is above.
@@ -202,17 +233,10 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
                 toolMetadata = bounded;
             }
             analysisDiagnostic('selection','start',()=>({counts:{round,candidates:repository.candidates.length,selected:selectionSources.length,omitted:omittedCandidates.length,bytes:Buffer.byteLength(JSON.stringify(selectionSources))},hashes:{packet:analysisHash(selectionSources)}}));
-            const localization = {
-                initial: cumulative ? {changed: initial.changed} : initial, ...(diff ? {diff} : {}), results: toolMetadata,
-                ...(cumulative ? {readOutcomes, sourceReadAttempts: repository.metrics().attempts, omittedToolResults: [...omittedToolResults]} : {}), selectionSources, omittedCandidates,
-                selectionRule: 'Select only selectionSources IDs; metadata/omitted IDs are not available source. Code is never summarized or byte-truncated.',
-                ...(cumulative ? {} : {candidateMetadata: repository.candidates.map(({content: _content, ...e}) => e)}), round, actionsRemaining: finalOnly ? 0 : 4, roundsRemaining: finalOnly ? 0 : 3 - round,
-                protocol: cumulative ? {validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once with evidenceRefs and counterEvidenceRefs from selectionSources'}, tools: {inspect: {targetKinds: ['file'], view: 'source'}}} : {
-                    validClauseIds: [...ids], actionResponse: {clauses: [], stopReason: 'continue'}, finalResponse: {actions: [], clauses: 'Every validClauseId exactly once; role refs must be shown selectionSources IDs, or honest unresolved searchState'}, tools: {browse: {targetKinds: ['directory'], view: 'none'}, inspect: {targetKinds: ['file', 'occurrence'], views: ['source', 'outline', 'diff']}, definition: {targetKinds: ['occurrence'], view: 'none'}, references: {targetKinds: ['directory', 'occurrence'], view: 'none'}, searchText: {targetKinds: ['directory', 'occurrence'], view: 'none', literal: 'Nonempty literal <=120 characters'}}, unusedFields: 'Use view=none, startLine=endLine=cursor=0, literal=empty when not used; clauseId is always required and valid.'
-                }, limits: {sourceRangeLines: diffFirst ? 1000000 : 80, sourceRangeBytes: diffFirst ? null : 8000, sourceReads: 24, sourceBytes: 4194304, evidenceSlots: 16, evidenceBytes: 48000}, rolesAreHypotheses: true
-            };
+            const request = locateRoundRequest(input, spec, {cumulative, diffFirst, initial, diff, toolMetadata, readOutcomes, repository, omittedToolResults, selectionSources, omittedCandidates, round, finalOnly, ids});
+            const localization = request.localization;
             const validateWire = contract<LocalizationWireProposal>(localizationRequestSchema(spec, timeBudgetLimited, true, localization));
-            const proposal = await timeLocate('round_invoke',()=>options.invoke({stage: 'locate', ...(cumulative ? {flow: 'explore_final_v1' as const} : {}), sources: buildPurposeSources(input), spec, localization}, signal));
+            const proposal = await timeLocate('round_invoke',()=>options.invoke(request, signal));
             guard();
             try {
                 if (cumulative ? !validateWire(proposal) : !valid(proposal)) throw new Error('localization_schema');

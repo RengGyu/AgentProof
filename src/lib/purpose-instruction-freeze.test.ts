@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {createHash} from 'node:crypto';
-import {purposeProviderInput,CLAUDE_PURPOSE_EDITS,CLAUDE_ASSESS_MEMBER_EDITS} from './purpose-provider';
+import {purposeProviderInput,CLAUDE_PURPOSE_EDITS,CLAUDE_ASSESS_MEMBER_EDITS,CLAUDE_LOCATE_CACHE_EDITS} from './purpose-provider';
 
 /**
  * E82 C-0: purpose, locate and assess instructions are frozen at c6f51da8. Structural changes may not
@@ -59,4 +59,18 @@ it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction a
  expect(JSON.parse(input[2].content)).toEqual({focus:{clauseId:'pc'}});
  expect(hash(input[0].content)).toBe(frozenClaudeMember[locale]);
  expect(()=>purposeProviderInput({...request,focus:{clauseId:'pc'}})).toThrow('purpose_focus_unsupported');
+});
+
+/** E85 S6: a Claude cached-locate request uses the GPT locate text with exactly one added sentence. */
+const frozenClaudeLocate={en:'20f2bcc3c8bfdaf0da299501cc9404bb65bd6f9408b4d130666c940a7d9dfa9e',ko:'45f377c8bb99a0126574b243078da3aa03d618039b021182250272bcfb26dbb7'};
+it.each(['en','ko'] as const)('freezes the %s Claude cached-locate instruction as the GPT locate text with one added sentence',locale=>{
+ const request={...requests.locate,reportLanguage:locale},gpt=developer(request);
+ const input=purposeProviderInput({...request,locateCache:true},{claude:true});
+ let expected=gpt;
+ for(const [from,to] of CLAUDE_LOCATE_CACHE_EDITS){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
+ expect(CLAUDE_LOCATE_CACHE_EDITS).toHaveLength(1);
+ expect(input.map(m=>m.role)).toEqual(['developer','user','user']);
+ expect(input[0].content).toBe(expected);
+ expect(hash(input[0].content)).toBe(frozenClaudeLocate[locale]);
+ expect(purposeProviderInput({...request,locateCache:true})).toEqual(purposeProviderInput(request));
 });
