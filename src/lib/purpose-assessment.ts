@@ -3,12 +3,12 @@ import {intentPairRefIds,type PurposeQualifierAssessment} from './purpose-intent
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {deriveUnreadChanges} from './purpose-unread-changes';
 import {assertPurposeLanguage,PurposeLanguageMismatchError} from './purpose-language';
-import {attachReaderWriting,readerWriterRejection,type PurposeReaderWriter} from './purpose-reader-writing';
+import {attachReaderWriting,claudeWriterReplayRejection,readerWriterRejection,type PurposeReaderWriter} from './purpose-reader-writing';
 import type {LocateTimingAnchor} from './purpose-locate-timing';
 import {purposeDeadline} from './purpose-timeout';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
-import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
+import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, logWriterAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
 import { createPurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
@@ -127,7 +127,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             stageTimes.push({ stage: q.stage, elapsedMs: performance.now() - start });
         }
     } };
-    const retried=new Set<string>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>>=[];
+    const retried=new Set<string>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>|ReturnType<typeof logWriterAttemptFailure>>=[];
     async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean,replayKey:string=q.stage):Promise<T> {
         if(options.validationReplay==='disabled')return validate(await invoke(q,signal));
         const request=structuredClone(q);let completion:Completion|undefined,validationError:unknown,expectedPayloadHash:string|undefined;
@@ -484,7 +484,30 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       const writeStarted=performance.now();
       let writing:Awaited<ReturnType<PurposeReaderWriter>>|undefined;
       let writerFallback:Extract<import('./purpose-contract').PurposeCompletionFallback,{origin:'writer_cannot_write'}>['reason']|undefined;
-      try { writing=await options.readerWriter(structuredClone(purposeReview),signal,readerSources); }
+      const callWriter=()=>options.readerWriter!(structuredClone(purposeReview!),signal,readerSources);
+      try {
+        const attemptStarted=performance.now();
+        try { writing=await callWriter(); }
+        catch(first){
+          // Claude writer only: an answer that failed local validation for a model-output reason gets one more identical request.
+          const why=claudeWriterReplayRejection(first);
+          if(!why)throw first;
+          // Replay needs a call left under the cap and enough of the absolute analysis deadline for another writer call (the first call's duration plus half again).
+          const replay=calls<callCap&&300000-(performance.now()-started)>=(performance.now()-attemptStarted)*1.5;
+          attemptFailures.push(logWriterAttemptFailure(first,{attempt:1,decision:replay?'retry':'fallback',callsUsed:calls,rejection:why}));
+          if(!replay)writerFallback='writer_invalid';
+          else{
+            await authorizePrivate();signal.throwIfAborted();calls++;
+            try { writing=await callWriter(); }
+            catch(second){
+              const why2=claudeWriterReplayRejection(second);
+              if(!why2)throw second;
+              attemptFailures.push(logWriterAttemptFailure(second,{attempt:2,decision:'fallback',callsUsed:calls,rejection:why2}));
+              writerFallback='writer_invalid';
+            }
+          }
+        }
+      }
       catch(error){
         const refusal=readerWriterRejection(error);
         writerFallback=error instanceof PurposeLanguageMismatchError?'language_mismatch':

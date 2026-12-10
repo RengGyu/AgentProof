@@ -83,6 +83,14 @@ export function logPurposeAttemptFailure(error:unknown, context:{stage:'purpose'
  return record;
 }
 
+/** E85: a Claude writer answer failed local validation. Rejection reason and keyword only, never text. */
+export function logWriterAttemptFailure(error:unknown,context:{attempt:1|2;decision:'retry'|'fallback';callsUsed:number;rejection:{reason:string;keyword?:string}}) {
+ const record={event:'attempt_failed' as const,stage:'write' as const,attempt:context.attempt,decision:context.decision,retryReason:'writer_invalid' as const,origin:'model_output' as const,usageKnown:true,settlementConfirmed:true,
+  callsUsed:context.callsUsed,writerRejection:{reason:context.rejection.reason,...(context.rejection.keyword?{keyword:context.rejection.keyword}:{})},failure:purposeFailureDiagnostic(error)};
+ console.warn('agentproof_purpose_attempt_failure',JSON.stringify(record));
+ return record;
+}
+
 /** Only fixed provider discriminators, never arbitrary message/type/param or body. */
 export function closedProviderFailure(body:unknown):string|undefined {
  const code=(body as {error?:{code?:unknown}}|null)?.error?.code;

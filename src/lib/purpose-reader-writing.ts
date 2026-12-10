@@ -121,6 +121,12 @@ export function projectRowsWriter(f:FrozenAnalysis,raw:unknown){
 export type SummaryRejection={reason:'size'|'json'|'schema'|'secret_pattern'|'unsafe_text'|'duplicate_from'|'unknown_pair'|'row_coverage'|'cannot_write';keyword?:string;field?:string;cannotWrite?:'analysis_ambiguous'|'insufficient_description';blocks?:number;rows?:number;maxTextChars?:number};
 const SCHEMA_KEYWORDS=new Set(['required','additionalProperties','enum','type','minItems','maxItems','minLength','maxLength','uniqueItems','anyOf']),SCHEMA_FIELDS=new Set(['status','summary','rows','result','conditions','details','text','from','clauseId','address','reason']);
 const rejections=new WeakMap<Error,SummaryRejection>();
+const claudeInvalid=new WeakSet<object>();
+/** E85: a Claude writer answer that failed local validation for a model-output reason (never refusals, HTTP, budget or deadline errors); only these are replayed once. */
+export function claudeWriterReplayRejection(error:unknown):SummaryRejection|undefined{
+ const r=readerWriterRejection(error);
+ return error instanceof Error&&claudeInvalid.has(error)&&error.message==='purpose_writer_invalid'&&r&&['schema','row_coverage','unknown_pair','duplicate_from','json','size'].includes(r.reason)?r:undefined;
+}
 export function readerWriterRejection(error:unknown):SummaryRejection|undefined{return error instanceof Error?rejections.get(error):undefined;}
 function rejected(code:string,rejection:SummaryRejection,value?:unknown){
  const summary=(value as any)?.summary,rows=(value as any)?.rows;
@@ -358,7 +364,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
    let onAbort=()=>{};
    const aborted=new Promise<never>((_resolve,reject)=>{onAbort=()=>reject(signal.reason);signal.addEventListener('abort',onAbort,{once:true});if(signal.aborted)onAbort();});aborted.catch(()=>{});
    try{const result=await Promise.race([exchange,aborted]);signal.throwIfAborted();outcome='ok';return result;}finally{signal.removeEventListener('abort',onAbort);}
-  }catch(error){if(error instanceof PaidBudgetError&&error.code!=='purpose_usage_unconfirmed'){failureCode=undefined;if(error.code!=='budget_call_timeout')phase='budget';}annotatePurposeFailure(error,{stage:'write',phase,code:failureCode,providerHTTPStatus:status,...(providerResponse?{providerResponse}:{})});throw error;}
+  }catch(error){if(claude&&error instanceof Error&&error.message==='purpose_writer_invalid')claudeInvalid.add(error);if(error instanceof PaidBudgetError&&error.code!=='purpose_usage_unconfirmed'){failureCode=undefined;if(error.code!=='budget_call_timeout')phase='budget';}annotatePurposeFailure(error,{stage:'write',phase,code:failureCode,providerHTTPStatus:status,...(providerResponse?{providerResponse}:{})});throw error;}
   finally{
    // Fixed metadata only; logging failure never changes analysis. No generic diagnostics flag is enabled.
    try{const a=options.anchor;console.info(JSON.stringify({event:'agentproof_reader_write',stage:'write',outcome,model,effort,wallMs:Math.round(performance.now()-started),

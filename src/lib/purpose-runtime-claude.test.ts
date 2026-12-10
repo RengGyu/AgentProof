@@ -8,6 +8,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {purposeRuntimeFetch,joinClaudeUserBlocks} from './test-support/purpose-runtime-fixture';
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
+import {isPurposeReview} from './purpose-summary';
 import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,restoreAnthropicLimits,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
@@ -346,4 +347,45 @@ it.each([
  const settled=actions.filter(a=>a.p_action==='settle');expect(settled).toHaveLength(7);expect(settled[6].p_charge).toBe(charge);
  expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-haiku-5-5');
  expect(JSON.stringify(out.report)).not.toContain('PRIVATE_THINKING_CANARY');
+});
+
+const writerCalls=(requests:any[])=>requests.filter(r=>!r.count&&isWriter(r.body));
+async function runWithWriterMutation(label:string,mutate:(rows:any[],call:number)=>void,extraEnv:Record<string,string>={}){
+ const {input,path}=pullRequestInput();
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[];let call=0;
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,{},rows=>mutate(rows,++call)));
+ const options=createRuntimePurposeOptions(input,{env:{...env,...extraEnv},readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const out=await withPaidAnalysis(label,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ return {out,actions,requests,writes:writerCalls(requests),settled:actions.filter(a=>a.p_action==='settle')};
+}
+
+it('replays a Claude writer answer that fails local validation once and completes the report from the second answer',async()=>{
+ const {out,writes,settled}=await runWithWriterMutation('claude-writer-replay',(rows,call)=>{if(call===1)rows.splice(0);});
+ const r=out.report.purposeReview!;
+ expect(writes).toHaveLength(2);expect(writes[1].body).toEqual(writes[0].body);
+ expect(settled).toHaveLength(8);expect(settled.slice(-2).every(a=>typeof a.p_charge==='number')).toBe(true);
+ expect(r.completionFallbacks).toBeUndefined();expect(r.readerWriting?.model).toBe('claude-haiku-5-5');expect(r.clauses[0].readerRow).toBeDefined();
+ const failed=out.metrics!.attemptFailures.filter((f:any)=>f.stage==='write');
+ expect(failed).toHaveLength(1);expect(failed[0]).toMatchObject({attempt:1,decision:'retry',retryReason:'writer_invalid',writerRejection:{reason:expect.stringMatching(/^(schema|row_coverage)$/)}});
+ expect(JSON.stringify(failed)).not.toContain('Keep');
+});
+
+it.each([['haiku',{}],['sonnet',{AGENTPROOF_CLAUDE_WRITER_MODEL:'sonnet'}]] as const)('stores a limited report with writer_invalid when the %s writer fails validation twice',async(_m,extra)=>{
+ const {out,writes,settled}=await runWithWriterMutation('claude-writer-invalid-'+_m,rows=>{rows.splice(0);},extra);
+ const r=out.report.purposeReview!;
+ expect(writes).toHaveLength(2);expect(settled).toHaveLength(8);
+ expect(r.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'writer_invalid'}]);
+ expect(out.assessment!.state).toBe('limited');expect(out.report.purposeAssessmentSummary!.state).toBe('limited');
+ expect(r.readerWriting).toBeUndefined();expect(isPurposeReview(r)).toBe(true);
+ expect(out.metrics!.attemptFailures.filter((f:any)=>f.stage==='write').map((f:any)=>[f.attempt,f.decision])).toEqual([[1,'retry'],[2,'fallback']]);
+ expect(writes[0].body.model).toBe(_m==='sonnet'?'claude-sonnet-5-5':'claude-haiku-5-5');
+});
+
+it('does not replay a refused Claude writer',async()=>{
+ const {input,path}=pullRequestInput();
+ remoteBudget();const budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:()=>{}}),requests,{stop:'refusal'}));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const out=await withPaidAnalysis('claude-writer-no-replay',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ expect(writerCalls(requests)).toHaveLength(1);expect(out.report.purposeReview!.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'provider_refusal'}]);
 });

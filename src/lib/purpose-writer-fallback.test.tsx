@@ -254,3 +254,19 @@ it.each(['en','ko'] as const)('shows plain provider-refusal copy on screen and i
  expect(html).toContain(note);expect(html).not.toMatch(/refusal|provider_refusal/);
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy).toContain(note);expect(copy).not.toMatch(/provider_refusal/);}
 });
+
+it.each(['en','ko'] as const)('shows the generic writer-limited note for writer_invalid (%s) and stores it',async locale=>{
+ const f=fixture({locale}),out=await f.run(),r=out.report.purposeReview!;
+ r.completionFallbacks=[{origin:'writer_cannot_write',reason:'writer_invalid'}];
+ const stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(out.report,'verified_agentproof',secret),secret);
+ expect(validateTenantPersistedReport(JSON.parse(JSON.stringify(stored)),secret).valid).toBe(true);
+ const note=locale==='ko'?'독자용 문장을 완성하지 못해':'reader wording could not be completed';
+ expect(renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}))).toContain(note);
+ for(const format of ['text','markdown'] as const)expect(formatPurposeReview(r,{format})).toContain(note);
+});
+
+it('still fails the report when the GPT writer answer fails validation, without a replay',async()=>{
+ const f=fixture({wire:{status:'ok',rows:[]}});
+ await expect(f.run()).rejects.toThrow('purpose_writer_invalid');
+ expect(f.requests.filter(q=>!q.count&&q.stage==='write')).toHaveLength(1);
+});
