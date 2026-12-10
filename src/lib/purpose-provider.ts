@@ -202,6 +202,8 @@ export function claudePurposeText(text:string){for(const [from,to] of CLAUDE_PUR
 export const CLAUDE_ASSESS_MEMBER_EDITS:readonly (readonly [string,string])[]=[
  ['Group variants and necessary preserved behavior of the same change into one unit; keep independently requested outcomes separate.','This request judges one candidate, focus.clauseId. Return exactly one unit whose candidateClauseIds is [focus.clauseId], or no unit and contextClauseIds [focus.clauseId] when it is only background or process. The other candidates in spec are judged in separate requests: do not judge, group or mention them, and leave them out of units and contextClauseIds. Evidence is shared, so cite any supplied evidence that bears on this candidate.'],
  ['Assign each candidate exactly once to a unit or context. ',''],
+ // E85 S5: the server requires every comparison anchor of the member to appear in a relation; stated outright for Claude.
+ ['Include all distinct relevant comparisons.','Include all distinct relevant comparisons. Every span ID in the focus member\'s comparisonSourceRefs must appear in at least one of its intentRelations entries, as prBodySpanId or linkedIssueSpanId: pair each one with the span on the other side that addresses the same point, and when the other side says nothing about it, pair it with the closest span and use independent.'],
 ];
 export function claudeAssessMemberText(text:string){for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){if(text.split(from).length!==2)throw new Error('claude_assess_edit_anchor');text=text.replace(from,()=>to);}return text;}
 // E85 S6: Claude cached-locate edit; one sentence added after the patchOmitted sentence, found exactly once.

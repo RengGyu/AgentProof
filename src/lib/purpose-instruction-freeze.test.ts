@@ -45,14 +45,14 @@ it('keeps non-purpose-flow input identical on the Claude route',()=>{
  const q={stage:'purpose',sources};expect(purposeProviderInput(q as any,{claude:true})).toEqual(purposeProviderInput(q as any));
 });
 
-/** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the two-sentence edit; the focus is its own last user turn. */
-const frozenClaudeMember={en:'ea11cae0028867930002e740502bb0c8ae6ff2339a2a0952ffc02ff79011ff59',ko:'3fcec4dc0b0cfed2b5055f1efbe3a0a4880322683ac9d194e37fb23964b0af3a'};
-it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction as the GPT assess text with exactly the two-sentence edit',locale=>{
+/** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the listed edits; the focus is its own last user turn. */
+const frozenClaudeMember={en:'5cd6abcb1b2a3194fc48465eb2cac3b6142e606dd4cd559b6969d509c51319ad',ko:'25c4c219059acc05e509aa27dab6fc578ade1665d678074be564d5106df48f5f'};
+it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction as the GPT assess text with exactly the listed edits',locale=>{
  const request={...requests.assess,reportLanguage:locale},gpt=developer(request);
  const input=purposeProviderInput({...request,focus:{clauseId:'pc'}},{claude:true});
  let expected=gpt;
  for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
- expect(CLAUDE_ASSESS_MEMBER_EDITS).toHaveLength(2);
+ expect(CLAUDE_ASSESS_MEMBER_EDITS).toHaveLength(3);
  expect(input.map(m=>m.role)).toEqual(['developer','user','user']);
  expect(input[0].content).toBe(expected);expect(input[0].content).not.toContain('Assign each candidate exactly once');
  expect(input[1].content).toBe((purposeProviderInput(request) as {role:string;content:string}[])[1].content);
