@@ -663,10 +663,10 @@ it('keeps accepted work pending until a matching signed saved result is read, wi
    :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:queueJob(7,{status:state,...(state==='saved'?{reportId:detail.id}:{})})}))
    :p.startsWith('/api/dashboard/reports?id=')?Promise.resolve(Response.json(detail)):normal(p,i));
  render();await settle();regenerateSameHead(7);await settle();
- expect(text()).toContain('Analysis queued');expect(text()).not.toContain('Saved · analyzed');expect(onGeneratedReport).not.toHaveBeenCalled();
+ expect(text()).toContain('Analysis queued');expect(text()).toContain('Analysis usually takes 1–3 minutes.');expect(text()).not.toContain('Saved · analyzed');expect(onGeneratedReport).not.toHaveBeenCalled();
  expect(action('Regenerate report for PR #7').props.disabled).toBe(true);click('Select PR #8');expect(action('Generate report for PR #8').props.disabled).toBe(false);
  click('Select PR #7');state='saved';click('Check saved reports for PR #7');await settle();
- expect(text()).toContain('Saved · analyzed');expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
+ expect(text()).toContain('Saved · analyzed');expect(text()).not.toContain('usually takes');expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
  expect(onGeneratedReport).not.toHaveBeenCalled(); // changing the selection/version while queued is respected
  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
 });
@@ -674,7 +674,7 @@ it('rediscovers an active server job after reopening and never posts just to res
  const normal=fetchMock.getMockImplementation()!;const job=queueJob(7,{headSha:head});
  fetchMock.mockImplementation((p,i)=>p.includes('scope=history')?Promise.resolve(Response.json({reports,jobs:[job],hasMore:false}))
    :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:{...job,status:'running'}})):normal(p,i));
- render();await settle();expect(text()).toContain('Analyzing on the server');expect(action('Regenerate report for PR #7').props.disabled).toBe(true);
+ render();await settle();expect(text()).toContain('Analyzing on the server');expect(text()).toContain('Analysis usually takes 1–3 minutes.');expect(action('Regenerate report for PR #7').props.disabled).toBe(true);
  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(0);
 });
 it('aborts only local status reads when closing; the accepted server job is not cancelled or re-posted',async()=>{
@@ -728,4 +728,10 @@ it('does not lock forever or claim success when a terminal job has no confirmed 
  render();await settle();regenerateSameHead(7);await settle();expect(text()).toContain('Analysis ended without a confirmed saved result');expect(onGeneratedReport).not.toHaveBeenCalled();
  expect(action('Regenerate report for PR #7').props.disabled).toBe(false);click('Check saved reports for PR #7');await settle();expect(text()).toContain('Analysis ended without a confirmed saved result');
  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
+});
+it('tells a Korean reader how long a running analysis usually takes',async()=>{
+ const normal=fetchMock.getMockImplementation()!;const job=queueJob(7,{headSha:head});
+ fetchMock.mockImplementation((p,i)=>p.includes('scope=history')?Promise.resolve(Response.json({reports,jobs:[job],hasMore:false}))
+   :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:{...job,status:'running'}})):normal(p,i));
+ reportLanguage='ko';render();await settle();expect(text()).toContain('서버에서 분석 중');expect(text()).toContain('분석은 보통 1~3분 걸립니다.');
 });
