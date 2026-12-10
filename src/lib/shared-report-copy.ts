@@ -49,24 +49,43 @@ export function purposeReviewSections(review:PurposeReview) {
   return {primary,details};
 }
 
+export type PurposeVerdictState='fit'|'core'|'conflict'|'check';
+export type CorePromotionBlocker='sample_conflict'|'additional_requirement_contradicts'|'counter_evidence'|'author_source_conflict';
+/** The one place that decides how a stored row's verdict is displayed (screen, counts, exports, feedback). Stored values are never changed.
+ * A row whose core change both judgments confirmed (implementation unknown + claimFit core_supported) is shown as fit with its open
+ * condition count, unless a contrary signal is present: then it keeps the weaker core display and `blockers` names why. */
+export function purposeDisplayedFit(clause:PurposeReview['clauses'][number]):{state:PurposeVerdictState;promoted:boolean;openConditions:number;blockers:CorePromotionBlocker[]} {
+  const none={promoted:false,openConditions:0,blockers:[] as CorePromotionBlocker[]};
+  if(!purposeClauseHasInterpretation(clause))return {state:'check',...none};
+  const implementation=sourceFitImplementation(clause);
+  if(implementation==='contradicts'&&!clause.sourceConflicts?.length)return {state:'conflict',...none};
+  const candidate=clause.implementation==='unknown'&&clause.claimFit?.status==='core_supported';
+  const blockers:CorePromotionBlocker[]=[];
+  if(candidate){
+    if(clause.sampleConflict)blockers.push('sample_conflict');
+    if(clause.sourceAssessment?.additionalRequirements.some(r=>r.implementation==='contradicts'))blockers.push('additional_requirement_contradicts');
+    if(clause.counterEvidenceRefs?.length)blockers.push('counter_evidence');
+    if(clause.sourceConflicts?.length)blockers.push('author_source_conflict');
+  }
+  if(clause.sourceConflicts?.length)return {state:'check',promoted:false,openConditions:0,blockers};
+  if(implementation==='supports')return {state:'fit',...none};
+  if(!clause.claimFit)return {state:'check',...none};
+  const promoted=candidate&&!blockers.length;
+  return {state:promoted?'fit':'core',promoted,openConditions:purposeOpenConditions(clause).length,blockers};
+}
 /** Original condition sentences not confirmed in both samples; empty unless the core itself was. */
 export function purposeOpenConditions(clause:PurposeReview['clauses'][number]) {return (clause.claimFit?.conditions??[]).filter(c=>c.state==='open');}
-/** The verdict of one assessed purpose as stored; no overall fit is derived. */
+/** The verdict of one assessed purpose as displayed; no overall fit is derived. A promoted core row is fit with its open-condition count. */
 export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>):['fit'|'partial'|'conflict'|'none',string] {
   if(clause.sourceConflicts?.length)return ['partial',t.intentConflict];
   if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
-  const implementation=sourceFitImplementation(clause);
-  if(implementation==='unknown'&&clause.claimFit)return ['partial',t.coreSupported.replace('{n}',String(purposeOpenConditions(clause).length))];
-  return implementation==='supports'?['fit',t.fit.supports]:implementation==='contradicts'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
+  const shown=purposeDisplayedFit(clause);
+  if(shown.promoted)return ['fit',shown.openConditions?(shown.openConditions===1?t.fitOneConditionOpen:t.fitConditionsOpen).replace('{n}',String(shown.openConditions)):t.fit.supports];
+  if(shown.state==='core')return ['partial',t.coreSupported.replace('{n}',String(shown.openConditions))];
+  return shown.state==='fit'?['fit',t.fit.supports]:shown.state==='conflict'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
 }
-export type PurposeVerdictState='fit'|'core'|'conflict'|'check';
-/** Screen-only state of a verdict (icon and colour). Stored values, notes and exports keep using purposeVerdict: a confirmed core
- * with open conditions and a row that still needs confirmation are both 'partial' there. Conflicting purposes are never a core match. */
-export function purposeVerdictState(clause:PurposeReview['clauses'][number]):PurposeVerdictState {
-  const tone=purposeVerdict(clause,reportCopy(undefined))[0];
-  if(tone==='fit'||tone==='conflict')return tone;
-  return clause.claimFit&&!clause.sourceConflicts?.length&&purposeClauseHasInterpretation(clause)&&sourceFitImplementation(clause)==='unknown'?'core':'check';
-}
+/** Screen-only state of a verdict (icon and colour), from the same displayed fit as the label, counts and exports. Conflicting purposes are never a core match. */
+export function purposeVerdictState(clause:PurposeReview['clauses'][number]):PurposeVerdictState {return purposeDisplayedFit(clause).state;}
 /** Splits stored text at its first sentence end, unchanged. Anything ambiguous (code, quotes, abbreviations, a lowercase continuation) stays in the lead. */
 export function purposeChangeParts(text:string):{lead:string;rest:string} {
   let code=false,quote=false;
@@ -126,11 +145,13 @@ export function purposeSampleConflictText(clause:PurposeReview['clauses'][number
 export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'fit'|'partial'|'conflict'|'none',t:ReturnType<typeof reportCopy>):PurposeRowNote|null {
   // A conflict keeps its whole stored reason; an unconfirmed row shows the first sentence and the details keep the rest.
   const short=(kind:PurposeRowNote['kind'],label:string,text:string,index=0):PurposeRowNote=>{const lead=verdict==='conflict'?text:purposeChangeParts(text).lead;return {kind,index,label,text:lead,complete:lead===text};};
-  if(verdict==='fit'){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
+  // A core row shown as fit keeps its stored open-condition line under the label, like the core display did.
+  const promoted=verdict==='fit'&&purposeDisplayedFit(clause).promoted;
+  if(verdict==='fit'&&!promoted){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
   // A conflict one of the two samples found comes first and in full; the row's verdict stays as merged.
   const conflict=verdict!=='conflict'?purposeSampleConflictText(clause,t):null;
   if(conflict)return {kind:'sample_conflict',index:0,label:t.sampleConflict,text:conflict,complete:true};
-  const open=verdict==='partial'&&!clause.sourceConflicts?.length?purposeOpenConditions(clause):[];
+  const open=(verdict==='partial'||promoted)&&!clause.sourceConflicts?.length?purposeOpenConditions(clause):[];
   if(open.length){const more=open.length-2;return {kind:'condition',index:0,label:t.openConditions,text:open.slice(0,2).map(c=>c.text).join(' / ')+(more>0?' '+t.moreConditions.replace('{n}',String(more)):''),complete:false};}
   const d=purposeClauseDisplay(clause);
   if(verdict!=='conflict'&&clause.checkFocus)return short('focus',t.checkFocus,clause.checkFocus.text);

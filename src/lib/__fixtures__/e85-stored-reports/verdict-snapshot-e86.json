@@ -1,0 +1,217 @@
+{
+  "generatedFrom": "E86 S1 displayed verdicts",
+  "reports": {
+    "a-04": [
+      {
+        "number": 1,
+        "clauseId": "pc_44c3f6c43ea4d1798c20e5e4",
+        "verdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned · 1 condition not confirmed"
+      },
+      {
+        "number": 2,
+        "clauseId": "pc_7a779e26f254358d4283b7cc",
+        "verdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned"
+      }
+    ],
+    "a-07": [
+      {
+        "number": 1,
+        "clauseId": "pc_5507d1233861c8e5af29d985",
+        "verdict": [
+          "partial",
+          "PR 본문과 연결 이슈 충돌"
+        ],
+        "purposeVerdict": [
+          "partial",
+          "PR 본문과 연결 이슈 충돌"
+        ],
+        "state": "check",
+        "shownLabel": "PR 본문과 연결 이슈 충돌"
+      }
+    ],
+    "a-14": [
+      {
+        "number": 1,
+        "clauseId": "pc_8a1cb5aa3c84132b5175e545",
+        "verdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned"
+      }
+    ],
+    "a-23": [
+      {
+        "number": 1,
+        "clauseId": "pc_077d811037c2ae30380dda57",
+        "verdict": [
+          "fit",
+          "Source aligned · 2 conditions not confirmed"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned · 2 conditions not confirmed"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned · 2 conditions not confirmed"
+      },
+      {
+        "number": 2,
+        "clauseId": "pc_e681a589d5580e48501fa983",
+        "verdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned"
+      },
+      {
+        "number": 3,
+        "clauseId": "pc_ec2ba8ee3a434a434b11aa37",
+        "verdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned"
+      }
+    ],
+    "a-26": [
+      {
+        "number": 1,
+        "clauseId": "pc_437ce3d60d5820ab0a55b9f7",
+        "verdict": [
+          "partial",
+          "Needs confirmation"
+        ],
+        "purposeVerdict": [
+          "partial",
+          "Needs confirmation"
+        ],
+        "state": "check",
+        "shownLabel": "Needs confirmation"
+      },
+      {
+        "number": 2,
+        "clauseId": "pc_bb4ea7b3ca6f3ad1dc8b5126",
+        "verdict": [
+          "conflict",
+          "Conflicts"
+        ],
+        "purposeVerdict": [
+          "conflict",
+          "Conflicts"
+        ],
+        "state": "conflict",
+        "shownLabel": "Conflicts"
+      }
+    ],
+    "b-01": [
+      {
+        "number": 1,
+        "clauseId": "pc_98232a9a6df611ca51ec07c7",
+        "verdict": [
+          "fit",
+          "소스 부합 · 조건 1개 미확인"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "소스 부합 · 조건 1개 미확인"
+        ],
+        "state": "fit",
+        "shownLabel": "소스 부합 · 조건 1개 미확인"
+      }
+    ],
+    "b-03": [
+      {
+        "number": 1,
+        "clauseId": "pc_61552fbb8e8b2b09e6184a4f",
+        "verdict": [
+          "partial",
+          "확인 필요"
+        ],
+        "purposeVerdict": [
+          "partial",
+          "확인 필요"
+        ],
+        "state": "check",
+        "shownLabel": "확인 필요"
+      }
+    ],
+    "b-14": [
+      {
+        "number": 1,
+        "clauseId": "pc_bb01e671817118713b0c9c5c",
+        "verdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned · 1 condition not confirmed"
+      },
+      {
+        "number": 2,
+        "clauseId": "pc_abdb425aec0d2736b60f40e4",
+        "verdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned · 1 condition not confirmed"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned · 1 condition not confirmed"
+      },
+      {
+        "number": 3,
+        "clauseId": "pc_44330923da3faa5c93c02563",
+        "verdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "purposeVerdict": [
+          "fit",
+          "Source aligned"
+        ],
+        "state": "fit",
+        "shownLabel": "Source aligned"
+      }
+    ]
+  }
+}

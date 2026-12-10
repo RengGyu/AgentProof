@@ -31,7 +31,9 @@ describe("E85 fix 1: a closed phone card keeps its stored row note", () => {
     const html26 = render(a26), html01 = render(b01);
     expect(html26).toContain(`id="purpose-context-${a26.purposeReview.clauses[0].clauseId}"`);
     expect(html26).toContain("One of the two checks found that this does not match the code");
-    expect(html01).toMatch(/report-purpose-row-context note-condition state-core/);
+    expect(html01).toMatch(/report-purpose-row-context note-condition state-fit/);
+    // E86 S1: b-01 is a confirmed core without a contrary signal, so its closed card reads fit with the count and keeps the stored line.
+    expect(html01).toContain("소스 부합 · 조건 1개 미확인");
     expect(html01).toContain("남은 확인: </span>included, remote, stdin Taskfile에서는 override를 로드하지 않음");
   });
 });

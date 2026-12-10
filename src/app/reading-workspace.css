@@ -922,6 +922,7 @@
 .report-hierarchy .report-row-toggle.state-core .report-status-text { background: var(--verdict-core-soft); }
 .report-hierarchy .report-row-toggle.state-check .report-status-text { background: var(--verdict-check-soft); }
 .report-hierarchy .report-row-toggle.state-conflict .report-status-text { background: var(--verdict-conflict-soft); }
+.report-hierarchy .report-purpose-row-context.state-fit .report-note-kind { color: #217345; }
 .report-hierarchy .report-purpose-row-context.state-core .report-note-kind { color: #167472; }
 .report-hierarchy .report-purpose-row-context.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-purpose-row-context.state-conflict .report-note-kind { color: #a73135; }
