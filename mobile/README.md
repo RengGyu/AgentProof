@@ -6,6 +6,8 @@ Set `VITE_AGENTPROOF_API_URL` to the production HTTPS origin before `pnpm build`
 
 ## Privacy Preview update (2026-11-16)
 
+2026-12 E85: the AI processor in the current policy is Anthropic (Claude API), not OpenAI. The OpenAI reference below is historical. See `docs/e85-ops-readiness.md`.
+
 The approved Korean/English policy identifies Renggyu and the existing approved contact, describes current code-backed collection/retention, links official OpenAI API data controls/terms and Supabase Free backup guidance, and states a 30-day deletion-request processing period. Its effective date is the Asia/Seoul Preview publication date, 2026-11-16; Production use begins when this version is separately approved and published there. Earlier draft/status entries below describe historical work.
 
 Web links `/privacy` and `/account/delete` stay on the current public origin. Native privacy content uses `VITE_AGENTPROOF_API_URL` for both absolute public URLs, while same-origin navigation preserves the native sign-in/deletion flow. A distribution build must use the intended HTTPS server origin; no native build/sign/upload is included here.

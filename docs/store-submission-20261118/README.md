@@ -10,6 +10,7 @@
 | D4 심사 접근 | [GitHub 로그인과 2FA](D4-review-access.md) |
 | D5 Play 비공개 테스트 | [ko/en 모집·안내와 14일 운영표](D5-play-test.md) |
 | D6 스크린샷 | [기기 규격과 장면표](D6-screenshots.md) |
+| D8 Play 비공개 테스트 점검(E85) | [Data safety·소개문·스크린샷·심사·테스트](D8-play-closed-test-e85.md) |
 | D7 마이그레이션 이력 | [판단 및 보정 초안](D7-migration-history.md) · [32개 버전 비교 SQL](D7-migration-compare.sql) |
 
 - **VERIFIED**는 소스, 문서 또는 직접 확인한 사실이다. **REPORTED**는 제3자의 보고다. **UNCLEAR**는 최종 바이너리·콘솔·계약·운영 증거 등으로 확인할 항목이다.

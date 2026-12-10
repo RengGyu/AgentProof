@@ -16,6 +16,8 @@ DiffEvidence는 GitHub 풀 리퀘스트의 요구사항이 코드 변경과 검�
 
 GitHub 계정으로 로그인하고 저장소를 연결하세요. 풀 리퀘스트를 선택하면 저장된 보고서를 열어 요구사항별 요약, 관련 파일, 테스트·검사 근거와 확인이 어려운 항목을 읽을 수 있습니다. 저장소 권한과 설정이 허용하면 새 보고서 생성을 요청할 수 있습니다.
 
+보고서의 판정은 AI 모델이 자동으로 작성하며 틀릴 수 있습니다. 각 판정 옆의 파일·검사 근거를 직접 확인하고, 잘못된 판정은 보고서에서 신고할 수 있습니다.
+
 워크스페이스 받은편지함에서 최근 보고서 활동을 확인할 수 있습니다. 알림은 선택 사항입니다. 저장소 설정에서 한국어 또는 영어 보고서를 선택할 수 있습니다. 비공개 저장소 분석에는 접근 권한과 별도 동의가 필요합니다.
 
 ## English full description
@@ -24,9 +26,11 @@ DiffEvidence is an evidence report app for GitHub pull requests. See how code ch
 
 Sign in with GitHub and connect a repository. Select a pull request to open a saved report and read requirement summaries, related files, test and check evidence, and items where the evidence is unclear. If your repository permissions and settings allow it, you can request a new report.
 
+Verdicts are written automatically by an AI model and can be wrong. Check the file and check evidence next to each verdict, and report a wrong verdict from the report.
+
 See recent report activity in the workspace inbox. Notifications are optional. Choose English or Korean for reports in repository settings. Private repository analysis requires repository access and separate consent.
 
-기능 근거는 [워크스페이스](../../src/components/PublicGitHubDashboard.tsx), [모바일 분석 경로](../../src/app/api/mobile/dashboard-analyze/route.ts), [모바일 앱 푸시와 접근 범위](../../mobile/README.md)다. 설명의 한국어·영어는 보고서 설정을 가리킨다. 앱 전체 UI 번역을 뜻하지 않는다. 최종 빌드에서 푸시 제공이 확인되는 경우에 위 알림 문장을 사용한다.
+2026-12-10 E85 점검: 판정 자동·오류 가능 문단 추가. 근거는 [보고서 문제 신고](../report-feedback.md)와 [모바일 신고 경로](../../src/app/api/mobile/report-feedback/route.ts). 기능 근거는 [워크스페이스](../../src/components/PublicGitHubDashboard.tsx), [모바일 분석 경로](../../src/app/api/mobile/dashboard-analyze/route.ts), [모바일 앱 푸시와 접근 범위](../../mobile/README.md)다. 설명의 한국어·영어는 보고서 설정을 가리킨다. 앱 전체 UI 번역을 뜻하지 않는다. 최종 빌드에서 푸시 제공이 확인되는 경우에 위 알림 문장을 사용한다.
 
 ## 분류와 연락처
 
