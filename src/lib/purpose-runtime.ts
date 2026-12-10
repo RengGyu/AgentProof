@@ -50,7 +50,7 @@ export function createRuntimePurposeOptions(input:PullRequestInput,options:{env:
    active?.throwIfAborted();
    if(authorizePrivate&&!await authorizePrivate(active))throw new Error('purpose_private_consent_required');
    return current;
-  },localization:{mode:'ai',timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,onSourceTiming,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:event=>analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',reason:'rejected',localizationInvalid:event}))}};
+  },localization:{mode:'ai',pairSelectedHunkBases:claude,timingAnchor:{requestCorrelation:options.requestCorrelation,repositoryHash:createHash('sha256').update(repo?.toLowerCase()??'').digest('hex'),pullRequestNumber:Number(input.url?.match(/\/pull\/(\d+)$/)?.[1])},backend:createGitHubPurposeRepositoryBackend(input,{token:options.token,onSourceTiming,...(authorizePrivate?{privateAccess:{repositoryId:grant!.repositoryId,authorize:authorizePrivate}}:{})}),onInvalid:event=>analysisDiagnostic('selection','failure',()=>({purposeStage:'locate',reason:'rejected',localizationInvalid:event}))}};
 }
 export function requireCompletedPurpose(report:VerificationReportV2):void {
  if(!report.purposeAssessment||!isPurposeReviewForSummary(report.purposeReview,report.purposeAssessmentSummary))throw new PurposeAnalysisError(new Error('purpose_core_unavailable'));

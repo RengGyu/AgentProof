@@ -50,7 +50,7 @@ export interface PurposeAssessmentOptions {
     assessFanout?: boolean;
     /** E85 S6 (Claude route): explore-final AI locate requests carry a cached stable block, warmed once before the samples start. */
     locateCache?: boolean;
-    localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
+    localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; pairSelectedHunkBases?: boolean; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
     inputHash: string;

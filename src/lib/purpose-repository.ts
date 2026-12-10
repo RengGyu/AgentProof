@@ -599,6 +599,31 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             limit('read_rejected');
             return null;
         } exposed.add(f.id); const b = await load(f, req.endLine, active); const e = b ? materialize(b, req.startLine, req.endLine, req.clauseId, false, maxEvidenceBytes) : null; return e ? append(e.evidence) : null; }, search: (query: string, paths: string[]) => packet.filter(e => paths.includes(e.path) && query && query.length <= 120 && e.content.includes(query)).map(e => ({ path: e.path, side: e.side, startLine: e.startLine, endLine: e.endLine })) };
+    /** E85 S7 (Claude route): the base side of each complete changed hunk (one that removes lines) that a selected head source
+     * overlaps, read for that source's purpose member. Only within the room the packet has for every member association, so no
+     * acquired source is evicted; a skipped pair adds no limitation. Unselected sources stay neutral, as with the unread-hunk seed. */
+    async function seedSelectedHunkBases(selections: readonly {id: string; clauseId: string}[], clauseIds: readonly string[], active: AbortSignal) {
+        const index = getPurposeDiffIndex(input), comparison = index.comparison, outcomes: PurposeCoverage['readOutcomes'] = [], done = new Set<string>();
+        if (!comparison) return outcomes;
+        for (const {id, clauseId} of selections) {
+            const e = candidates.find(x => x.id === id);
+            if (!e || e.side !== 'head' || e.revision !== comparison.headSha) continue;
+            for (const h of index.hunks) {
+                if (done.has(h.id) || h.path !== e.path || !h.complete || !h.after || !h.before || e.startLine > h.after.endLine || e.endLine < h.after.startLine
+                    || !h.patch.split('\n').slice(1).some(line => line.startsWith('-'))) continue;
+                done.add(h.id);
+                const f = [...files.values()].find(x => x.side === 'base' && x.path === h.previousPath && x.revision === comparison.diffBaseSha), range = h.before;
+                if (!f || candidates.some(x => x.side === 'base' && x.path === f.path && x.revision === f.revision && x.startLine <= range.startLine && x.endLine >= range.endLine)) continue;
+                active.throwIfAborted(); guard();
+                const remaining = 48000 - Buffer.byteLength(JSON.stringify(candidates.map(x => ({...x, clauseIds}))));
+                const share = remaining - (Buffer.byteLength(JSON.stringify(clauseIds)) - Buffer.byteLength(JSON.stringify([clauseId]))) - 1;
+                if (candidates.length >= 16 || share <= 0) return outcomes;
+                const evidence = await collector.read({path: f.path, side: 'base', ...range, clauseId, reason: 'Base side of a selected changed hunk'}, share, active);
+                outcomes.push({round: 0, kind: 'inspect', targetId: f.id, startLine: evidence?.startLine ?? range.startLine, endLine: evidence?.endLine ?? range.endLine, requested: range, returned: evidence ? [{startLine: evidence.startLine, endLine: evidence.endLine}] : [], evidenceRefs: evidence ? [evidence.id] : [], outcome: evidence ? 'available' : 'unavailable', ...(evidence ? {} : {reason: readStops.get(f.id) ?? 'source_unavailable'})});
+            }
+        }
+        return outcomes;
+    }
     async function seedUnreadChangedHunks(clauseIds: readonly string[], active: AbortSignal) {
         const clauseId = clauseIds[0], index = getPurposeDiffIndex(input);
         const hunks = index.hunks.map(hunk => ({hunk, changedLines: hunkChangedLines(hunk)}));
@@ -648,7 +673,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         await readTargets(uncovered);
         return outcomes;
     }
-    return { execute, directTools, executeDirect, collectionFacts, seedUnreadChangedHunks, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
+    return { execute, directTools, executeDirect, collectionFacts, seedUnreadChangedHunks, seedSelectedHunkBases, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
             s.service.dispose(); services.clear(); loaded.clear(); cache.clear(); occurrences.clear(); files.clear(); directories.clear(); exposed.clear(); candidates.length = 0; }, controlSource: async (id: string) => { const f = files.get(id); if (!f)
             throw new Error('localization_tool_reference'); exposed.add(id); return load(f, 80); }, fileLocators: () => [...files.values()].sort((a, b) => ordered(a.path, b.path) || ordered(a.side, b.side)) };
 }

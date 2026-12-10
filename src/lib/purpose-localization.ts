@@ -133,6 +133,8 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
     flow?: 'explore_final_v1';
     /** Supplement acquired source with changed hunks only on explicit opt-in; off by default. */
     seedUnreadChangedHunks?: boolean;
+    /** E85 S7 (Claude route): also acquire the base side of changed hunks that selected head sources of qualified members overlap. */
+    pairSelectedHunkBases?: boolean;
     invoke: PurposeProvider;
     signal?: AbortSignal;
     onInvalid?: (event: {
@@ -359,6 +361,13 @@ export async function localizePurpose(input: PullRequestInput, spec: PurposeSpec
         && !signal.aborted && remainingMs() > 0) await seedUnread(true);
     if (timeBudgetLimited) limitations.push('localization_partial', 'localization_read_budget');
     if (!timeBudgetLimited && !limitations.includes('localization_invalid') && !diffUnavailable) await seedUnread();
+    // A preservation qualifier is judged by comparing the same code before and after; the base side of a selected changed hunk is
+    // acquired here when it was not read, while enough of the locate time remains for a read round.
+    if (options.pairSelectedHunkBases && options.mode === 'ai' && diffFirst && diffIndex.comparison && !timeBudgetLimited && !limitations.includes('localization_invalid') && !diffUnavailable && remainingMs() > readRoundEstimateMs) {
+        const qualified = new Set(clauses.filter(c => c.conditions.length || c.exceptions.length).map(c => c.id));
+        const pairs = selected.filter(c => qualified.has(c.clauseId)).flatMap(c => roles.flatMap(r => c[r].map(id => ({id, clauseId: c.clauseId}))));
+        if (pairs.length) { guard(); const outcomes = await timeLocate('source_read', () => repository.seedSelectedHunkBases(pairs, clauses.map(c => c.id), signal)); readOutcomes.push(...outcomes.map(o => ({...o, round: calls}))); guard(); }
+    }
     if (!selected.length && !diffUnavailable) {
         selected = clauses.map(fallbackClause);
         if (!cumulative && !repository.candidates.length)
