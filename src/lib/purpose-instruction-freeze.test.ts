@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {createHash} from 'node:crypto';
-import {purposeProviderInput} from './purpose-provider';
+import {purposeProviderInput,CLAUDE_PURPOSE_EDITS} from './purpose-provider';
 
 /**
  * E82 C-0: purpose, locate and assess instructions are frozen at c6f51da8. Structural changes may not
@@ -27,4 +27,20 @@ it.each(['en','ko'] as const)('keeps the %s purpose, locate and assess instructi
   return [stage,hash(text)];
  }));
  expect(actual).toEqual(frozen[locale]);
+});
+
+/** E85 S1: the Claude route differs from GPT in exactly the two purpose sentences; locate and assess are identical. GPT hashes above stay untouched. */
+const frozenClaude={en:'e20dcb03d2cb287a208ec8069ba922eecd61a9e287eb34b9dd85bb2e49c475b3',ko:'6795cce1ea0826a3650aa54c015a4db3799233bfd99af0a9765760993cba68fc'};
+const claudeDeveloper=(request:any)=>(purposeProviderInput(request,{claude:true}) as {role:string;content:string}[]).find(m=>m.role==='developer')!.content;
+it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the GPT text with exactly two edits',locale=>{
+ const gpt=developer({...requests.purpose,reportLanguage:locale}),claude=claudeDeveloper({...requests.purpose,reportLanguage:locale});
+ let expected=gpt;
+ for(const [from,to] of CLAUDE_PURPOSE_EDITS){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
+ expect(claude).toBe(expected);expect(claude).not.toBe(gpt);
+ expect(CLAUDE_PURPOSE_EDITS).toHaveLength(2);
+ expect(hash(claude)).toBe(frozenClaude[locale]);
+ for(const stage of ['locate','assess'])expect(claudeDeveloper({...requests[stage],reportLanguage:locale})).toBe(developer({...requests[stage],reportLanguage:locale}));
+});
+it('keeps non-purpose-flow input identical on the Claude route',()=>{
+ const q={stage:'purpose',sources};expect(purposeProviderInput(q as any,{claude:true})).toEqual(purposeProviderInput(q as any));
 });

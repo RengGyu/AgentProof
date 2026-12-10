@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {createRuntimePurposeOptions} from './purpose-runtime';
-import {createPurposeProvider,LUNA_PURPOSE_PROFILE} from './purpose-provider';
+import {createPurposeProvider,claudePurposeText,LUNA_PURPOSE_PROFILE} from './purpose-provider';
 import {TERRA_READER_PROFILE} from './purpose-reader-writing';
 import {assessPurpose} from './purpose-assessment';
 import {generateVerificationReportV2FromInput} from './verifier';
@@ -163,7 +163,7 @@ it('sends the same system text, user turn and schema to Claude as the GPT route 
  await withPaidAnalysis('gpt-shape',()=>luna(req,signal()));await withPaidAnalysis('claude-shape',()=>p(req,signal()));
  claude.push(...calls.map(c=>c.body));
  const g=gpt.at(-1),c=claude.at(-1);
- expect(c.system).toBe(g.input.filter((m:any)=>m.role==='developer').map((m:any)=>m.content).join('\n\n'));
+ expect(c.system).toBe(claudePurposeText(g.input.filter((m:any)=>m.role==='developer').map((m:any)=>m.content).join('\n\n')));expect(c.system).not.toBe(g.input[0].content);expect(c.system).toContain('A clause is one row of the final report');expect(c.system).not.toContain('Use one clause for one intended rule');expect(c.system).toContain('Do not turn steps, parts or details of the change itself into conditions.');
  expect(c.messages).toEqual(g.input.filter((m:any)=>m.role==='user'));
  expect(c.output_config.format.schema).toEqual(anthropicWireSchema(g.text.format.schema));
 });
