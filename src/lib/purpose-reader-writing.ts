@@ -250,11 +250,31 @@ export function prepareLunaReaderRequest(f:FrozenAnalysis,signal:AbortSignal,for
  const common={model:profile.model,input,text:{format:{type:'json_schema',name:original.text.format.name,strict:true,schema},verbosity:'low'},reasoning:{effort:profile.effort}};
  return {schema,countBody:JSON.stringify(common),generationBody:JSON.stringify({...common,max_output_tokens:profile.maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})};
 }
+/** E85 S9: Claude's grammar cannot enforce a row count on an array, so the writer's rows are sent as an object with one required property per clauseId, all sharing one row definition.
+ * Only the sent schema changes; local validation keeps the full per-row array schema and row binding. Returns null when the collapsed schema has no single row shape. */
+function rowsObjectSchema(schema:any,ids:readonly string[]):any|null{
+ const rows=schema?.properties?.result?.anyOf?.[0]?.properties?.rows,item=rows?.items;
+ if(!ids.length||rows?.type!=='array'||item?.type!=='object'||!item.properties?.clauseId)return null;
+ const {clauseId:_id,...properties}=item.properties,out=structuredClone(schema);
+ out.properties.result.anyOf[0].properties.rows={type:'object',properties:Object.fromEntries(ids.map(id=>[id,{$ref:'#/$defs/row'}])),required:[...ids],additionalProperties:false};
+ out.$defs={...out.$defs,row:{...item,properties,required:(item.required??[]).filter((k:string)=>k!=='clauseId')}};
+ return out;
+}
+const ROWS_OBJECT_NOTE=' Transport only: result.rows is an object with one entry per supplied clauseId; write every entry.';
+/** The object-shaped rows answer back to the array the validation expects, in supplied unit order. An array passes through unchanged. */
+function rowsObjectToArray(value:any,ids:readonly string[]):any{
+ const rows=value?.result?.rows;if(!rows||typeof rows!=='object'||Array.isArray(rows))return value;
+ const entry=(id:string)=>({clauseId:id,...(rows[id]&&typeof rows[id]==='object'?rows[id]:{})});
+ const known=ids.filter(id=>Object.hasOwn(rows,id)).map(entry),extra=Object.keys(rows).filter(k=>!ids.includes(k)).map(entry);
+ return {...value,result:{...value.result,rows:[...known,...extra]}};
+}
 /** The same envelope, instructions and input as the GPT writer request, sent to Claude. */
 export function prepareClaudeReaderRequest(f:FrozenAnalysis,signal:AbortSignal,format:ReaderWriterFormat='rows',options:{sources?:readonly ReaderSource[];changeFacts?:ChangeFactsContext;model?:ClaudeModel;effort?:'low'|'medium'|'high'}={}) {
  const {model,effort,...rest}=options,shared=prepareLunaReaderRequest(f,signal,format,{...rest,model:TERRA_READER_PROFILE.model}),common=JSON.parse(shared.countBody);
- const bodies=anthropicBodies({model:model??CLAUDE_WRITER_PROFILE.model,effort:effort??CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:collapseAnthropicRowAlternatives(common.text.format.schema),maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
- return {schema:shared.schema,countBody:bodies.countBody,generationBody:bodies.generateBody};
+ const collapsed=collapseAnthropicRowAlternatives(common.text.format.schema),asObject=format==='rows'&&!rest.changeFacts?rowsObjectSchema(collapsed,f.view.units.map(u=>u.clauseId)):null;
+ const input=asObject?common.input.map((m:{content:string},i:number)=>i===0?{...m,content:m.content+ROWS_OBJECT_NOTE}:m):common.input;
+ const bodies=anthropicBodies({model:model??CLAUDE_WRITER_PROFILE.model,effort:effort??CLAUDE_WRITER_PROFILE.effort,input,wireSchema:asObject??collapsed,maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
+ return {rowsAsObject:Boolean(asObject),schema:shared.schema,countBody:bodies.countBody,generationBody:bodies.generateBody};
 }
 
 export interface ReaderWritingResult {
@@ -349,6 +369,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     const text=claude?anthropicResponseText(raw):purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
     let trimmedNotes:{conditions:number;details:number}|undefined;
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
+    if(claude&&(luna as {rowsAsObject?:boolean}|undefined)?.rowsAsObject)value=rowsObjectToArray(value,f.view.units.map(u=>u.clauseId));
     value=normalizePurposeGeneratedProse(value,options.changeFacts?'writerFacts':format==='rows'?'writerRows':format==='summary'?'writerSummary':'writerUnits',luna?'result':undefined);
     if(claude){const t=trimRowNotes(value);value=t.value;if(t.conditions||t.details)trimmedNotes={conditions:t.conditions,details:t.details};}
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}

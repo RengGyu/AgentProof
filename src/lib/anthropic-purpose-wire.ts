@@ -75,10 +75,12 @@ function mergeSameShape(a:unknown,b:unknown):unknown {
  * Each distinct ID-list array (an array whose items are an enum) is written once under $defs and referenced: the assess
  * schema repeats the same evidence-ID list in up to a dozen places, and written out in full Claude rejected it as
  * "compiled grammar is too large" (E85 practice a-01). Referenced, the same list passed with 120 IDs; the accepted values are unchanged.
+ * A schema's own $defs (E85 S9: the shared writer row) are kept and processed the same way.
  * Any other array written identically more than once is referenced the same way: the fixed member schema (no ID enums) was
  * rejected as too large with its plain string lists inline and accepted with them referenced (E85 S3 live check, a-04). */
 export function anthropicWireSchema(wireSchema:object):object {
- const stripped=stripAnthropicKeywords(wireSchema) as Record<string,unknown>;
+ const {$defs:given,...plain}=wireSchema as {$defs?:Record<string,unknown>};
+ const stripped=stripAnthropicKeywords(plain) as Record<string,unknown>,givenDefs=Object.fromEntries(Object.entries(given??{}).map(([k,v])=>[k,stripAnthropicKeywords(v as object)]));
  const defs:Record<string,unknown>={},names=new Map<string,string>(),seen=new Map<string,number>();
  const count=(node:any):void=>{
   if(Array.isArray(node)){node.forEach(count);return;}
@@ -86,7 +88,7 @@ export function anthropicWireSchema(wireSchema:object):object {
   for(const [key,value] of Object.entries(node))if(key!=='enum')count(value);
   if(node.type==='array'){const key=JSON.stringify(node);seen.set(key,(seen.get(key)??0)+1);}
  };
- count(stripped);
+ count(stripped);Object.values(givenDefs).forEach(count);
  const hoist=(node:any):any=>{
   if(Array.isArray(node))return node.map(hoist);
   if(!node||typeof node!=='object')return node;
@@ -100,8 +102,8 @@ export function anthropicWireSchema(wireSchema:object):object {
   }
   return out;
  };
- const root=hoist(stripped);
- return names.size?{...root,$defs:defs}:root;
+ const root=hoist(stripped),own=Object.fromEntries(Object.entries(givenDefs).map(([k,v])=>[k,hoist(v)]));
+ return names.size||Object.keys(own).length?{...root,$defs:{...own,...defs}}:root;
 }
 
 /** Layer 1 of the limit restoration: a limit Claude's grammar cannot carry is stated in the node's description instead,

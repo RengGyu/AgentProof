@@ -62,7 +62,12 @@ function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<
   const out=await response.json();
   if(count)return Response.json({input_tokens:out.input_tokens});
   let text=out.output[0].content[0].text;
-  if(mutateWriter&&isWriter(body)){const parsed=JSON.parse(text);mutateWriter(parsed.result.rows);text=JSON.stringify(parsed);}
+  if(isWriter(body)){
+   const parsed=JSON.parse(text);if(mutateWriter&&Array.isArray(parsed.result?.rows))mutateWriter(parsed.result.rows);
+   // The sent schema asks for rows as an object keyed by clauseId; answer in that shape like the model would.
+   if(Array.isArray(parsed.result?.rows)&&body.output_config.format.schema.properties.result.anyOf[0].properties.rows.type==='object')parsed.result.rows=Object.fromEntries(parsed.result.rows.map(({clauseId,...row}:any)=>[clauseId,row]));
+   text=JSON.stringify(parsed);
+  }
   return Response.json(message({model:body.model,text,...(isWriter(body)?writer:{})}));
  };
 }
@@ -152,8 +157,11 @@ it('sends the Sonnet row schema as one row shape',async()=>{
  await withPaidAnalysis('claude-writer-shape',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
  direct.mockRestore();
  const rows=requests.filter(r=>!r.count).at(-1).body.output_config.format.schema.properties.result.anyOf[0].properties.rows;
- expect(rows.items.anyOf).toBeUndefined();
- expect(rows.items.type).toBe('object');
+ // E85 S9: rows are sent as an object with one required property per clauseId, all pointing at one shared row definition.
+ const sent=requests.filter(r=>!r.count).at(-1).body.output_config.format.schema,row=sent.$defs.row;
+ expect(rows.type).toBe('object');expect(rows.required).toHaveLength(1);expect(rows.additionalProperties).toBe(false);
+ expect(Object.values(rows.properties)).toEqual([{$ref:'#/$defs/row'}]);
+ expect(row.anyOf).toBeUndefined();expect(row.properties.clauseId).toBeUndefined();expect(row.required).toEqual(['result','conditions','details']);
 });
 
 it('merges same-shaped row alternatives with unioned enums and leaves differently shaped ones alone',()=>{
