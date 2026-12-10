@@ -685,13 +685,21 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
             const revisionOf = (side: 'head' | 'base') => side === 'head' ? input.sourceProvenance!.headSha! : comparison?.diffBaseSha ?? input.sourceProvenance!.baseSha!;
             const fileOf = (side: 'head' | 'base', name: string) => [...files.values()].find(f => f.side === side && f.path === name && f.revision === revisionOf(side));
             const missing = new Map<string, string>();
+            // A source failure (a GitHub status, a slow or rate-limited listing, an undecodable blob) leaves only its own paths unread.
+            // Cancellation, access and integrity failures still end the read.
+            const sourceFailure = (error: unknown) => {
+                if (active.aborted || signal.aborted || disposed || !(error instanceof Error) || ['purpose_private_consent_required', 'localization_private_access_changed', 'localization_public_required', 'localization_disposed', 'localization_manifest_invalid', 'localization_blob_invalid'].includes(error.message)) throw error;
+                return 'source_' + (/^[a-z][a-z0-9_]{2,60}$/.test(error.message) ? error.message : /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'error');
+            };
             for (const side of ['head', 'base'] as const) {
                 const paths = [...new Set(reads.filter(r => r.side === side && safePurposePath(r.path) && !fileOf(side, r.path)).map(r => r.path))];
                 if (!paths.length) continue;
                 const revision = revisionOf(side), known = manifests.get(side);
                 const backendGuardsManifest = hasMatchingPrivateReadGuards(backend, input, options.authorizePrivate, 'manifest');
                 if (!backendGuardsManifest) await authorize(active);
-                const listed = await backend.manifest.call(backend, side, revision, active, paths);
+                let listed: RepositoryManifest;
+                try { listed = await backend.manifest.call(backend, side, revision, active, paths); }
+                catch (error) { const reason = sourceFailure(error); for (const p of paths) missing.set(side + '\0' + p, reason); continue; }
                 if (!backendGuardsManifest) await authorize(active);
                 guard(); active.throwIfAborted();
                 const wanted = new Set(paths), entries = Array.isArray(listed?.entries) ? listed.entries.filter(e => wanted.has(e.path)) : [];
@@ -700,7 +708,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 for (const e of entries) { const f = { ...e, side, revision, id: 'lf_' + purposeHash([repository, revision, e.path, e.blobSha]).slice(0, 24) }; files.set(f.id, f); }
                 for (const u of listed.unavailable ?? []) if (wanted.has(u.path)) missing.set(side + '\0' + u.path, typeof u.reason === 'string' ? u.reason : 'source_unavailable');
             }
-            return await Promise.all(reads.map(async read => {
+            return await Promise.all(reads.map(async read => { try {
                 if (!safePurposePath(read.path)) return {reason: 'path_invalid'};
                 const f = fileOf(read.side, read.path);
                 if (!f) return {reason: missing.get(read.side + '\0' + read.path) ?? 'not_found'};
@@ -720,7 +728,7 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
                 const unit = expand ? materialize(b, start, start, read.clauseId, true, 12000) : null;
                 const selected = unit && unit.evidence.endLine > unit.evidence.startLine ? unit : materialize(b, start, b.complete ? Math.min(end, b.lines.length) : end, read.clauseId, false, 12000);
                 return selected ? {evidence: structuredClone(selected.evidence)} : {reason: readStops.get(f.id) ?? 'range_unavailable'};
-            }));
+            } catch (error) { return {reason: sourceFailure(error)}; } }));
         } finally {
             limitations.splice(0, limitations.length, ...keptLimitations);
             accessFailures.length = keptFailures;

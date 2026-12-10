@@ -21,7 +21,8 @@ const head='a'.repeat(40),base='b'.repeat(40);
 const sha=(text:string)=>createHash('sha1').update('blob '+Buffer.byteLength(text)+'\0'+text).digest('hex');
 const workHead='import {store} from "./lib/store";\nexport const work = store.keep();',workBase='import {store} from "./lib/store";\nexport const work = store.drop();';
 const store='export const store = {\n  keep: () => saved,\n  drop: () => null,\n};';
-const tree={head:{'work.ts':workHead,'lib/store.ts':store} as Record<string,string>,base:{'work.ts':workBase,'lib/store.ts':store} as Record<string,string>};
+const queue='export function drain() {\n  return store.keep();\n}';
+const tree={head:{'work.ts':workHead,'lib/store.ts':store,'lib/queue.ts':queue} as Record<string,string>,base:{'work.ts':workBase,'lib/store.ts':store,'lib/queue.ts':queue} as Record<string,string>};
 const patch='@@ -1,2 +1,2 @@\n import {store} from "./lib/store";\n-export const work = store.drop();\n+export const work = store.keep();';
 function pullRequest(complete=true):PullRequestInput{
  const input:PullRequestInput={title:'Retain work',description:'Keep pending work.\n\nWork is kept in the saved store.',taskText:'',repositoryPrivate:false,url:'https://github.com/acme/work/pull/8',
@@ -31,10 +32,15 @@ function pullRequest(complete=true):PullRequestInput{
  capturePurposeDiffIndex(input,[{filename:'work.ts',patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  return input;
 }
-function backend(){
- const manifest=vi.fn(async(side:'head'|'base',revision:string,_signal:AbortSignal,paths?:readonly string[])=>({repository:'acme/work',revision,treeSha:(side==='head'?'d':'e').repeat(40),complete:true,
-  entries:Object.entries(tree[side]).filter(([path])=>!paths||paths.includes(path)).map(([path,text])=>({path,blobSha:sha(text),size:Buffer.byteLength(text),mode:'100644' as const}))}));
- const readBlob=vi.fn(async(e:{path:string},revision:string)=>{const text=tree[revision===head?'head':'base'][e.path];return {path:e.path,revision,blobSha:sha(text),content:text,bytesRead:Buffer.byteLength(text),complete:true};});
+type Source={changedOnly?:boolean;scopedError?:()=>Error;blobError?:(path:string)=>Error|undefined};
+function backend(o:Source={}){
+ const manifest=vi.fn(async(side:'head'|'base',revision:string,_signal:AbortSignal,paths?:readonly string[])=>{
+  // As the changed-path scope lists them: a path outside the diff is resolved only by a scoped call.
+  if(paths&&o.scopedError&&paths.some(p=>p!=='work.ts'))throw o.scopedError();
+  const listedPaths=paths??(o.changedOnly?['work.ts']:undefined);
+  return {repository:'acme/work',revision,treeSha:(side==='head'?'d':'e').repeat(40),complete:true,
+  entries:Object.entries(tree[side]).filter(([path])=>!listedPaths||listedPaths.includes(path)).map(([path,text])=>({path,blobSha:sha(text),size:Buffer.byteLength(text),mode:'100644' as const}))};});
+ const readBlob=vi.fn(async(e:{path:string},revision:string)=>{const failure=o.blobError?.(e.path);if(failure)throw failure;const text=tree[revision===head?'head':'base'][e.path];return {path:e.path,revision,blobSha:sha(text),content:text,bytesRead:Buffer.byteLength(text),complete:true};});
  return {manifest,readBlob};
 }
 type V='supports'|'contradicts'|'unknown';
@@ -46,7 +52,7 @@ type Call={kind:'purpose'|'assess'|'followup'|'rejudge'|'warmup';body:any;q:any;
 function fixture(o:{
  first?:(n:number)=>Verdict;second?:(n:number)=>Verdict;core?:V;
  reads?:(q:any)=>any;followup?:(body:any)=>Response|undefined;rejudge?:(n:number,wire:any)=>any;
- ledger?:(body:any)=>Record<string,unknown>|undefined;complete?:boolean;
+ ledger?:(body:any)=>Record<string,unknown>|undefined;complete?:boolean;source?:Source;
 }={}){
  const input=pullRequest(o.complete??true),ledger:any[]=[],calls:Call[]=[],ordinals:Record<string,number>={};
  vi.spyOn(console,'warn').mockImplementation(()=>{});vi.spyOn(console,'info').mockImplementation(()=>{});
@@ -70,7 +76,7 @@ function fixture(o:{
   const out=kind==='rejudge'&&o.rejudge?o.rejudge(n,wire):wire;
   return out instanceof Response?out:Response.json(message(JSON.stringify(out)));
  }});
- const repo=backend();
+ const repo=backend(o.source);
  const run=(extra:Partial<PurposeAssessmentOptions>={})=>withPaidAnalysis('followup-'+Math.random(),()=>assessPurpose(input,generateVerificationReportV2FromInput(input),{mode:'advisory',reportLanguage:'en',flow:'explore_final_v1',finalFormat:'purpose_units_v2',
   qualifierAssessment:'member_comparison_v2',localization:{mode:'hunk',backend:repo},provider,readCurrentInput:async()=>input,dualJudgment:true,assessFanout:true,conditionFollowup:true,...extra}));
  return {input,run,ledger,calls,repo};
@@ -291,4 +297,42 @@ it.each([
  expect(result.assessment!.evidenceIndex.map(e=>e.path)).toEqual(['work.ts','work.ts']);
  expect(events.filter(e=>e.kind==='followup')).toEqual([expect.objectContaining({outcome})]);
  expect(events.some(e=>(e.kind==='qualifier'||e.kind==='unit')&&(e as any).followup)).toBe(false);
+});
+
+// ---- E86 S2c fix: a source failure on one path no longer ends the whole follow-up ----
+/** The read shape a real answer had (practice b-01): one range in a changed file and two symbol reads in files the change does not touch. */
+const realShape={reads:[{conditionIds:['q1'],path:'work.ts',symbol:'',startLine:1,endLine:2},{conditionIds:['q1'],path:'lib/store.ts',symbol:'keep',startLine:0,endLine:0},{conditionIds:['q1'],path:'lib/queue.ts',symbol:'drain',startLine:0,endLine:0}]};
+it('rejects only the untouched paths when their scoped listing fails at the source, and keeps the rest of the follow-up',async()=>{
+ const events:PurposeMeasurementEvent[]=[];
+ const f=fixture({reads:()=>realShape,source:{changedOnly:true,scopedError:()=>new Error('localization_metadata_http_502')}});
+ const result=await withPurposeMeasurement(e=>events.push(e),()=>f.run());
+ const record=events.find(e=>e.kind==='followup') as any;
+ expect(record).toMatchObject({outcome:'kept',reads:{requested:3,accepted:1,outsideDiff:0,baseReads:0,rejected:[{reason:'source_localization_metadata_http_502',count:2}]}});
+ expect(record.failure).toBeUndefined();
+ // The changed-file range was already acquired for this member: nothing new to judge with.
+ expect(kinds(f.calls)).toEqual(['purpose','warmup','assess','assess','followup']);
+ expect(fit(result)).toEqual([{implementation:'unknown',claim:['open']}]);
+});
+it('rejects one undecodable file and adopts the judgment the other untouched file settles',async()=>{
+ const events:PurposeMeasurementEvent[]=[];
+ const f=fixture({reads:()=>realShape,source:{changedOnly:true,blobError:p=>p==='lib/queue.ts'?new TypeError('The encoded data was not valid for encoding utf-8'):undefined}});
+ const result=await withPurposeMeasurement(e=>events.push(e),()=>f.run());
+ expect(events.find(e=>e.kind==='followup')).toMatchObject({outcome:'adopted',reads:{requested:3,accepted:2,outsideDiff:1,rejected:[{reason:'source_TypeError',count:1}]}});
+ expect(fit(result)).toEqual([{implementation:'supports',claim:null}]);
+ // The scoped listings asked for the two untouched paths only, once per side that needed them.
+ expect(f.repo.manifest.mock.calls.filter(c=>c[3]).map(c=>[c[0],c[3]])).toEqual([['head',['lib/store.ts','lib/queue.ts']]]);
+});
+it.each([
+ ['an integrity failure of the scoped listing',{reads:()=>realShape,source:{changedOnly:true,scopedError:()=>new Error('localization_manifest_invalid')}},'read_head','Error:localization_manifest_invalid'],
+ ['an answer without reads',{reads:()=>({reads:[]}),followup:()=>Response.json(message('{"reads":null}'))},'read_request','Error:purpose_provider_schema'],
+ ['a provider error',{followup:()=>Response.json({type:'error',error:{type:'api_error',message:'x'}},{status:500})},'read_request','Error:purpose_provider_http'],
+] as const)('names the failed step and a sanitized detail after %s, with the read counts known so far',async(_n,options,step,detail)=>{
+ const events:PurposeMeasurementEvent[]=[];
+ const f=fixture(options as any);
+ await withPurposeMeasurement(e=>events.push(e),()=>f.run());
+ const record=events.find(e=>e.kind==='followup') as any;
+ expect(record).toMatchObject({outcome:'failed',failure:step,detail});
+ if(step==='read_head')expect(record.reads).toEqual({requested:3,accepted:0,associated:0,added:0,outsideDiff:0,baseReads:0,rejected:[]});
+ else expect(record.reads).toBeUndefined();
+ expect(JSON.stringify(record)).not.toMatch(/keep|saved|drain|API_CANARY/);
 });
