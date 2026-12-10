@@ -404,3 +404,61 @@ it('stores, shows and exports the conflict line beside the unchanged unknown ver
    const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
  }
 });
+
+// ---- E86 S2c: the GPT route sends exactly the same calls with the follow-up option set ----
+it('E86 S2c leaves the GPT route unchanged: same requests, same bytes, with conditions left open',async()=>{
+ const open=(x:any,_n:number,w:any)=>{if(x.stage==='purpose')w.goals[0].clauses[0].conditions=['work is kept in the saved store'];
+  if(x.stage==='assess'){const u=w.units[0];u.coreImplementation='supports';u.implementation='unknown';u.intentRelations=[];u.qualifierVerdicts=[{qualifierId:x.spec.goals[0].clauses[0].id+':condition:0',implementation:'unknown',evidenceRefs:[],comparison:'current'}];u.sourceNotes=[];u.sourceAssessment={additionalRequirements:[],excludedClaims:[]};}};
+ const bodies=async(conditionFollowup:boolean|undefined)=>{const f=fixture({ai:true,mutate:open});const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',conditionFollowup});return {sent:f.requests.map(x=>JSON.stringify(x.body)),review:r.report.purposeReview};};
+ const on=await bodies(true),off=await bodies(undefined);
+ expect(on.sent).toEqual(off.sent);expect(on.review).toEqual(off.review);
+ expect(on.review!.clauses[0].claimFit!.conditions.map(c=>c.state)).toEqual(['open']);
+});
+
+// ---- E86 core tie-break: the GPT route sends exactly the same calls with the option set and split cores ----
+it('E86 tie-break leaves the GPT route unchanged: same requests, same bytes, with cores split between the samples',async()=>{
+ const split=(x:any,n:number,w:any)=>{if(x.stage==='assess'){const u=w.units[0];u.coreImplementation=n===1?'supports':'unknown';u.implementation=n===1?'supports':'unknown';u.intentRelations=[];u.qualifierVerdicts=[];u.sourceNotes=[];u.sourceAssessment={additionalRequirements:[],excludedClaims:[]};}};
+ const bodies=async(coreTiebreak:boolean|undefined)=>{const f=fixture({ai:true,mutate:split});const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',coreTiebreak});return {sent:f.requests.map(x=>JSON.stringify(x.body)),review:r.report.purposeReview};};
+ const on=await bodies(true),off=await bodies(undefined);
+ expect(on.sent).toEqual(off.sent);expect(on.review).toEqual(off.review);
+});
+
+// ---- E86: a core both samples support, every condition passed, held unknown only by unconfirmed ancillary requests ----
+import {isPurposeReview as validReview} from './purpose-summary';
+const ancillary=(texts:{text:string;implementation:V}[])=>({version:1,scope:'collected_source_at_snapshot',additionalRequirements:texts.map(t=>({...t,evidenceRefs:t.implementation==='unknown'?[]:[r1]})),excludedClaims:[]});
+const ancillarySample=(s:any,o:{core?:V;q?:V;impl?:V;extra?:{text:string;implementation:V}[]}={})=>normalizePurposeUnitsV2({units:[{...unit(['m1'],o.impl??'unknown',[r1]),coreImplementation:o.core??'supports',intentRelations:[],
+ qualifierVerdicts:[{qualifierId:'m1:condition:0',implementation:o.q??'supports',evidenceRefs:(o.q??'supports')==='unknown'?[]:[r1],comparison:'current'}],sourceAssessment:ancillary(o.extra??[{text:'Docs mention it',implementation:'unknown'}])}],contextClauseIds:[]},s,evidenceOf('m1'),[],{spans:[]} as any,'member_comparison_v2');
+it('E86 gives such a row a core claim whose open items are its unconfirmed ancillary requests, kept apart from conditions',()=>{
+ const s=specOf(member('m1',['C one'])),m=mergeDualUnitProposals(ancillarySample(s),ancillarySample(s),s,headEvidence);
+ expect([...m.claims.values()]).toEqual([{version:1,status:'core_supported',conditions:[{text:'C one',kind:'condition',state:'confirmed'},{text:'Docs mention it',kind:'additional_request',state:'open'}]}]);
+ // Supported in one sample only, unknown in the other: B keeps the row; the same claim.
+ const one=mergeDualUnitProposals(ancillarySample(s,{impl:'supports'}),ancillarySample(s),s,headEvidence);
+ expect([...one.claims.values()][0]?.conditions.at(-1)).toEqual({text:'Docs mention it',kind:'additional_request',state:'open'});
+});
+it.each([
+ ['one core is unknown',{core:'unknown'} as const],
+ ['an ancillary request is contradicted',{extra:[{text:'Docs mention it',implementation:'unknown'},{text:'No flag',implementation:'contradicts'}]} as const],
+ ['no ancillary request is unknown in the kept unit',{extra:[{text:'Docs mention it',implementation:'supports'}]} as const,true],
+] as const)('E86 gives no ancillary claim when %s',(_n,b,both?:boolean)=>{
+ const s=specOf(member('m1',['C one']));
+ expect(mergeDualUnitProposals(ancillarySample(s,both?b as any:{}),ancillarySample(s,b as any),s,headEvidence).claims.size).toBe(0);
+});
+it('E86 leaves a claim with an open condition exactly as before (no ancillary entries added)',()=>{
+ const s=specOf(member('m1',['C one'])),m=mergeDualUnitProposals(ancillarySample(s,{q:'unknown'}),ancillarySample(s),s,headEvidence);
+ expect([...m.claims.values()][0].conditions).toEqual([{text:'C one',kind:'condition',state:'open'}]);
+});
+it('E86 stores the ancillary claim through the real path and validates it; stored reports keep validating as before',async()=>{
+ const f=fixture({ai:true,mutate:(x,_n,w)=>{if(x.stage==='purpose')w.goals[0].clauses[0].conditions=['work is kept in the saved store'];
+  if(x.stage==='assess'){const u=w.units[0],refs=x.evidence.filter((e:any)=>e.side==='head').map((e:any)=>e.id);u.coreImplementation='supports';u.implementation='unknown';u.intentRelations=[];
+   u.qualifierVerdicts=[{qualifierId:x.spec.goals[0].clauses[0].id+':condition:0',implementation:'supports',evidenceRefs:refs.slice(0,1),comparison:'current'}];u.sourceNotes=[];
+   u.sourceAssessment={additionalRequirements:[{text:'The changelog mentions it',implementation:'unknown',evidenceRefs:[]}],excludedClaims:[]};}}});
+ const review=(await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2'})).report.purposeReview!,row=review.clauses[0];
+ expect(row.implementation).toBe('unknown');
+ expect(row.claimFit).toEqual({version:1,status:'core_supported',conditions:[{text:'work is kept in the saved store',kind:'condition',state:'confirmed'},{text:'The changelog mentions it',kind:'additional_request',state:'open'}]});
+ expect(validReview(review)).toBe(true);
+ for(const change of [(c:any)=>{c.claimFit.conditions[1].text='Other';},(c:any)=>{c.claimFit.conditions[1].state='confirmed';},(c:any)=>{c.claimFit.conditions[1].kind='condition';},
+  (c:any)=>{c.claimFit.conditions.push({...c.claimFit.conditions[1]});},(c:any)=>{c.claimFit.conditions.reverse();},(c:any)=>{c.sourceAssessment.additionalRequirements[0].implementation='supports';c.sourceAssessment.additionalRequirements[0].evidenceRefs=[...c.evidenceRefs.slice(0,1)];},
+  (c:any)=>{c.claimFit.conditions[0].kind='additional_request';}]){
+  const bad=structuredClone(review);change(bad.clauses[0]);expect(validReview(bad)).toBe(false);
+ }
+});

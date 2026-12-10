@@ -9,7 +9,10 @@ import {purposeDeadline} from './purpose-timeout';
 import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
 import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, logWriterAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
-import { createPurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
+import { createPurposeRepository, type PurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
+import {coreTiebreakOutcome,selectCoreTiebreakTargets,unitHasContradiction,CORE_TIEBREAK_MAX_MEMBERS} from './purpose-core-tiebreak';
+import {sampleConflict} from './purpose-dual-consensus';
+import {adoptConditionRejudgment,conditionFollowupFailureDetail,ConditionFollowupStepError,type ConditionFollowupReadCounts,conditionFollowupPacket,resolveConditionFollowupReads,selectConditionFollowupTargets,CONDITION_FOLLOWUP_MAX_TARGETS} from './purpose-condition-followup';
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
@@ -24,7 +27,7 @@ import { redactSecrets } from './redact';
 import {isDualSampleFatal,isProviderRefusal,mergeDualLocalizations,mergeDualUnitProposals,unitDisplayedFit} from './purpose-dual-consensus';
 import {purposeChangeStatuses} from './purpose-diff-facts';
 import {purposeUnitUnresolvedQualifiers,type PurposeCheckFocus,type PurposeClaimFit} from './purpose-contract';
-import {observePurposeMeasurement as observeDual,withPurposeMeasurement,withPurposeMeasurementSample} from './purpose-measurement';
+import {observePurposeMeasurement as observeDual,withPurposeMeasurement,withPurposeMeasurementSample,type PurposeMeasurementEvent} from './purpose-measurement';
 import { validateRuntimeReportBoundary, registerPurposeValidationContext } from './report-runtime-validation';
 export interface PurposeAssessmentOptions {
     mode?: PurposeMode;
@@ -50,6 +53,12 @@ export interface PurposeAssessmentOptions {
     assessFanout?: boolean;
     /** E85 S6 (Claude route): explore-final AI locate requests carry a cached stable block, warmed once before the samples start. */
     locateCache?: boolean;
+    /** E86 S2c (Claude route, with dual fan-out member judgment): one read for conditions a supported core left open, then a second
+     * judgment of only those members. Any failure keeps the first judgments. */
+    conditionFollowup?: boolean;
+    /** E86 (Claude route, with dual fan-out member judgment): a member whose two cores are supports and unknown gets one more
+     * judgment (sample C); a supported, conflict-free C replaces the abstaining sample. Any failure keeps the pair. */
+    coreTiebreak?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; pairSelectedHunkBases?: boolean; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -128,12 +137,12 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         }
     } };
     const retried=new Set<string>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>|ReturnType<typeof logWriterAttemptFailure>>=[];
-    async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean,replayKey:string=q.stage):Promise<T> {
-        if(options.validationReplay==='disabled')return validate(await invoke(q,signal));
+    async function invokeValidated<T>(q:Parameters<PurposeProvider>[0]&{stage:'purpose'|'assess'},validate:(value:unknown)=>T,proseShape?:(raw:unknown)=>boolean,replayKey:string=q.stage,stageSignal=signal):Promise<T> {
+        if(options.validationReplay==='disabled')return validate(await invoke(q,stageSignal));
         const request=structuredClone(q);let completion:Completion|undefined,validationError:unknown,expectedPayloadHash:string|undefined;
         const attempt=async()=>{
             completion=undefined;validationError=undefined;
-            const value=await invoke(request,signal,receipt=>{completion=receipt;},expectedPayloadHash);
+            const value=await invoke(request,stageSignal,receipt=>{completion=receipt;},expectedPayloadHash);
             if(expectedPayloadHash&&!completion)throw new Error('purpose_provider_assignment_conflict');
             try{return validate(value);}catch(error){validationError=error;throw error;}
         };
@@ -170,6 +179,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const openRepository = () => createPurposeRepository(input, options.localization!.backend, {signal: AbortSignal.any([signal, repositoryAbort.signal]), authorizePrivate: options.authorizePrivate, ...(finalOnly && options.localization!.mode === 'ai' ? {manifestScope: 'changed_paths' as const} : {})});
     const pendingRepository = options.localization ? openRepository() : undefined;
     const pendingRepositoryB = dual ? openRepository() : undefined;
+    const followupRepositories: PurposeRepository[] = [];
     if (pendingRepository) { const pending = [pendingRepository, ...(pendingRepositoryB ? [pendingRepositoryB] : [])]; pending.forEach(p => p.catch(() => {})); disposeLocalization = () => { repositoryAbort.abort(); for (const p of pending) void p.then(r => r.dispose(), () => {}); }; }
     const sourceSpec = options.frozenSpec ?? await invokeValidated({stage:'purpose',sources},value=>{
         const compiled=compilePurposeSpec(input,value,options.flow);
@@ -193,8 +203,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         g.clauses.map((clause,clauseIndex)=>({goalIndex,clauseIndex,memberId:clause.id})))}));
     analysisDiagnostic('purpose','success',()=>({hashes:{source:sources.sourceBundleHash,spec:analysisHash(spec)},counts:{clauses:clauses.length,conditions:clauses.reduce((n,c)=>n+c.conditions.length,0),exceptions:clauses.reduce((n,c)=>n+c.exceptions.length,0)},parts:clauses.map(c=>({idHash:analysisHash(c.id),textHash:analysisHash(c.expectedObservable),conditions:c.conditions.map(analysisHash),exceptions:c.exceptions.map(analysisHash),refs:c.sourceRefs.map(analysisHash)}))}));
     if(finalOnly&&!clauses.length){const error=new Error('purpose_no_core_goal');annotatePurposeFailure(error,{stage:'purpose',phase:'validation',counts:{clauses:0,evidence:0}});throw error;}
-    // Per member: one request and at most one replay per sample, plus purpose, locate, the cache warm-up and the writer.
-    if(fanout)callCap=12+4*clauses.length+(locateCache?1:0);
+    const followup=options.conditionFollowup===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
+    const tiebreak=options.coreTiebreak===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
+    if(fanout)callCap=purposeFanoutCallCap(clauses.length,locateCache,followup,tiebreak);
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
     let collector = createPurposeCollector(input, readSource, signal);
     let localization: Awaited<ReturnType<typeof localizePurpose>> | undefined;
@@ -208,6 +219,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         failureStage='locate';failurePhase='source';
         const repository = await pendingRepository!;
         const repositoryB = pendingRepositoryB ? await pendingRepositoryB : undefined;
+        followupRepositories.push(repository, ...(repositoryB ? [repositoryB] : []));
         failurePhase='validation';
         if (locateCache) {
             // Both samples send their first round at once; one max_tokens 1 request writes the shared block first. It runs before any
@@ -290,16 +302,17 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         // E85 S3: with fanout each member is judged in its own request (one unit with candidateClauseIds [focus], or contextClauseIds [focus]);
         // a sample's answers combine into one proposal for the unchanged validation and dual consensus below.
         const memberIds=clauses.map(c=>c.id);let memberIncomplete=false;
-        const validateMember=(id:string)=>(value:unknown)=>{
+        // The full checks for one member alone, other members held as context.
+        const normalizeMember=(id:string,value:unknown,ev:typeof evidence,unm:ReadonlySet<string>,emit:(event:PurposeMeasurementEvent)=>void)=>{
             const p=value as import('./purpose-contract').PurposeUnitProposal,unit=p?.units?.[0];
             if(!Array.isArray(p?.units)||!Array.isArray(p.contextClauseIds)||!(p.units.length===1&&p.contextClauseIds.length===0&&unit!.candidateClauseIds?.length===1&&unit!.candidateClauseIds[0]===id||p.units.length===0&&p.contextClauseIds.length===1&&p.contextClauseIds[0]===id))throw new Error('purpose_final_clause_reference');
-            // The full checks for this member alone, other members held as context; measurement events come once, from the combined sample.
-            withPurposeMeasurement(()=>{},()=>normalizePurposeUnitsV2({...p,contextClauseIds:[...p.contextClauseIds,...memberIds.filter(x=>x!==id)]},spec,evidence,counterLinks.filter(l=>l.clauseId===id),sources,qualifierAssessment,diffBase,unmodified));
-            return p;
+            return {raw:p,normalized:withPurposeMeasurement(emit,()=>normalizePurposeUnitsV2({...p,contextClauseIds:[...p.contextClauseIds,...memberIds.filter(x=>x!==id)]},spec,ev,counterLinks.filter(l=>l.clauseId===id),sources,qualifierAssessment,diffBase,unm))};
         };
+        // Measurement events come once, from the combined sample.
+        const validateMember=(id:string)=>(value:unknown)=>normalizeMember(id,value,evidence,unmodified,()=>{}).raw;
         const rejectedRequest=(error:unknown)=>purposeFailureDiagnostic(error).providerHTTPStatus===400;
-        const judgeMember=async(key:string,id:string)=>{
-            const replayKey=`assess:${key}:${id}`,once=()=>invokeValidated({...structuredClone(assessRequest),focus:{clauseId:id}},validateMember(id),undefined,replayKey);
+        const judgeMember=async<T=import('./purpose-contract').PurposeUnitProposal>(key:string,id:string,request:typeof assessRequest&{followup?:true}=assessRequest,validate:(value:unknown)=>T=validateMember(id) as (value:unknown)=>T,stageSignal=signal)=>{
+            const replayKey=`assess:${key}:${id}`,once=()=>invokeValidated({...structuredClone(request),focus:{clauseId:id}},validate,undefined,replayKey,stageSignal);
             try{return await once();}catch(error){
                 // One replay per member and sample, shared with the validation replay; a refusal or an HTTP 400 rejection is not sent again.
                 if(isDualSampleFatal(error,signal)||isProviderRefusal(error)||rejectedRequest(error)||retried.has(replayKey))throw error;
@@ -326,6 +339,113 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 if(rejectedRequest(error)){fanout=false;limitations.push('assess_fanout_unavailable');}
             }
         }
+        type Units=import('./purpose-contract').PurposeUnitProposal;
+        // E86 S2c: after both samples, one read for the conditions a supported core left open, and a second judgment of only those
+        // members in both samples. Returns the samples to merge, or nothing (first judgments kept). Never fails or limits the report.
+        const conditionFollowup=async(a:Units,b:Units):Promise<{a:Units;b:Units;evidence:typeof evidence;added:typeof evidence}|undefined>=>{
+            const targets=selectConditionFollowupTargets(spec,a,b);
+            if(!targets.length)return undefined;
+            const began=performance.now(),remaining=300000-(began-started);
+            const record=(event:{outcome:'adopted'|'kept'|'failed';failure?:string;detail?:string;reads?:NonNullable<Extract<PurposeMeasurementEvent,{kind:'followup'}>['reads']>;rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[]})=>
+                observePurposeMeasurement(()=>({kind:'followup',targets:targets.map(t=>({memberId:t.memberId,qualifierId:t.qualifierId,open:t.open})),...event,elapsedMs:Math.round(performance.now()-began)}));
+            // The writer still needs its share of the absolute analysis deadline.
+            if(remaining<150000){record({outcome:'failed',failure:'analysis_time'});return undefined;}
+            const deadline=purposeDeadline(Math.min(75000,remaining-120000),'provider_timeout',signal);
+            // Each step names its own failure; read counts are kept as far as they got.
+            let step='repository',readCounts:ConditionFollowupReadCounts|undefined;
+            try{
+                const repository=[...followupRepositories].sort((x,y)=>x.metrics().attempts-y.metrics().attempts)[0];
+                if(!repository)throw new Error('purpose_followup_repository');
+                step='read_request';
+                const answer=await invoke({stage:'locate',flow:'explore_final_v1',conditionFollowup:conditionFollowupPacket(input,targets,issuedEvidence)},deadline.signal);
+                step='read_resolve';
+                const reads=await resolveConditionFollowupReads(input,repository,targets,answer,evidence,{items:32,bytes:96000},deadline.signal,counts=>{readCounts=counts;});
+                step='rejudge_request';
+                const augmented=reads.evidence;
+                // Nothing new to cite: no member is judged again.
+                if(!reads.added.length&&augmented.every((e,i)=>e.clauseIds.length===evidence[i].clauseIds.length)){record({outcome:'kept',reads:readCounts,rejudged:[]});return undefined;}
+                const statuses=purposeChangeStatuses(input,augmented);
+                const augmentedUnmodified=new Set([...statuses].filter(([,status])=>status==='unmodified').map(([id])=>id));
+                const request={...structuredClone(assessRequest),evidence:augmented.map(e=>statuses.has(e.id)?{...e,changeStatus:statuses.get(e.id)}:e),followup:true as const};
+                const members=[...new Set(targets.map(t=>t.memberId))];
+                // Same warm-up as the first judgment, for the new shared block; a failure only loses the cache.
+                try{await invoke({...structuredClone(request),focus:{clauseId:members[0]},cacheWarmup:true},deadline.signal);}
+                catch(error){if(signal.aborted||error instanceof Error&&error.message==='purpose_private_consent_required')throw error;}
+                const rejudge=(key:'A'|'B')=>withPurposeMeasurementSample(key,()=>Promise.allSettled(members.map(id=>judgeMember(`F${key}`,id,request,value=>{
+                    const events:PurposeMeasurementEvent[]=[],{normalized}=normalizeMember(id,value,augmented,augmentedUnmodified,event=>events.push(event));
+                    return {unit:normalized.units.find(u=>u.candidateClauseIds.includes(id)),events};
+                },deadline.signal))));
+                const settled=await Promise.all([rejudge('A'),rejudge('B')]);
+                step='adoption';
+                for(const s of settled.flat())if(s.status==='rejected'&&(signal.aborted||s.reason instanceof Error&&s.reason.message==='purpose_private_consent_required'))throw s.reason;
+                const samples:{sample:'A'|'B';adopted:string[];kept:string[]}[]=[];
+                const [nextA,nextB]=([a,b] as const).map((proposal,index)=>{
+                    const sample:'A'|'B'=index===0?'A':'B',outcome={sample,adopted:[] as string[],kept:[] as string[]};samples.push(outcome);
+                    const replaced=new Map<Units['units'][number],{unit:Units['units'][number];events:PurposeMeasurementEvent[]}>();
+                    members.forEach((id,i)=>{
+                        const result=settled[index][i],before=proposal.units.find(u=>u.candidateClauseIds.includes(id));
+                        const after=result.status==='fulfilled'?result.value:undefined;
+                        if(before&&after?.unit&&adoptConditionRejudgment(before,after.unit)){replaced.set(before,{unit:after.unit,events:after.events});outcome.adopted.push(id);}
+                        else outcome.kept.push(id);
+                    });
+                    const units=proposal.units.map(u=>replaced.get(u)?.unit??u);
+                    // The adopted judgments' gate events again, after the first ones, so the last event per member and sample is the final state.
+                    withPurposeMeasurementSample(sample,()=>{for(const {unit,events} of replaced.values())for(const event of events){
+                        const {version:_version,sample:_sample,...rest}=event;
+                        if(rest.kind==='qualifier')observePurposeMeasurement(()=>({...rest,followup:true}));
+                        else if(rest.kind==='unit')observePurposeMeasurement(()=>({...rest,unitIndex:units.indexOf(unit),followup:true}));
+                    }});
+                    return {units,contextClauseIds:proposal.contextClauseIds};
+                });
+                const adopted=samples.some(s=>s.adopted.length);
+                record({outcome:adopted?'adopted':'kept',reads:readCounts,rejudged:members,samples});
+                return adopted?{a:nextA,b:nextB,evidence:augmented,added:reads.added}:undefined;
+            }catch(error){
+                if(signal.aborted||error instanceof Error&&error.message==='purpose_private_consent_required')throw error;
+                const detail=conditionFollowupFailureDetail(error);
+                record({outcome:'failed',failure:error instanceof ConditionFollowupStepError?error.step:step,...(detail?{detail}:{}),...(readCounts?{reads:readCounts}:{})});
+                return undefined;
+            }finally{deadline.dispose();failureStage='assess';}
+        };
+        // E86 core tie-break: one more judgment (C) of each member whose cores split as supports and unknown, with the first-pass request
+        // bytes so the cached prefix is reused. Returns the pair to merge and C's conflicts to show; never fails or limits the report.
+        const coreTiebreak=async(a:Units,b:Units):Promise<{a:Units;b:Units;conflicts:Map<string,import('./purpose-contract').PurposeSampleConflict>}|undefined>=>{
+            const targets=selectCoreTiebreakTargets(spec,a,b);
+            if(!targets.length)return undefined;
+            const began=performance.now(),members=new Map(clauses.map(c=>[c.id,c] as const));
+            type Record=Extract<PurposeMeasurementEvent,{kind:'tiebreak'}>['members'][number];
+            const records:Record[]=targets.map(t=>({memberId:t.memberId,abstained:t.abstained,core:null,contradicts:null,outcome:'kept'}));
+            const settled=await withPurposeMeasurementSample('C',()=>Promise.allSettled(targets.map(t=>judgeMember('C',t.memberId,assessRequest,value=>{
+                const events:PurposeMeasurementEvent[]=[],{normalized}=normalizeMember(t.memberId,value,evidence,unmodified,event=>events.push(event));
+                return {unit:normalized.units.find(u=>u.candidateClauseIds.includes(t.memberId)),events};
+            }))));
+            for(const s of settled)if(s.status==='rejected'&&(signal.aborted||s.reason instanceof Error&&s.reason.message==='purpose_private_consent_required'))throw s.reason;
+            const next={A:{...a,units:[...a.units]},B:{...b,units:[...b.units]}},conflicts=new Map<string,import('./purpose-contract').PurposeSampleConflict>();
+            targets.forEach((t,i)=>{
+                const result=settled[i],record=records[i];
+                try{
+                    if(result.status==='rejected'){const detail=conditionFollowupFailureDetail(result.reason);Object.assign(record,{outcome:'failed',failure:'request',...(detail?{detail}:{})});return;}
+                    const unit=result.value.unit;
+                    if(!unit){Object.assign(record,{outcome:'kept'});return;}
+                    record.core=unit.coreImplementation??null;record.contradicts=unitHasContradiction(unit);
+                    const outcome=coreTiebreakOutcome(unit);
+                    if(outcome==='conflict'){const found=sampleConflict(unit,members);if(found){conflicts.set(t.memberId,found);record.conflictShown=true;}return;}
+                    if(outcome!=='replace')return;
+                    const target=next[t.abstained],index=target.units.findIndex(u=>u.candidateClauseIds.includes(t.memberId));
+                    if(index<0){Object.assign(record,{outcome:'failed',failure:'assembly'});return;}
+                    target.units[index]=unit;record.outcome='replaced';
+                    // The replaced sample's gate events again, after the first ones, so the last event per member and sample is the final state.
+                    withPurposeMeasurementSample(t.abstained,()=>{for(const event of result.value.events){
+                        const {version:_version,sample:_sample,...rest}=event;
+                        if(rest.kind==='qualifier')observePurposeMeasurement(()=>({...rest,tiebreak:true}));
+                        else if(rest.kind==='unit')observePurposeMeasurement(()=>({...rest,unitIndex:index,tiebreak:true}));
+                    }});
+                }catch(error){const detail=conditionFollowupFailureDetail(error);Object.assign(record,{outcome:'failed',failure:'assembly',...(detail?{detail}:{})});}
+            });
+            observePurposeMeasurement(()=>({kind:'tiebreak',members:records,elapsedMs:Math.round(performance.now()-began)}));
+            failureStage='assess';
+            return {a:next.A,b:next.B,conflicts};
+        };
         let assessed:ReturnType<typeof validateAssessment>;
         if(!dual)assessed=fanout?await judgeMembers('S'):await invokeValidated(assessRequest,validateAssessment,assessProseShape);
         else {
@@ -344,8 +464,23 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 // One more request for the failed sample; a second failure leaves a single sample.
                 try{return await sample(index===0?'A':'B',2);}catch(error){if(isDualSampleFatal(error,signal))throw error;if(isProviderRefusal(error))refused=true;return null;}
             }));
-            const [first,second]=results[0]?[results[0],results[1]]:[results[1]!,null];
-            const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,evidence,refused);
+            let [first,second]=results[0]?[results[0],results[1]]:[results[1]!,null];
+            let mergeEvidence=evidence,tiebreakConflicts:Map<string,import('./purpose-contract').PurposeSampleConflict>|undefined;
+            if(tiebreak&&fanout&&first.units&&second?.units){
+                const decided=await coreTiebreak(first.units,second.units);
+                if(decided){first={...first,units:decided.a};second={...second,units:decided.b};tiebreakConflicts=decided.conflicts;}
+            }
+            if(followup&&fanout&&first.units&&second?.units){
+                const done=await conditionFollowup(first.units,second.units);
+                if(done){
+                    first={...first,units:done.a};second={...second,units:done.b};mergeEvidence=done.evidence;
+                    // Stored with the report like any acquired source: the adopted judgments may cite it.
+                    for(const e of done.added)if(!collector.evidence.some(x=>x.id===e.id))collector.evidence.push(e);
+                }
+            }
+            const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,mergeEvidence,refused);
+            // A conflict only C found is shown like one sample's conflict, on a row the merge leaves without one.
+            for(const [id,found] of tiebreakConflicts??[]){const unit=merged.proposal.units.find(u=>u.candidateClauseIds.includes(id));if(unit&&!merged.conflicts.has(unit))merged.conflicts.set(unit,found);}
             if(!second)limitations.push(refused?'dual_sample_refused':'dual_single_sample');
             const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
             if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
@@ -554,6 +689,12 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     registerPurposeValidationContext(assessment, (currentInput, currentReport) => hasPurposeContext(assessment, currentInput, currentReport));
     return { report: next, assessment, spec, metrics: { calls, attemptFailures, ...(dualRows ? {dual: {rows: dualRows, evidence: dualEvidenceCounts}} : {}), ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
     } catch(error) {annotatePurposeFailure(error,{stage:failureStage,phase:failurePhase});analysisDiagnostic(failureStage==='locate'?'selection':failureStage==='purpose'?'purpose':'final','failure',()=>({failure:purposeFailureDiagnostic(error)}));throw error;} finally { deadline.dispose(); disposeLocalization(); }
+}
+/** Fan-out call cap: per member one request and at most one replay per sample, plus purpose, locate, the cache warm-ups and the writer.
+ * E86 S2c adds one read request, one warm-up, and one request plus one replay per re-judged member (at most 6) and sample.
+ * The E86 core tie-break adds one request plus one replay per tie-broken member (at most 4). */
+export function purposeFanoutCallCap(members:number,locateCache:boolean,followup:boolean,tiebreak=false){
+    return 12+4*members+(locateCache?1:0)+(followup?2+4*Math.min(CONDITION_FOLLOWUP_MAX_TARGETS,members):0)+(tiebreak?2*Math.min(CORE_TIEBREAK_MAX_MEMBERS,members):0);
 }
 /** Request-local changed-path metadata already collected for this PR; complete only for an exact-head reconciled, unredacted list. Never citable code. */
 export function finalChangeInventory(input: PullRequestInput) {

@@ -74,3 +74,15 @@ it.each(['en','ko'] as const)('freezes the %s Claude cached-locate instruction a
  expect(hash(input[0].content)).toBe(frozenClaudeLocate[locale]);
  expect(purposeProviderInput({...request,locateCache:true})).toEqual(purposeProviderInput(request));
 });
+
+/** E86: the S2b preservation edits are reverted; the Claude member and final assess texts are the ones commit 04306730 sends (hashes computed from that commit). */
+const atBaseline={
+ en:{member:'5cd6abcb1b2a3194fc48465eb2cac3b6142e606dd4cd559b6969d509c51319ad',final:'90ab8f99f03d9b63d87de6ae1016cb96dbecc6367c511ca6958c4665c4200519'},
+ ko:{member:'25c4c219059acc05e509aa27dab6fc578ade1665d678074be564d5106df48f5f',final:'fa4df4f7c7853dc2077a636009d2059d3f1d2254cc2f0db35147365446753445'},
+};
+it.each(['en','ko'] as const)('sends the %s Claude member and final assess instructions of commit 04306730',locale=>{
+ const request={...requests.assess,reportLanguage:locale};
+ expect(hash(claudeDeveloper({...request,focus:{clauseId:'pc'}}))).toBe(atBaseline[locale].member);
+ expect(hash(claudeDeveloper(request))).toBe(atBaseline[locale].final);
+ expect(hash(developer(request))).toBe(atBaseline[locale].final);
+});

@@ -49,7 +49,7 @@ const readerWriting=object({version:{const:1},model:enumeration('deepseek-flash'
 const unconfirmed=object({text:prose,evidenceRefs:array(id('pe'),16)});
 const sourceConflicts={...array(object({memberId:id('pc'),prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:prose,linkedIssueMeaning:prose}),32),minItems:1};
 const checkFocus=object({text:prose,kind:enumeration('condition','exception')});
-const claimFit=object({version:{const:1},status:{const:'core_supported'},conditions:{...array(object({text:prose,kind:enumeration('condition','exception'),state:enumeration('confirmed','open')}),128),minItems:1}});
+const claimFit=object({version:{const:1},status:{const:'core_supported'},conditions:{...array(object({text:prose,kind:enumeration('condition','exception','additional_request'),state:enumeration('confirmed','open')}),128),minItems:1}});
 const unmodifiedConditions={...array(checkFocus,128),minItems:1};
 /** One sample's finding that the code does not meet the request; text is optional (a fixed line is shown without it). */
 const sampleConflict={...object({text:prose,evidenceRefs:{...array(id('pe'),16),minItems:1}}),required:['evidenceRefs']};
@@ -159,10 +159,13 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
   if(c.sampleConflict&&(c.implementation==='contradicts'||new Set(c.sampleConflict.evidenceRefs).size!==c.sampleConflict.evidenceRefs.length))return 'purpose_projection_shape';
   if(c.sampleConflict?.text!==undefined&&!safePurposeReviewText(c.sampleConflict.text))return 'purpose_projection_text';
   if(c.claimFit){
-   // Only an unconfirmed, interpreted row may say so, and its conditions are exactly the stored original ones.
+   // Only an unconfirmed, interpreted row may say so, and its conditions are exactly the stored original ones, optionally followed (E86)
+   // by open additional_request entries naming distinct stored ancillary requests whose implementation is unknown.
    const own=(c.intentMembers??[]).flatMap(m=>[...m.conditions.map(t=>'condition\0'+t),...m.exceptions.map(t=>'exception\0'+t)]);
+   const extra=c.claimFit.conditions.slice(own.length),unresolved=new Set((c.sourceAssessment?.additionalRequirements??[]).filter(r=>r.implementation==='unknown').map(r=>r.text));
    if(c.implementation!=='unknown'||!purposeClauseHasInterpretation(c)||c.sourceConflicts?.length||!c.claimFit.conditions.some(x=>x.state==='open')
-    ||JSON.stringify(c.claimFit.conditions.map(x=>x.kind+'\0'+x.text))!==JSON.stringify(own))return 'purpose_projection_shape';
+    ||JSON.stringify(c.claimFit.conditions.slice(0,own.length).map(x=>x.kind+'\0'+x.text))!==JSON.stringify(own)
+    ||extra.some(x=>x.kind!=='additional_request'||x.state!=='open'||!unresolved.has(x.text))||new Set(extra.map(x=>x.text)).size!==extra.length)return 'purpose_projection_shape';
   }
   if((c.intentMembers??[]).some(m=>!safePurposeReviewText(m.purpose)||[...m.conditions,...m.exceptions].some(t=>!safePurposeReviewText(t)))||[...(c.evidenceNotes??[]),...(c.unconfirmed??[])].some(n=>!safePurposeReviewText(n.text)))return 'purpose_projection_text';
   // Unconfirmed items may cite no lines; an absent list is omitted, never stored empty.

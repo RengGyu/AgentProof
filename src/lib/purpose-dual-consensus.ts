@@ -120,7 +120,8 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
     } else if (agreement === 'b_unknown') {
       const same = b.units.find(other => other.candidateClauseIds.length === row.members.length && other.candidateClauseIds.every(m => row.members.includes(m)));
       const kept = same ?? unit;
-      if (same && claim) claims.set(kept, claim);
+      const fit = claim ?? ancillaryClaim(unit, b, spec, kept);
+      if (same && fit) claims.set(kept, fit);
       if (same) same.implementation = 'unknown'; else titleOnly(unit);
       units.push(kept); if (open) focus.set(kept, open); keep(kept, found);
     } else {
@@ -131,7 +132,8 @@ export function mergeDualUnitProposals(a: PurposeUnitProposal, b: PurposeUnitPro
       const sameB = agreement === 'unknown_in_a' ? b.units.find(o => unitDisplayedFit(o) === 'unknown' && o.candidateClauseIds.length === row.members.length && o.candidateClauseIds.every(m => row.members.includes(m))) : undefined;
       const passedA = purposeUnitPassedQualifiers(unit), passedB = sameB ? purposeUnitPassedQualifiers(sameB) : undefined;
       const kept = sameB && passedB && [...passedA].some(q => !passedB.has(q)) && [...passedB].every(q => passedA.has(q)) ? sameB : unit;
-      if (agreement === 'unknown_in_a' && claim) claims.set(kept, claim);
+      const fit = agreement === 'unknown_in_a' ? claim ?? ancillaryClaim(unit, b, spec, kept) : undefined;
+      if (fit) claims.set(kept, fit);
       units.push(kept); if (open) focus.set(kept, open); keep(kept, found);
     }
   }
@@ -185,6 +187,30 @@ function coreClaim(unit: Unit, b: PurposeUnitProposal, spec: PurposeSpec): Purpo
     }
   }
   return conditions.length <= 128 && conditions.some(c => c.state === 'open') ? {version: 1, status: 'core_supported', conditions} : undefined;
+}
+
+const contradicted = (u: Unit) => u.implementation === 'contradicts' || u.coreImplementation === 'contradicts'
+  || Boolean(u.qualifierVerdicts?.some(v => v.implementation === 'contradicts')) || Boolean(u.sourceAssessment?.additionalRequirements.some(r => r.implementation === 'contradicts'));
+/** E86: the core is supported in both samples, every condition passed in both, neither sample records a contradicts, and the kept unit
+ * still has ancillary requests whose implementation is unknown. Those requests are the claim's open items, as additional_request
+ * entries after the confirmed conditions, so they are never mistaken for the member's own conditions. */
+function ancillaryClaim(unit: Unit, b: PurposeUnitProposal, spec: PurposeSpec, kept: Unit): PurposeClaimFit | undefined {
+  const members = new Map(spec.goals.flatMap(g => g.clauses.map(c => [c.id, c] as const)));
+  if (unit.coreImplementation !== 'supports' || contradicted(unit)) return undefined;
+  const conditions: PurposeClaimFit['conditions'] = [], passedA = purposeUnitPassedQualifiers(unit);
+  for (const id of unit.candidateClauseIds) {
+    const member = members.get(id), other = b.units.find(u => u.candidateClauseIds.includes(id));
+    if (!member || !other || other.coreImplementation !== 'supports' || contradicted(other)) return undefined;
+    const passedB = purposeUnitPassedQualifiers(other);
+    for (const q of purposeMemberQualifiers(member)) {
+      if (!passedA.has(q.id) || !passedB.has(q.id)) return undefined;
+      conditions.push({text: q.text, kind: q.kind, state: 'confirmed'});
+    }
+  }
+  const open = [...new Set((kept.sourceAssessment?.additionalRequirements ?? []).filter(r => r.implementation === 'unknown').map(r => r.text))];
+  if (!open.length || contradicted(kept)) return undefined;
+  for (const text of open) conditions.push({text, kind: 'additional_request', state: 'open'});
+  return conditions.length <= 128 ? {version: 1, status: 'core_supported', conditions} : undefined;
 }
 
 /** First original condition/exception whose verdict differs between the samples or did not pass in either. */
