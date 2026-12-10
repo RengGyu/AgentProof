@@ -403,3 +403,13 @@ it('stores, shows and exports the conflict line beside the unchanged unknown ver
    const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
  }
 });
+
+// ---- E86 S2c: the GPT route sends exactly the same calls with the follow-up option set ----
+it('E86 S2c leaves the GPT route unchanged: same requests, same bytes, with conditions left open',async()=>{
+ const open=(x:any,_n:number,w:any)=>{if(x.stage==='purpose')w.goals[0].clauses[0].conditions=['work is kept in the saved store'];
+  if(x.stage==='assess'){const u=w.units[0];u.coreImplementation='supports';u.implementation='unknown';u.intentRelations=[];u.qualifierVerdicts=[{qualifierId:x.spec.goals[0].clauses[0].id+':condition:0',implementation:'unknown',evidenceRefs:[],comparison:'current'}];u.sourceNotes=[];u.sourceAssessment={additionalRequirements:[],excludedClaims:[]};}};
+ const bodies=async(conditionFollowup:boolean|undefined)=>{const f=fixture({ai:true,mutate:open});const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',conditionFollowup});return {sent:f.requests.map(x=>JSON.stringify(x.body)),review:r.report.purposeReview};};
+ const on=await bodies(true),off=await bodies(undefined);
+ expect(on.sent).toEqual(off.sent);expect(on.review).toEqual(off.review);
+ expect(on.review!.clauses[0].claimFit!.conditions.map(c=>c.state)).toEqual(['open']);
+});
