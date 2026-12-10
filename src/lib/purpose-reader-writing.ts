@@ -1,4 +1,4 @@
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_WRITER_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {assertPurposeLanguage} from './purpose-language';
 /** Shared reader-only writing. Original analysis and source authority stay server-owned. */
@@ -247,7 +247,7 @@ export function prepareLunaReaderRequest(f:FrozenAnalysis,signal:AbortSignal,for
 /** The same envelope, instructions and input as the GPT writer request, sent to Claude. */
 export function prepareClaudeReaderRequest(f:FrozenAnalysis,signal:AbortSignal,format:ReaderWriterFormat='rows',options:{sources?:readonly ReaderSource[];changeFacts?:ChangeFactsContext}={}) {
  const shared=prepareLunaReaderRequest(f,signal,format,{...options,model:TERRA_READER_PROFILE.model}),common=JSON.parse(shared.countBody);
- const bodies=anthropicBodies({model:CLAUDE_WRITER_PROFILE.model,effort:CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:common.text.format.schema,maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
+ const bodies=anthropicBodies({model:CLAUDE_WRITER_PROFILE.model,effort:CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:collapseAnthropicRowAlternatives(common.text.format.schema),maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
  return {schema:shared.schema,countBody:bodies.countBody,generationBody:bodies.generateBody};
 }
 

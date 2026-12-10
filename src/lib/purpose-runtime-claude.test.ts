@@ -8,7 +8,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {purposeRuntimeFetch} from './test-support/purpose-runtime-fixture';
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
 const env={ANTHROPIC_API_KEY:'ANTHROPIC_CANARY',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1'};
@@ -128,6 +128,30 @@ it('trims Sonnet row notes beyond the row limits (2 conditions, 1 detail) before
  const notes=result.report.purposeReview?.clauses[0].readerRow?.notes.map(n=>n.text);
  expect(notes).toEqual(['Condition one holds.','Condition two holds.','First detail stays.']);
  expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
+});
+
+it('sends the Sonnet row schema as one row shape',async()=>{
+ // Claude rejected five per-row alternatives as "compiled grammar is too large" (E85 practice a-04).
+ const {input,path}=pullRequestInput();
+ remoteBudget();const budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:()=>{}}),requests));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const direct=vi.spyOn(console,'info').mockImplementation(()=>{});
+ await withPaidAnalysis('claude-writer-shape',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+ direct.mockRestore();
+ const rows=requests.filter(r=>!r.count).at(-1).body.output_config.format.schema.properties.result.anyOf[0].properties.rows;
+ expect(rows.items.anyOf).toBeUndefined();
+ expect(rows.items.type).toBe('object');
+});
+
+it('merges same-shaped row alternatives with unioned enums and leaves differently shaped ones alone',()=>{
+ const row=(id:string,refs:string[])=>({type:'object',additionalProperties:false,required:['clauseId','from'],properties:{clauseId:{type:'string',enum:[id]},from:{type:'array',items:{type:'string',enum:refs}}}});
+ const schema={type:'object',properties:{rows:{type:'array',items:{anyOf:[row('pc_a',['pe_1','pe_2']),row('pc_b',['pe_2','pe_3'])]}},result:{anyOf:[{type:'object',properties:{status:{type:'string',enum:['ok']}}},{type:'object',properties:{reason:{type:'string'}}}]}}};
+ const wire:any=collapseAnthropicRowAlternatives(schema);
+ expect(wire.properties.rows.items).toEqual({type:'object',additionalProperties:false,required:['clauseId','from'],properties:{clauseId:{type:'string',enum:['pc_a','pc_b']},from:{type:'array',items:{type:'string',enum:['pe_1','pe_2','pe_3']}}}});
+ expect(wire.properties.result).toEqual(schema.properties.result);
+ const odd={type:'array',items:{anyOf:[row('pc_a',['pe_1']),{type:'object',properties:{other:{type:'string'}}}]}};
+ expect(collapseAnthropicRowAlternatives(odd)).toEqual(odd);
 });
 
 it('sends the same system text, user turn and schema to Claude as the GPT route sends as developer and user input',async()=>{

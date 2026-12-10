@@ -26,6 +26,42 @@ export function anthropicHeaders(apiKey:string):Record<string,string> {
  return {'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':ANTHROPIC_VERSION};
 }
 
+/** Writer only: an array whose items are an anyOf of same-shaped objects (one alternative per row, each pinned to its own
+ * clause and source IDs) is sent as one object whose enums are the union. Five such rows were rejected by Claude as
+ * "compiled grammar is too large" (E85 practice a-04). The per-row binding is still enforced by the local Ajv check of
+ * the full schema and by row binding; only the grammar Claude compiles is looser. Alternatives of different shape stay as they are. */
+export function collapseAnthropicRowAlternatives(wireSchema:object):object {
+ const visit=(node:any):any=>{
+  if(Array.isArray(node))return node.map(visit);
+  if(!node||typeof node!=='object')return node;
+  const out:Record<string,unknown>={};
+  for(const [key,value] of Object.entries(node))out[key]=key==='enum'?value:visit(value);
+  const alternatives=(out.items as {anyOf?:unknown[]}|undefined)?.anyOf;
+  if(out.type==='array'&&Array.isArray(alternatives)&&alternatives.length>0){
+   const merged=alternatives.slice(1).reduce<unknown>((acc,next)=>acc===null?null:mergeSameShape(acc,next),alternatives[0]);
+   if(merged!==null&&(merged as {type?:unknown}).type==='object')out.items=merged;
+  }
+  return out;
+ };
+ return visit(wireSchema);
+}
+/** Same keys at every level; enums are unioned. Any other difference returns null (not merged). */
+function mergeSameShape(a:unknown,b:unknown):unknown {
+ if(Array.isArray(a)||Array.isArray(b))return JSON.stringify(a)===JSON.stringify(b)?a:null;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return a===b?a:null;
+ const ka=Object.keys(a).sort(),kb=Object.keys(b).sort();
+ if(JSON.stringify(ka)!==JSON.stringify(kb))return null;
+ const out:Record<string,unknown>={};
+ for(const key of ka){
+  const va=(a as Record<string,unknown>)[key],vb=(b as Record<string,unknown>)[key];
+  if(key==='enum'&&Array.isArray(va)&&Array.isArray(vb)){out[key]=[...new Set([...va,...vb])];continue;}
+  const merged=mergeSameShape(va,vb);
+  if(merged===null)return null;
+  out[key]=merged;
+ }
+ return out;
+}
+
 /** The GPT wire schema (purposeWireSchema output) minus keywords Claude's JSON outputs reject. Local Ajv still enforces the full schema.
  * Each distinct ID-list array (an array whose items are an enum) is written once under $defs and referenced: the assess
  * schema repeats the same evidence-ID list in up to a dozen places, and written out in full Claude rejected it as
