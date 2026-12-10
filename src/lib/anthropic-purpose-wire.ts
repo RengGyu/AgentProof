@@ -7,7 +7,10 @@ export const ANTHROPIC_VERSION='2026-10-21';
 /** Option A (E85): analysis on Claude Haiku 5.5, row writing on Claude Sonnet 5.5.
  * Input limit 80k: Claude counts the same text as about 30% more tokens than the 64k GPT limit,
  * and stays under the 100k prompt boundary of Haiku 5.5's lower price. */
-export const CLAUDE_ANALYSIS_PROFILE={model:'claude-haiku-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
+/** Effort (E85 practice a-04): at high, Haiku spent about 90% of each assess answer on thinking (24k-28k output tokens,
+ * 95-115 s per call) and the report ran past the 300 s deadline. Analysis uses medium, Haiku 5.5's default; the
+ * writer stays at high because its text is what the reader sees and it took 5-11 s per report. */
+export const CLAUDE_ANALYSIS_PROFILE={model:'claude-haiku-5-5',effort:'medium',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
 export const CLAUDE_WRITER_PROFILE={model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
 export type ClaudeModel=typeof CLAUDE_ANALYSIS_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
 export type ClaudeProfile=typeof CLAUDE_ANALYSIS_PROFILE|typeof CLAUDE_WRITER_PROFILE;

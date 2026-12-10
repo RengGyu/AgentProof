@@ -92,7 +92,7 @@ it('runs Haiku analysis then Sonnet rows through the actual runtime with the sam
  expect(requests.filter(r=>r.count)).toHaveLength(5);
  for(const r of requests)expect(r.headers).toMatchObject({'x-api-key':'ANTHROPIC_CANARY','anthropic-version':ANTHROPIC_VERSION});
  for(const {body} of analysis){
-  expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:32768,thinking:{type:'adaptive'},output_config:{effort:'high',format:{type:'json_schema'}}});
+  expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:32768,thinking:{type:'adaptive'},output_config:{effort:'medium',format:{type:'json_schema'}}});
   expect(body.messages).toHaveLength(1);expect(typeof body.system).toBe('string');
   expect(JSON.stringify(body)).not.toMatch(/cache_control|"maximum"|"minimum"|"maxItems"/);
   const {$defs:_defs,...inline}=body.output_config.format.schema;expect(JSON.stringify(inline)).not.toMatch(/"type":"array","items":\{"type":"string","enum"/);
@@ -247,7 +247,7 @@ it('reads only text after thinking and rejects refusal, truncation and unknown b
 });
 
 it('keeps the profiles in step with the GPT route limits',()=>{
- expect(CLAUDE_ANALYSIS_PROFILE).toMatchObject({model:'claude-haiku-5-5',effort:'high',maxOutputTokens:LUNA_PURPOSE_PROFILE.maxOutputTokens});
+ expect(CLAUDE_ANALYSIS_PROFILE).toMatchObject({model:'claude-haiku-5-5',effort:'medium',maxOutputTokens:LUNA_PURPOSE_PROFILE.maxOutputTokens});
  expect(CLAUDE_WRITER_PROFILE).toMatchObject({model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:TERRA_READER_PROFILE.maxOutputTokens});
 });
 
