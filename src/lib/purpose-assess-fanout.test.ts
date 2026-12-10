@@ -63,7 +63,9 @@ it('sends a fixed assess schema: byte-identical for different requests and free 
  const sent=(r:any)=>JSON.stringify(anthropicWireSchema(purposeWireSchema(purposeFinalRequestSchema(r.spec,r.evidence,'purpose_units_v2',r.sources,'member_comparison_v2',true))));
  expect(sent(one)).toBe(sent(two));
  for(const id of ['pc_aaaaaaaa','pe_one','ps_one','ps_iss','pc_aaaaaaaa:condition:0','pc_bbbbbbbb','pe_two'])expect(sent(one)).not.toContain(id);
- expect(sent(one)).not.toContain('$defs');expect(sent(one)).toContain('"enum":["supports","contradicts","unknown"]');
+ expect(sent(one)).toContain('"enum":["supports","contradicts","unknown"]');
+ // Repeated plain lists are referenced once (E85 S3 live check: inline, Claude rejected the grammar as too large).
+ const wire=JSON.parse(sent(one));expect(Object.keys(wire.$defs)).toHaveLength(3);expect(sent(one).length).toBeLessThan(4300);
  // The ID schema still exists for restore and differs per request.
  expect(JSON.stringify(purposeFinalRequestSchema(one.spec,one.evidence,'purpose_units_v2',one.sources as any,'member_comparison_v2'))).toContain('pe_one');
  expect(()=>purposeFinalRequestSchema(one.spec,one.evidence,'purpose_units_v1',undefined,undefined,true)).toThrow('purpose_wire_schema_unsupported');
@@ -172,4 +174,43 @@ it('keeps one assess request per sample when the switch is off',async()=>{
  expect(createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}).assessFanout).toBe(true);
  expect(createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_ASSESS_FANOUT:'0'},readCurrentInput:async()=>input}).assessFanout).toBe(false);
  expect(createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'k',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',AGENTPROOF_PURPOSE_PROVIDER:'openai'},readCurrentInput:async()=>input}).assessFanout).toBe(false);
+});
+
+/** Property names and required lists at every object level, by path; anyOf branches and array items included. */
+function shape(node:any,path='$',out:Record<string,string>={}):Record<string,string>{
+ if(!node||typeof node!=='object')return out;
+ if(node.properties)out[path]=JSON.stringify([Object.keys(node.properties).sort(),[...(node.required??[])].sort()]);
+ for(const [k,v] of Object.entries(node.properties??{}))shape(v,path+'.'+k,out);
+ if(node.items)shape(node.items,path+'[]',out);
+ (node.anyOf??[]).forEach((b:any,i:number)=>shape(b,path+'|'+i,out));
+ return out;
+}
+it.each([['with a linked issue',true],['without a linked issue',false]] as const)('keeps the request schema property set and required lists in the fixed schema (%s)',(_name,issue)=>{
+ const spans=[{id:'ps_body',kind:'pr_body',sourceUnitId:'su_b',start:0,end:4,text:'Keep'},...(issue?[{id:'ps_issue',kind:'linked_issue',sourceUnitId:'su_i',start:0,end:4,text:'Keep'}]:[])];
+ const spec={goals:[{clauses:[{id:'pc_one',sourceRefs:spans.map(s=>s.id),conditions:['when queued'],exceptions:['not on retry']}]}]},evidence=[{id:'pe_one'}];
+ for(const qualifiers of ['member_comparison_v2','member_v1',undefined] as const){
+  const request=purposeFinalRequestSchema(spec,evidence,'purpose_units_v2',{spans} as any,qualifiers),fixed=purposeFinalRequestSchema(spec,evidence,'purpose_units_v2',{spans} as any,qualifiers,true);
+  expect(shape(fixed)).toEqual(shape(request));
+  expect(Object.keys(shape(fixed)).length).toBeGreaterThan(8);
+ }
+});
+
+it('does not replay a member request the provider rejects with HTTP 400',async()=>{
+ let bad='';
+ const f=fixture({answer:(g,wire)=>{if(g.q.stage!=='assess')return;bad||=g.focus!;return g.focus===bad?Response.json({type:'error',error:{type:'invalid_request_error',message:'x'}},{status:400}):wire;}});
+ const result=await f.run({dualJudgment:false});
+ expect(f.members().filter(g=>g.focus===bad)).toHaveLength(1);
+ expect(Object.values(Object.fromEntries(result.report.purposeReview!.clauses.map(c=>[c.clauseId,c.implementation]))).sort()).toEqual(['supports','unknown']);
+ expect(result.assessment!.limitations).toContain('assess_member_incomplete');
+});
+
+it('falls back to one assess request per sample when the warm-up is rejected with HTTP 400',async()=>{
+ const f=fixture({warmup:()=>Response.json({type:'error',error:{type:'invalid_request_error',message:'The compiled grammar is too large'}},{status:400})});
+ const result=await f.run();
+ expect(f.requests.filter(r=>!r.count&&r.body.max_tokens===1)).toHaveLength(1);
+ const assess=f.members();
+ expect(assess).toHaveLength(2);expect(assess.every(g=>!g.focus&&typeof g.body.messages[0].content==='string'&&g.body.max_tokens===32768)).toBe(true);
+ expect(rows(result.report)).toEqual(['supports','supports']);
+ expect(result.assessment!.limitations).toContain('assess_fanout_unavailable');
+ expect(result.assessment!.limitations).not.toContain('assess_member_incomplete');
 });

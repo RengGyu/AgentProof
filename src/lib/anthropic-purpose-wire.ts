@@ -67,16 +67,26 @@ function mergeSameShape(a:unknown,b:unknown):unknown {
 /** The GPT wire schema (purposeWireSchema output) minus keywords Claude's JSON outputs reject. Local Ajv still enforces the full schema.
  * Each distinct ID-list array (an array whose items are an enum) is written once under $defs and referenced: the assess
  * schema repeats the same evidence-ID list in up to a dozen places, and written out in full Claude rejected it as
- * "compiled grammar is too large" (E85 practice a-01). Referenced, the same list passed with 120 IDs; the accepted values are unchanged. */
+ * "compiled grammar is too large" (E85 practice a-01). Referenced, the same list passed with 120 IDs; the accepted values are unchanged.
+ * Any other array written identically more than once is referenced the same way: the fixed member schema (no ID enums) was
+ * rejected as too large with its plain string lists inline and accepted with them referenced (E85 S3 live check, a-04). */
 export function anthropicWireSchema(wireSchema:object):object {
  const stripped=stripAnthropicKeywords(wireSchema) as Record<string,unknown>;
- const defs:Record<string,unknown>={},names=new Map<string,string>();
+ const defs:Record<string,unknown>={},names=new Map<string,string>(),seen=new Map<string,number>();
+ const count=(node:any):void=>{
+  if(Array.isArray(node)){node.forEach(count);return;}
+  if(!node||typeof node!=='object')return;
+  for(const [key,value] of Object.entries(node))if(key!=='enum')count(value);
+  if(node.type==='array'){const key=JSON.stringify(node);seen.set(key,(seen.get(key)??0)+1);}
+ };
+ count(stripped);
  const hoist=(node:any):any=>{
   if(Array.isArray(node))return node.map(hoist);
   if(!node||typeof node!=='object')return node;
+  const repeated=node.type==='array'&&(seen.get(JSON.stringify(node))??0)>1;
   const out:Record<string,unknown>={};
   for(const [key,value] of Object.entries(node))out[key]=key==='enum'?value:hoist(value);
-  if(out.type==='array'&&Array.isArray((out.items as {enum?:unknown})?.enum)){
+  if(out.type==='array'&&(repeated||Array.isArray((out.items as {enum?:unknown})?.enum))){
    const key=JSON.stringify(out);
    if(!names.has(key)){const name=`ids${names.size}`;names.set(key,name);defs[name]=out;}
    return {$ref:`#/$defs/${names.get(key)}`};

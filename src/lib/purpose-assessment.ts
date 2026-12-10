@@ -85,7 +85,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const inputHash = purposeHash(input), sources = buildPurposeSources(input), finalOnly = options.flow === 'explore_final_v1', adaptive = !finalOnly && options.variant !== "fixed";
     let calls = 0;
     const dual = options.dualJudgment === true && options.flow === 'explore_final_v1' && options.finalFormat === 'purpose_units_v2' && Boolean(options.localization);
-    const fanout = options.assessFanout === true && finalOnly && options.finalFormat === 'purpose_units_v2';
+    let fanout = options.assessFanout === true && finalOnly && options.finalFormat === 'purpose_units_v2';
     let callCap = dual ? 18 : 9;
     const stageTimes: {
         stage: string;
@@ -281,11 +281,12 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             withPurposeMeasurement(()=>{},()=>normalizePurposeUnitsV2({...p,contextClauseIds:[...p.contextClauseIds,...memberIds.filter(x=>x!==id)]},spec,evidence,counterLinks.filter(l=>l.clauseId===id),sources,qualifierAssessment,diffBase,unmodified));
             return p;
         };
+        const rejectedRequest=(error:unknown)=>purposeFailureDiagnostic(error).providerHTTPStatus===400;
         const judgeMember=async(key:string,id:string)=>{
             const replayKey=`assess:${key}:${id}`,once=()=>invokeValidated({...structuredClone(assessRequest),focus:{clauseId:id}},validateMember(id),undefined,replayKey);
             try{return await once();}catch(error){
-                // One replay per member and sample, shared with the validation replay; a refusal is not sent again.
-                if(isDualSampleFatal(error,signal)||isProviderRefusal(error)||retried.has(replayKey))throw error;
+                // One replay per member and sample, shared with the validation replay; a refusal or an HTTP 400 rejection is not sent again.
+                if(isDualSampleFatal(error,signal)||isProviderRefusal(error)||rejectedRequest(error)||retried.has(replayKey))throw error;
                 retried.add(replayKey);return await once();
             }
         };
@@ -302,7 +303,12 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         if(fanout){
             // Writes the shared prefix to the prompt cache before the parallel member requests; a non-fatal failure only loses the cache.
             try{await invoke({...structuredClone(assessRequest),focus:{clauseId:memberIds[0]},cacheWarmup:true});}
-            catch(error){if(isDualSampleFatal(error,signal))throw error;}
+            catch(error){
+                if(isDualSampleFatal(error,signal))throw error;
+                // The provider rejects this request shape (e.g. "compiled grammar is too large"); every member would be rejected alike.
+                // Both samples use the previous single assess request, whose schema differs.
+                if(rejectedRequest(error)){fanout=false;limitations.push('assess_fanout_unavailable');}
+            }
         }
         let assessed:ReturnType<typeof validateAssessment>;
         if(!dual)assessed=fanout?await judgeMembers('S'):await invokeValidated(assessRequest,validateAssessment,assessProseShape);

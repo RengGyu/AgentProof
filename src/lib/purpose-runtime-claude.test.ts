@@ -285,6 +285,9 @@ it('writes each repeated ID list once and references it, keeping the accepted va
  expect(wire.$defs).toEqual({ids0:ids,ids1:one});
  expect(wire.properties.units.items.properties).toEqual({a:{$ref:'#/$defs/ids0'},b:{$ref:'#/$defs/ids0'},c:{$ref:'#/$defs/ids1'},d:{type:'string',enum:['supports','unknown']}});
  expect(anthropicWireSchema({type:'object',properties:{x:{type:'string'}}})).toEqual({type:'object',properties:{x:{type:'string'}}});
+ // A plain array written identically twice is referenced too; one written once stays inline.
+ const plain={type:'array',items:{type:'string'}},other={type:'array',items:{type:'integer'}};
+ expect(anthropicWireSchema({type:'object',properties:{p:plain,q:plain,r:other}})).toEqual({type:'object',properties:{p:{$ref:'#/$defs/ids0'},q:{$ref:'#/$defs/ids0'},r:other},$defs:{ids0:plain}});
 });
 
 it('moves developer text to system without changing it and requires a user turn at both ends',()=>{
