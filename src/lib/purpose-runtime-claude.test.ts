@@ -8,7 +8,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {purposeRuntimeFetch} from './test-support/purpose-runtime-fixture';
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,restoreAnthropicLimits,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
 const env={ANTHROPIC_API_KEY:'ANTHROPIC_CANARY',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1'};
@@ -239,9 +239,24 @@ it('rejects an unconfirmed count before any paid generation',async()=>{
  expect(readAnthropicCount(true,{input_tokens:5},80000)).toBe(5);
 });
 
-it('strips only the schema keywords Claude rejects and keeps the rest of the wire schema',()=>{
+it('moves the schema limits Claude rejects into descriptions and keeps the rest of the wire schema',()=>{
  const schema={type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',minItems:2,maxItems:3,items:{type:'integer',minimum:0,maximum:9}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',maxItems:0,items:{type:'string',enum:['x']}}}};
- expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer'}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{$ref:'#/$defs/ids0'}},$defs:{ids0:{type:'array',items:{type:'string',enum:['x']}}}});
+ expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer',description:'Between 0 and 9.'},description:'At least 2 items. At most 3 items.'},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{$ref:'#/$defs/ids0'}},$defs:{ids0:{type:'array',items:{type:'string',enum:['x']},description:'Must be empty.'}}});
+ expect((anthropicWireSchema({type:'string',description:'An ID.',maxLength:5}) as any).description).toBe('An ID.');
+});
+
+it('restores limits on a Claude answer: keeps the first items and drops entries with an empty required ID, counts only',()=>{
+ const wire={type:'object',properties:{units:{type:'array',items:{type:'object',required:['refs','links'],properties:{
+  refs:{type:'array',maxItems:2,items:{type:'string',minLength:1}},
+  links:{type:'array',items:{type:'object',required:['id','meaning'],properties:{id:{type:'string',minLength:1},meaning:{type:'string'}}}},
+  keep:{type:'array',minItems:1,items:{type:'object',required:['id'],properties:{id:{type:'string',minLength:1}}}},
+  score:{type:'integer',minimum:0,maximum:3}}}}}};
+ const answer={units:[{refs:['a','b','c'],links:[{id:'',meaning:'none'},{id:'s1',meaning:'ok'}],keep:[{id:''}],score:9}]};
+ const r=restoreAnthropicLimits(answer,wire);
+ expect(r).toEqual({value:{units:[{refs:['a','b'],links:[{id:'s1',meaning:'ok'}],keep:[{id:''}],score:9}]},items:1,entries:1});
+ expect(answer.units[0].refs).toHaveLength(3);
+ const clean={units:[{refs:['a'],links:[]}]};
+ expect(restoreAnthropicLimits(clean,wire)).toEqual({value:clean,items:0,entries:0});
 });
 
 it('writes each repeated ID list once and references it, keeping the accepted values',()=>{

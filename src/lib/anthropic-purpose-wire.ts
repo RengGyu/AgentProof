@@ -85,18 +85,55 @@ export function anthropicWireSchema(wireSchema:object):object {
  return names.size?{...root,$defs:defs}:root;
 }
 
+/** Layer 1 of the limit restoration: a limit Claude's grammar cannot carry is stated in the node's description instead,
+ * so the model still reads it (E85). Layer 2 is restoreAnthropicLimits on the answer; layer 3 is the unchanged local validation. */
 function stripAnthropicKeywords(wireSchema:object):object {
  const visit=(node:any):any=>{
   if(!node||typeof node!=='object'||Array.isArray(node))return node;
-  const out:Record<string,unknown>={};
+  const out:Record<string,unknown>={},notes:string[]=[];
   for(const [key,value] of Object.entries(node)){
-   if(key==='minimum'||key==='maximum'||key==='maxItems')continue;
-   if(key==='minItems'){if(value===0||value===1)out[key]=value;continue;}
+   if(key==='minimum'||key==='maximum')continue;
+   if(key==='maxItems'){notes.push(value===0?'Must be empty.':`At most ${value} items.`);continue;}
+   if(key==='minItems'){if(value===0||value===1)out[key]=value;else notes.push(`At least ${value} items.`);continue;}
    out[key]=key==='properties'?Object.fromEntries(Object.entries(value as object).map(([name,child])=>[name,visit(child)])):key==='items'?visit(value):key==='anyOf'?(value as unknown[]).map(visit):value;
   }
+  const min=node.minimum,max=node.maximum;
+  if(typeof min==='number'&&typeof max==='number')notes.unshift(`Between ${min} and ${max}.`);
+  else if(typeof min==='number')notes.unshift(`Minimum ${min}.`);
+  else if(typeof max==='number')notes.unshift(`Maximum ${max}.`);
+  if(notes.length)out.description=[typeof node.description==='string'?node.description:'',...notes].filter(Boolean).join(' ');
   return out;
  };
  return visit(wireSchema);
+}
+
+/** Layer 2: limits Claude's grammar cannot enforce are restored on the parsed answer before local validation, using the
+ * same wire schema the GPT route sends. An array longer than maxItems keeps its first items. An array item whose required
+ * string is shorter than its minLength (an empty ID, E85 practice a-01) is removed when the array keeps its minItems.
+ * Numeric ranges and minimum counts cannot be repaired and are left to the local validation. anyOf branches are not entered.
+ * Returns counts only, never text. */
+export function restoreAnthropicLimits(value:unknown,wireSchema:object):{value:unknown;items:number;entries:number} {
+ let items=0,entries=0;
+ const short=(entry:any,schema:any)=>Boolean(entry&&typeof entry==='object'&&!Array.isArray(entry)&&schema?.type==='object'&&schema.properties&&
+  (schema.required??[]).some((name:string)=>{const p=schema.properties[name];return typeof p?.minLength==='number'&&typeof entry[name]==='string'&&entry[name].length<p.minLength;}));
+ const visit=(v:any,schema:any):any=>{
+  if(!schema||typeof schema!=='object'||schema.anyOf)return v;
+  if(Array.isArray(v)&&schema.type==='array'){
+   let next=v;
+   const kept=next.filter(entry=>!short(entry,schema.items));
+   if(kept.length<next.length&&kept.length>=(schema.minItems??0)){entries+=next.length-kept.length;next=kept;}
+   if(typeof schema.maxItems==='number'&&next.length>schema.maxItems){items+=next.length-schema.maxItems;next=next.slice(0,schema.maxItems);}
+   return next.map(entry=>visit(entry,schema.items));
+  }
+  if(v&&typeof v==='object'&&!Array.isArray(v)&&schema.properties){
+   const out:Record<string,unknown>={...v};
+   for(const [name,child] of Object.entries(schema.properties))if(Object.hasOwn(out,name))out[name]=visit(out[name],child);
+   return out;
+  }
+  return v;
+ };
+ const next=visit(value,wireSchema);
+ return {value:items||entries?next:value,items,entries};
 }
 
 /** developer/system text becomes the system prompt unchanged; user and assistant turns keep their order. */

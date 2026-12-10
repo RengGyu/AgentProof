@@ -325,3 +325,14 @@ it('W6 shows untouched conditions only where both samples passed them, as a fixe
  expect([...agreed.unmodified.values()]).toEqual([[{text:'Keep one',kind:'condition'},{text:'Keep two',kind:'condition'}]]);
  expect(mergeDualUnitProposals(sample('supports'),null,s,headEvidence,true).unmodified.size).toBe(0);
 });
+
+// ---- E85: a Claude refusal (HTTP 200, stop_reason refusal) is a provider refusal, not a fatal sample failure ----
+import {isProviderRefusal,isDualSampleFatal} from './purpose-dual-consensus';
+import {annotatePurposeFailure} from './purpose-failure';
+it('treats a Claude refusal as a provider refusal that is never sent again',()=>{
+ const refused=new Error('purpose_provider_refusal');annotatePurposeFailure(refused,{stage:'assess',phase:'parse'});
+ expect(isProviderRefusal(refused)).toBe(true);
+ expect(isDualSampleFatal(refused,new AbortController().signal)).toBe(false);
+ const schema=new Error('purpose_final_wire_schema');annotatePurposeFailure(schema,{stage:'assess',phase:'parse'});
+ expect(isProviderRefusal(schema)).toBe(false);
+});

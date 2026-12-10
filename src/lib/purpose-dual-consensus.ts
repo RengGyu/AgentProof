@@ -202,9 +202,11 @@ import {purposeFailureDiagnostic} from './purpose-failure';
 import type {localizePurpose} from './purpose-localization';
 const fatalCodes = new Set(['hard_pause','duplicate','purpose_cancelled','purpose_call_budget','purpose_private_consent_required','purpose_account_contract_unconfirmed','purpose_cache_usage_unconfirmed',
   'localization_blob_invalid','localization_manifest_invalid','localization_diff_snapshot_invalid','localization_public_required','localization_private_access_changed','localization_disposed']);
-/** The provider rejected one generation request (HTTP 400) without a known configuration, quota or access reason.
+/** The provider declined one generation request: a Claude refusal (HTTP 200), or HTTP 400 without a known configuration, quota or access reason.
  * Its reservation stays held in full; only the decision to abandon the other sample changes. */
 export function isProviderRefusal(error: unknown): boolean {
+  // Claude declines with HTTP 200 and stop_reason "refusal": settled as billed, never sent again (E85).
+  if (purposeFailureDiagnostic(error).code === 'purpose_provider_refusal') return true;
   if (!(error instanceof PaidBudgetError) || error.code !== 'purpose_usage_unconfirmed') return false;
   const f = purposeFailureDiagnostic(error);
   return f.providerHTTPStatus === 400 && (f.code === 'purpose_provider_http' || f.code === 'provider_invalid_prompt');

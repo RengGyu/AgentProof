@@ -7,9 +7,10 @@ import Ajv from 'ajv';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
 import {analysisDiagnostic,analysisHash,nextAnalysisDiagnosticCall} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_ANALYSIS_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_ANALYSIS_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,restoreAnthropicLimits,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
 import {annotatePurposeFailure, purposeFailureDiagnostic, closedProviderFailure, closedProviderResponseMetadata, type PurposeFailurePhase} from './purpose-failure';
 import {paidPurposeGeneration} from './purpose-generation';
+import {observePurposeMeasurement} from './purpose-measurement';
 import { normalizePaidUsage, PaidBudgetError, assertPaidAnalysisScope } from './paid-budget';
 import { localizationRequestSchema } from './purpose-localization';
 import {directReportInput,directReportSchema,directReportNextSchema,parseDirectReportNext,projectDirectReport,type DirectReportPacket,type DirectReadProtocol,type DirectReportExamples} from './purpose-direct-report';
@@ -383,6 +384,10 @@ export function createPurposeProvider(options: {
         let parsed: unknown;
         try { parsed = JSON.parse(textOutput); }
         catch { throw new Error('purpose_provider_schema'); }
+        if(claude){
+            const restored=restoreAnthropicLimits(parsed,text.format.schema);parsed=restored.value;
+            if(restored.items||restored.entries)observePurposeMeasurement(()=>({kind:'restore',stage:request.stage,items:restored.items,entries:restored.entries}));
+        }
         if(completion)completion.raw=structuredClone(parsed);
         if(request.stage==='purpose')parsed=request.flow==='explore_final_v1'
             ?normalizePurposeExploreWire(parsed):normalizePurposeGeneratedProse(parsed,'purpose');
