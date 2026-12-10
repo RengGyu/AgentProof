@@ -673,7 +673,61 @@ export async function createPurposeRepository(input: PullRequestInput, backend: 
         await readTargets(uncovered);
         return outcomes;
     }
-    return { execute, directTools, executeDirect, collectionFacts, seedUnreadChangedHunks, seedSelectedHunkBases, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
+    /** E86 S2c (Claude route): one bounded read after judgment, for conditions left open. A path the listing does not hold is
+     * resolved alone through the backend's scoped manifest at that side's revision (one listing per side and call) and is not
+     * exposed to locate tools. Reads share locate's cache, read/byte budgets, exact-blob checks and materializer, at most 80
+     * lines each. A symbol read starts at the symbol's first declaration-like line (else its first occurrence). Nothing here
+     * adds a repository limitation, access failure or read stop. Returns one outcome per read, in order. */
+    async function followupRead(reads: readonly {path: string; side: 'head' | 'base'; startLine: number; endLine: number; symbol?: string; clauseId: string}[], active: AbortSignal): Promise<Array<{evidence: PurposeEvidence} | {reason: string}>> {
+        guard();
+        const keptLimitations = [...limitations], keptFailures = accessFailures.length, keptStops = new Map(readStops);
+        try {
+            const revisionOf = (side: 'head' | 'base') => side === 'head' ? input.sourceProvenance!.headSha! : comparison?.diffBaseSha ?? input.sourceProvenance!.baseSha!;
+            const fileOf = (side: 'head' | 'base', name: string) => [...files.values()].find(f => f.side === side && f.path === name && f.revision === revisionOf(side));
+            const missing = new Map<string, string>();
+            for (const side of ['head', 'base'] as const) {
+                const paths = [...new Set(reads.filter(r => r.side === side && safePurposePath(r.path) && !fileOf(side, r.path)).map(r => r.path))];
+                if (!paths.length) continue;
+                const revision = revisionOf(side), known = manifests.get(side);
+                const backendGuardsManifest = hasMatchingPrivateReadGuards(backend, input, options.authorizePrivate, 'manifest');
+                if (!backendGuardsManifest) await authorize(active);
+                const listed = await backend.manifest.call(backend, side, revision, active, paths);
+                if (!backendGuardsManifest) await authorize(active);
+                guard(); active.throwIfAborted();
+                const wanted = new Set(paths), entries = Array.isArray(listed?.entries) ? listed.entries.filter(e => wanted.has(e.path)) : [];
+                if (listed?.repository !== repository || listed.revision !== revision || !known || listed.treeSha !== known.treeSha || new Set(entries.map(e => e.path)).size !== entries.length || entries.some(e => !safePurposePath(e.path) || !/^[a-f0-9]{40}$/.test(e.blobSha) || !['100644', '100755'].includes(e.mode) || !Number.isSafeInteger(e.size) || e.size < 0))
+                    throw new Error('localization_manifest_invalid');
+                for (const e of entries) { const f = { ...e, side, revision, id: 'lf_' + purposeHash([repository, revision, e.path, e.blobSha]).slice(0, 24) }; files.set(f.id, f); }
+                for (const u of listed.unavailable ?? []) if (wanted.has(u.path)) missing.set(side + '\0' + u.path, typeof u.reason === 'string' ? u.reason : 'source_unavailable');
+            }
+            return await Promise.all(reads.map(async read => {
+                if (!safePurposePath(read.path)) return {reason: 'path_invalid'};
+                const f = fileOf(read.side, read.path);
+                if (!f) return {reason: missing.get(read.side + '\0' + read.path) ?? 'not_found'};
+                const symbol = read.symbol?.trim();
+                if (!symbol && (!Number.isSafeInteger(read.startLine) || !Number.isSafeInteger(read.endLine) || read.startLine < 1 || read.endLine < read.startLine || read.endLine > 1000000)) return {reason: 'range_invalid'};
+                const b = await load(f, symbol ? 1000000 : Math.min(read.endLine, read.startLine + 79), active);
+                if (!b) return {reason: readStops.get(f.id) ?? 'source_unavailable'};
+                let start = read.startLine, end = Math.min(read.endLine, read.startLine + 79), expand = false;
+                if (symbol) {
+                    if (symbol.length > 120) return {reason: 'symbol_invalid'};
+                    const word = new RegExp('(^|[^\\w$])' + symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\w$])');
+                    const declaration = /\b(?:function|class|interface|type|enum|const|let|var|def|fn|func|struct|trait|impl|module)\b/;
+                    const at = b.lines.findIndex(l => word.test(l) && declaration.test(l)), first = at >= 0 ? at : b.lines.findIndex(l => word.test(l));
+                    if (first < 0) return {reason: 'symbol_not_found'};
+                    start = first + 1; end = Math.min(b.lines.length, start + 59); expand = js(f.path) && b.complete;
+                }
+                const unit = expand ? materialize(b, start, start, read.clauseId, true, 12000) : null;
+                const selected = unit && unit.evidence.endLine > unit.evidence.startLine ? unit : materialize(b, start, b.complete ? Math.min(end, b.lines.length) : end, read.clauseId, false, 12000);
+                return selected ? {evidence: structuredClone(selected.evidence)} : {reason: readStops.get(f.id) ?? 'range_unavailable'};
+            }));
+        } finally {
+            limitations.splice(0, limitations.length, ...keptLimitations);
+            accessFailures.length = keptFailures;
+            readStops.clear(); for (const [k, v] of keptStops) readStops.set(k, v);
+        }
+    }
+    return { execute, directTools, executeDirect, collectionFacts, seedUnreadChangedHunks, seedSelectedHunkBases, followupRead, initial: () => ({ roots: [...directories.values()].filter(x => !x.path), changed, changedDirectories, manifestComplete: [...manifests].every(([, m]) => m.complete), capabilities: capabilities(), totalFiles: files.size }), candidates, select, collector, limitations, metrics: collector.metrics, dispose() { disposed = true; for (const s of services.values())
             s.service.dispose(); services.clear(); loaded.clear(); cache.clear(); occurrences.clear(); files.clear(); directories.clear(); exposed.clear(); candidates.length = 0; }, controlSource: async (id: string) => { const f = files.get(id); if (!f)
             throw new Error('localization_tool_reference'); exposed.add(id); return load(f, 80); }, fileLocators: () => [...files.values()].sort((a, b) => ordered(a.path, b.path) || ordered(a.side, b.side)) };
 }
