@@ -3,17 +3,24 @@
 import { ReportTopSummary } from './ReportTopSummary';
 import { createStoreReviewClient } from '@/lib/store-review-demo';
 
-export function StoreReviewDemo({ onExit, onPrivacy }: { onExit?: () => void; onPrivacy?: () => void }) {
-  const detail = createStoreReviewClient().readSample()!;
-  return <main className="github-dashboard store-information">
-    <nav className="store-information-links" aria-label="Sample navigation">
-      {onExit ? <button className="dashboard-secondary-action" onClick={onExit}>Back to sign in</button> : <a className="dashboard-secondary-action" href="/">Back to sign in</a>}
-      {onPrivacy ? <button className="dashboard-secondary-action" onClick={onPrivacy}>Privacy policy</button> : <a className="dashboard-secondary-action" href="/privacy">Privacy policy</a>}
+const copy = {
+  en: { back: 'Back to sign in', privacy: 'Privacy policy', nav: 'Sample navigation', title: 'Sample evidence report', banner: 'Fictional sample · Read only', report: 'Sample PR #12 evidence report' },
+  ko: { back: '로그인으로 돌아가기', privacy: '개인정보처리방침', nav: '샘플 탐색', title: '샘플 근거 보고서', banner: '가상 샘플 · 읽기 전용', report: '샘플 PR #12 근거 보고서' }
+} as const;
+
+/** A store-review build's read-only sample, on the same report renderer as a saved report. locale follows the device language (mobile) and defaults to English. */
+export function StoreReviewDemo({ onExit, onPrivacy, locale = 'en' }: { onExit?: () => void; onPrivacy?: () => void; locale?: 'en' | 'ko' }) {
+  const detail = createStoreReviewClient().readSample(undefined, locale)!;
+  const t = copy[locale];
+  return <main className="github-dashboard store-information" lang={locale}>
+    <nav className="store-information-links" aria-label={t.nav}>
+      {onExit ? <button className="dashboard-secondary-action" onClick={onExit}>{t.back}</button> : <a className="dashboard-secondary-action" href="/">{t.back}</a>}
+      {onPrivacy ? <button className="dashboard-secondary-action" onClick={onPrivacy}>{t.privacy}</button> : <a className="dashboard-secondary-action" href="/privacy">{t.privacy}</a>}
     </nav>
-    <h1>Sample evidence report</h1>
-    <p className="dashboard-demo-banner" role="note">Fictional sample · Read only</p>
-    <article className="quick-summary compact-report" aria-label="Sample PR #12 evidence report">
-      <header className="quick-summary-header"><h2>PR #12 · Upload retry example</h2></header>
+    <h1>{t.title}</h1>
+    <p className="dashboard-demo-banner" role="note">{t.banner}</p>
+    <article className="quick-summary compact-report" aria-label={t.report}>
+      <header className="quick-summary-header report-context"><h2>PR #12</h2></header>
       <ReportTopSummary report={detail.report} stored />
     </article>
   </main>;
