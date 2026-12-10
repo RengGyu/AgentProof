@@ -10,6 +10,8 @@ import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
 import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, logWriterAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
 import { createPurposeRepository, type PurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
+import {coreTiebreakOutcome,selectCoreTiebreakTargets,unitHasContradiction,CORE_TIEBREAK_MAX_MEMBERS} from './purpose-core-tiebreak';
+import {sampleConflict} from './purpose-dual-consensus';
 import {adoptConditionRejudgment,conditionFollowupFailureDetail,ConditionFollowupStepError,type ConditionFollowupReadCounts,conditionFollowupPacket,resolveConditionFollowupReads,selectConditionFollowupTargets,CONDITION_FOLLOWUP_MAX_TARGETS} from './purpose-condition-followup';
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
@@ -54,6 +56,9 @@ export interface PurposeAssessmentOptions {
     /** E86 S2c (Claude route, with dual fan-out member judgment): one read for conditions a supported core left open, then a second
      * judgment of only those members. Any failure keeps the first judgments. */
     conditionFollowup?: boolean;
+    /** E86 (Claude route, with dual fan-out member judgment): a member whose two cores are supports and unknown gets one more
+     * judgment (sample C); a supported, conflict-free C replaces the abstaining sample. Any failure keeps the pair. */
+    coreTiebreak?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; pairSelectedHunkBases?: boolean; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -199,7 +204,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     analysisDiagnostic('purpose','success',()=>({hashes:{source:sources.sourceBundleHash,spec:analysisHash(spec)},counts:{clauses:clauses.length,conditions:clauses.reduce((n,c)=>n+c.conditions.length,0),exceptions:clauses.reduce((n,c)=>n+c.exceptions.length,0)},parts:clauses.map(c=>({idHash:analysisHash(c.id),textHash:analysisHash(c.expectedObservable),conditions:c.conditions.map(analysisHash),exceptions:c.exceptions.map(analysisHash),refs:c.sourceRefs.map(analysisHash)}))}));
     if(finalOnly&&!clauses.length){const error=new Error('purpose_no_core_goal');annotatePurposeFailure(error,{stage:'purpose',phase:'validation',counts:{clauses:0,evidence:0}});throw error;}
     const followup=options.conditionFollowup===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
-    if(fanout)callCap=purposeFanoutCallCap(clauses.length,locateCache,followup);
+    const tiebreak=options.coreTiebreak===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
+    if(fanout)callCap=purposeFanoutCallCap(clauses.length,locateCache,followup,tiebreak);
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
     let collector = createPurposeCollector(input, readSource, signal);
     let localization: Awaited<ReturnType<typeof localizePurpose>> | undefined;
@@ -401,6 +407,45 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 return undefined;
             }finally{deadline.dispose();failureStage='assess';}
         };
+        // E86 core tie-break: one more judgment (C) of each member whose cores split as supports and unknown, with the first-pass request
+        // bytes so the cached prefix is reused. Returns the pair to merge and C's conflicts to show; never fails or limits the report.
+        const coreTiebreak=async(a:Units,b:Units):Promise<{a:Units;b:Units;conflicts:Map<string,import('./purpose-contract').PurposeSampleConflict>}|undefined>=>{
+            const targets=selectCoreTiebreakTargets(spec,a,b);
+            if(!targets.length)return undefined;
+            const began=performance.now(),members=new Map(clauses.map(c=>[c.id,c] as const));
+            type Record=Extract<PurposeMeasurementEvent,{kind:'tiebreak'}>['members'][number];
+            const records:Record[]=targets.map(t=>({memberId:t.memberId,abstained:t.abstained,core:null,contradicts:null,outcome:'kept'}));
+            const settled=await withPurposeMeasurementSample('C',()=>Promise.allSettled(targets.map(t=>judgeMember('C',t.memberId,assessRequest,value=>{
+                const events:PurposeMeasurementEvent[]=[],{normalized}=normalizeMember(t.memberId,value,evidence,unmodified,event=>events.push(event));
+                return {unit:normalized.units.find(u=>u.candidateClauseIds.includes(t.memberId)),events};
+            }))));
+            for(const s of settled)if(s.status==='rejected'&&(signal.aborted||s.reason instanceof Error&&s.reason.message==='purpose_private_consent_required'))throw s.reason;
+            const next={A:{...a,units:[...a.units]},B:{...b,units:[...b.units]}},conflicts=new Map<string,import('./purpose-contract').PurposeSampleConflict>();
+            targets.forEach((t,i)=>{
+                const result=settled[i],record=records[i];
+                try{
+                    if(result.status==='rejected'){const detail=conditionFollowupFailureDetail(result.reason);Object.assign(record,{outcome:'failed',failure:'request',...(detail?{detail}:{})});return;}
+                    const unit=result.value.unit;
+                    if(!unit){Object.assign(record,{outcome:'kept'});return;}
+                    record.core=unit.coreImplementation??null;record.contradicts=unitHasContradiction(unit);
+                    const outcome=coreTiebreakOutcome(unit);
+                    if(outcome==='conflict'){const found=sampleConflict(unit,members);if(found){conflicts.set(t.memberId,found);record.conflictShown=true;}return;}
+                    if(outcome!=='replace')return;
+                    const target=next[t.abstained],index=target.units.findIndex(u=>u.candidateClauseIds.includes(t.memberId));
+                    if(index<0){Object.assign(record,{outcome:'failed',failure:'assembly'});return;}
+                    target.units[index]=unit;record.outcome='replaced';
+                    // The replaced sample's gate events again, after the first ones, so the last event per member and sample is the final state.
+                    withPurposeMeasurementSample(t.abstained,()=>{for(const event of result.value.events){
+                        const {version:_version,sample:_sample,...rest}=event;
+                        if(rest.kind==='qualifier')observePurposeMeasurement(()=>({...rest,tiebreak:true}));
+                        else if(rest.kind==='unit')observePurposeMeasurement(()=>({...rest,unitIndex:index,tiebreak:true}));
+                    }});
+                }catch(error){const detail=conditionFollowupFailureDetail(error);Object.assign(record,{outcome:'failed',failure:'assembly',...(detail?{detail}:{})});}
+            });
+            observePurposeMeasurement(()=>({kind:'tiebreak',members:records,elapsedMs:Math.round(performance.now()-began)}));
+            failureStage='assess';
+            return {a:next.A,b:next.B,conflicts};
+        };
         let assessed:ReturnType<typeof validateAssessment>;
         if(!dual)assessed=fanout?await judgeMembers('S'):await invokeValidated(assessRequest,validateAssessment,assessProseShape);
         else {
@@ -420,7 +465,11 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 try{return await sample(index===0?'A':'B',2);}catch(error){if(isDualSampleFatal(error,signal))throw error;if(isProviderRefusal(error))refused=true;return null;}
             }));
             let [first,second]=results[0]?[results[0],results[1]]:[results[1]!,null];
-            let mergeEvidence=evidence;
+            let mergeEvidence=evidence,tiebreakConflicts:Map<string,import('./purpose-contract').PurposeSampleConflict>|undefined;
+            if(tiebreak&&fanout&&first.units&&second?.units){
+                const decided=await coreTiebreak(first.units,second.units);
+                if(decided){first={...first,units:decided.a};second={...second,units:decided.b};tiebreakConflicts=decided.conflicts;}
+            }
             if(followup&&fanout&&first.units&&second?.units){
                 const done=await conditionFollowup(first.units,second.units);
                 if(done){
@@ -430,6 +479,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 }
             }
             const merged=mergeDualUnitProposals(first.units!,second?.units??null,spec,mergeEvidence,refused);
+            // A conflict only C found is shown like one sample's conflict, on a row the merge leaves without one.
+            for(const [id,found] of tiebreakConflicts??[]){const unit=merged.proposal.units.find(u=>u.candidateClauseIds.includes(id));if(unit&&!merged.conflicts.has(unit))merged.conflicts.set(unit,found);}
             if(!second)limitations.push(refused?'dual_sample_refused':'dual_single_sample');
             const compiledDual=compilePurposeUnitSpec(spec,merged.proposal,sources);
             if(!compiledDual.rows.length)throw new Error('purpose_no_core_goal');
@@ -640,9 +691,10 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     } catch(error) {annotatePurposeFailure(error,{stage:failureStage,phase:failurePhase});analysisDiagnostic(failureStage==='locate'?'selection':failureStage==='purpose'?'purpose':'final','failure',()=>({failure:purposeFailureDiagnostic(error)}));throw error;} finally { deadline.dispose(); disposeLocalization(); }
 }
 /** Fan-out call cap: per member one request and at most one replay per sample, plus purpose, locate, the cache warm-ups and the writer.
- * E86 S2c adds one read request, one warm-up, and one request plus one replay per re-judged member (at most 6) and sample. */
-export function purposeFanoutCallCap(members:number,locateCache:boolean,followup:boolean){
-    return 12+4*members+(locateCache?1:0)+(followup?2+4*Math.min(CONDITION_FOLLOWUP_MAX_TARGETS,members):0);
+ * E86 S2c adds one read request, one warm-up, and one request plus one replay per re-judged member (at most 6) and sample.
+ * The E86 core tie-break adds one request plus one replay per tie-broken member (at most 4). */
+export function purposeFanoutCallCap(members:number,locateCache:boolean,followup:boolean,tiebreak=false){
+    return 12+4*members+(locateCache?1:0)+(followup?2+4*Math.min(CONDITION_FOLLOWUP_MAX_TARGETS,members):0)+(tiebreak?2*Math.min(CORE_TIEBREAK_MAX_MEMBERS,members):0);
 }
 /** Request-local changed-path metadata already collected for this PR; complete only for an exact-head reconciled, unredacted list. Never citable code. */
 export function finalChangeInventory(input: PullRequestInput) {

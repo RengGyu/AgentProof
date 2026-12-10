@@ -17,8 +17,8 @@ type MeasurementEvent =
     | {kind:'spec';members:{goalIndex:number;clauseIndex:number;memberId:string}[]}
     | {kind:'qualifier';memberIds:string[];memberId:string;qualifierId:string;qualifierKind:'condition'|'exception';
        requiresPriorState:boolean;unmodified?:true;comparison:Comparison|null;proposed:Implementation|null;head:boolean;base:boolean;removedRefs:number;evidenceRefs:string[];
-       result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed';followup?:true}
-    | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;coreProposed?:Implementation;coreAfterIntent?:Implementation;intent?:PurposeIntentObservation;followup?:true}
+       result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed';followup?:true;tiebreak?:true}
+    | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;coreProposed?:Implementation;coreAfterIntent?:Implementation;intent?:PurposeIntentObservation;followup?:true;tiebreak?:true}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
     | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string;conflictHint?:'a'|'b'}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
@@ -26,11 +26,13 @@ type MeasurementEvent =
     | {kind:'followup';targets:{memberId:string;qualifierId:string;open:'both'|'one'}[];outcome:'adopted'|'kept'|'failed';failure?:string;detail?:string;
        reads?:{requested:number;accepted:number;associated:number;added:number;outsideDiff:number;baseReads:number;rejected:{reason:string;count:number}[]};
        rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[];elapsedMs:number}
+    | {kind:'tiebreak';members:{memberId:string;abstained:'A'|'B';core:Implementation|null;contradicts:boolean|null;outcome:'replaced'|'kept'|'failed';conflictShown?:boolean;failure?:string;detail?:string}[];elapsedMs:number}
     | {kind:'overflow'};
-export type PurposeMeasurementEvent = MeasurementEvent & {version:1;sample?:'A'|'B'};
-const sampleScope = new AsyncLocalStorage<'A'|'B'>();
+/** C is the core tie-break judgment of one member (E86); it is never a third sample of the report. */
+export type PurposeMeasurementEvent = MeasurementEvent & {version:1;sample?:'A'|'B'|'C'};
+const sampleScope = new AsyncLocalStorage<'A'|'B'|'C'>();
 /** Tags events emitted while one of two parallel samples runs; no effect on the analysis. */
-export function withPurposeMeasurementSample<T>(sample:'A'|'B',work:()=>T):T {
+export function withPurposeMeasurementSample<T>(sample:'A'|'B'|'C',work:()=>T):T {
     return sampleScope.run(sample,work);
 }
 const scope = new AsyncLocalStorage<{emit:(event:PurposeMeasurementEvent)=>void;count:number}>();

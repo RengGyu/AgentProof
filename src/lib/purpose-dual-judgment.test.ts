@@ -413,3 +413,11 @@ it('E86 S2c leaves the GPT route unchanged: same requests, same bytes, with cond
  expect(on.sent).toEqual(off.sent);expect(on.review).toEqual(off.review);
  expect(on.review!.clauses[0].claimFit!.conditions.map(c=>c.state)).toEqual(['open']);
 });
+
+// ---- E86 core tie-break: the GPT route sends exactly the same calls with the option set and split cores ----
+it('E86 tie-break leaves the GPT route unchanged: same requests, same bytes, with cores split between the samples',async()=>{
+ const split=(x:any,n:number,w:any)=>{if(x.stage==='assess'){const u=w.units[0];u.coreImplementation=n===1?'supports':'unknown';u.implementation=n===1?'supports':'unknown';u.intentRelations=[];u.qualifierVerdicts=[];u.sourceNotes=[];u.sourceAssessment={additionalRequirements:[],excludedClaims:[]};}};
+ const bodies=async(coreTiebreak:boolean|undefined)=>{const f=fixture({ai:true,mutate:split});const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',coreTiebreak});return {sent:f.requests.map(x=>JSON.stringify(x.body)),review:r.report.purposeReview};};
+ const on=await bodies(true),off=await bodies(undefined);
+ expect(on.sent).toEqual(off.sent);expect(on.review).toEqual(off.review);
+});
