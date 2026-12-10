@@ -1,9 +1,13 @@
 // Dev-only: mounts the real saved-report reader (QuickSummaryPanel) inside the same dashboard and native-shell
 // wrappers the phone app uses, for one stored report read from disk. Requests never leave the page.
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { QuickSummaryPanel } from "@/components/PublicGitHubDashboard";
 import { RepositoryPullRequestWorkspace } from "@/components/RepositoryCommitBrowser";
+import { StoreReviewDemo } from "@/components/StoreReviewDemo";
+import { WorkspaceSignIn } from "@/components/WorkspaceSignIn";
+import { PrivacyPolicy } from "@/components/PrivacyPolicy";
+import AccountDeletionPanel from "@/components/AccountDeletionPanel";
 import { toQuickSummary, type DashboardReportDetail } from "@/lib/github-dashboard-view-model";
 import type { WorkspaceClient } from "@/lib/workspace-client";
 import "@/app/globals.css";
@@ -42,7 +46,17 @@ const job = { id: "00000000-0000-4000-8000-000000000007", revision: 1, updatedAt
 const shelfRuntime = { ...runtime, request: async (path: string) => path.includes("pull-requests") ? Response.json({ pullRequests: [{ number: 7, title: "Make PR reports readable on a phone", state: "open", headSha: head }, { number: 8, title: "Older PR", state: "closed", headSha: "b".repeat(40) }] })
   : path.includes("/reports?") ? Response.json({ reports: [], jobs: [job], hasMore: false, nextOffset: null })
   : path.startsWith("/api/dashboard/analyze?") ? Response.json({ job }) : new Response("{}", { status: 503 }) } as unknown as WorkspaceClient;
-if (params.get("screen") === "shelf") {
+// Pre-login screens of a store-review build, as MobileEntry mounts them (welcome, sample, privacy, deletion).
+const preLogin: Record<string, () => ReactElement> = {
+  welcome: () => <WorkspaceSignIn message="" onSignIn={async () => undefined} onReviewDemo={() => undefined} onPrivacy={() => undefined} />,
+  demo: () => <StoreReviewDemo locale={params.get("lang") === "ko" ? "ko" : "en"} onExit={() => undefined} onPrivacy={() => undefined} />,
+  privacy: () => <PrivacyPolicy publicOrigin="https://diffevidence.example" onBack={() => undefined} />,
+  deletion: () => <><nav className="native-navigation"><button className="dashboard-secondary-action">Back</button></nav><AccountDeletionPanel request={async () => ({ status: "unauthorized" })} signIn={async () => undefined} /></>
+};
+const screen = params.get("screen") ?? "";
+if (preLogin[screen]) {
+  createRoot(document.getElementById("root")!).render(<div className="native-shell">{preLogin[screen]()}</div>);
+} else if (screen === "shelf") {
   createRoot(document.getElementById("root")!).render(<div className="native-shell"><section className="github-dashboard"><main className="dashboard-canvas"><div className="dashboard-history-layout"><div id="dashboard-pr-list" className="dashboard-pr-browser">
     <RepositoryPullRequestWorkspace runtime={shelfRuntime} repositoryId={9} repositoryFullName="owner/repo" reportLanguage={params.get("lang") === "ko" ? "ko" : "en"} onOpenReport={() => undefined} onGeneratedReport={() => undefined} />
   </div></div></main></section></div>);
