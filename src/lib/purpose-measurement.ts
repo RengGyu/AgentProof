@@ -22,7 +22,7 @@ type MeasurementEvent =
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
     | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
-    | {kind:'restore';stage:string;items:number;entries:number}
+    | {kind:'restore';stage:string;items:number;entries:number;ids?:number}
     | {kind:'overflow'};
 export type PurposeMeasurementEvent = MeasurementEvent & {version:1;sample?:'A'|'B'};
 const sampleScope = new AsyncLocalStorage<'A'|'B'>();

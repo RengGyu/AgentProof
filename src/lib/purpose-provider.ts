@@ -7,7 +7,7 @@ import Ajv from 'ajv';
 import {timeLocate,timeLocateSync} from './purpose-locate-timing';
 import {analysisDiagnostic,analysisHash,nextAnalysisDiagnosticCall} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_ANALYSIS_PROFILE,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,restoreAnthropicLimits,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_ANALYSIS_PROFILE,CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,restoreAnthropicLimits,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
 import {annotatePurposeFailure, purposeFailureDiagnostic, closedProviderFailure, closedProviderResponseMetadata, type PurposeFailurePhase} from './purpose-failure';
 import {paidPurposeGeneration} from './purpose-generation';
 import {observePurposeMeasurement} from './purpose-measurement';
@@ -35,6 +35,10 @@ export interface PurposeProviderRequest {
     limitations?: string[];
     executionSignals?: unknown;
     inventory?: string[];
+    /** E85 S3, Claude route: judge this one purpose member over the shared final request. */
+    focus?: {clauseId: string};
+    /** E85 S3: a max_tokens 1 member request that only writes the shared prefix to Claude's prompt cache; its content is ignored. */
+    cacheWarmup?: true;
 }
 export type PurposeProvider = (request: PurposeProviderRequest, signal: AbortSignal) => Promise<unknown>;
 /** Process-private proof for this exact invocation, never a response/request JSON field. */
@@ -173,7 +177,7 @@ function localizationView(localization: unknown, diffFirst: boolean): unknown {
 }
 /** Transmitted copy only; validation, authority, compile and storage keep the original request objects. */
 function transmittedRequest(request: PurposeProviderRequest): PurposeProviderRequest {
-    const {qualifierAssessment:_qualifierAssessment,...r} = request as PurposeProviderRequest & Record<string, unknown>;
+    const {qualifierAssessment:_qualifierAssessment,focus:_focus,cacheWarmup:_warmup,...r} = request as PurposeProviderRequest & Record<string, unknown>;
     return {...r,
         ...(r.sources !== undefined ? {sources: sourcesView(r.sources)} : {}),
         ...(Array.isArray(r.evidence) ? {evidence: r.evidence.map(e => {
@@ -192,7 +196,19 @@ export const CLAUDE_PURPOSE_EDITS:readonly (readonly [string,string])[]=[
  [B,B+' Use a condition or exception only for a qualifier the author states that limits when the change applies or what must stay unchanged. Do not turn steps, parts or details of the change itself into conditions.'],
 ];
 export function claudePurposeText(text:string){for(const [from,to] of CLAUDE_PURPOSE_EDITS){if(text.split(from).length!==2)throw new Error('claude_purpose_edit_anchor');text=text.replace(from,()=>to);}return text;}
-export function purposeProviderInput(request: PurposeProviderRequest, options?: {claude?: boolean}) {
+// E85 S3: Claude member-request assess edits; the first sentence becomes the focus paragraph, the second is removed. Each must be found exactly once.
+export const CLAUDE_ASSESS_MEMBER_EDITS:readonly (readonly [string,string])[]=[
+ ['Group variants and necessary preserved behavior of the same change into one unit; keep independently requested outcomes separate.','This request judges one candidate, focus.clauseId. Return exactly one unit whose candidateClauseIds is [focus.clauseId], or no unit and contextClauseIds [focus.clauseId] when it is only background or process. The other candidates in spec are judged in separate requests: do not judge, group or mention them, and leave them out of units and contextClauseIds. Evidence is shared, so cite any supplied evidence that bears on this candidate.'],
+ ['Assign each candidate exactly once to a unit or context. ',''],
+];
+export function claudeAssessMemberText(text:string){for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){if(text.split(from).length!==2)throw new Error('claude_assess_edit_anchor');text=text.replace(from,()=>to);}return text;}
+/** A focus request is a Claude units-v2 final; its shared part is the user turn without focus, then one small focus turn. */
+export function purposeProviderInput(request: PurposeProviderRequest, options?: {claude?: boolean}): {role: string; content: string}[] {
+    if(request.focus||request.cacheWarmup){
+        if(!options?.claude||!request.focus||request.stage!=='assess'||request.flow!=='explore_final_v1'||request.finalFormat!=='purpose_units_v2'||request.directReport)throw new Error('purpose_focus_unsupported');
+        const [developer,user]=purposeProviderInput({...request,focus:undefined,cacheWarmup:undefined},options);
+        return [{role:'developer',content:claudeAssessMemberText(developer.content)},user,{role:'user',content:JSON.stringify({focus:{clauseId:request.focus.clauseId}})}];
+    }
     if(request.directExamples!==undefined&&(!request.directReport||request.directRead||request.directExamples!=='synthetic_v1'))throw new Error('purpose_direct_examples');
     if(request.directRead&&!request.directReport)throw new Error('purpose_direct_stage');
     if(request.directReport){if(request.stage!=='assess'||request.flow!=='explore_final_v1'||request.finalFormat)throw new Error('purpose_direct_stage');return directReportInput(request.directReport,request.directRead,request.directExamples);}
@@ -273,14 +289,17 @@ export function createPurposeProvider(options: {
         const claude = isClaudeModel(options.model) ? options.model : null;
         const input = purposeProviderInput(request, {claude: Boolean(claude)});
         const text = { format: { type: 'json_schema', name: final ? 'purpose_final_v1' : `purpose_${request.stage}_v1`, strict: true, schema: purposeWireSchema(schema) }, verbosity: 'low' };
+        // E85 S3 member request: the sent schema carries no request ID, so every member and PR reuses one grammar; text.format.schema (with IDs) restores and validates.
+        const member = Boolean(claude && request.focus);
+        const sentSchema = member ? purposeWireSchema(purposeFinalRequestSchema(request.spec, request.evidence, request.finalFormat, request.sources as {spans:PurposeAuthorSpan[]}|undefined, request.qualifierAssessment, true)) : text.format.schema;
         // Exact same input/schema/settings for counting and generation; freeze the JSON strings before I/O.
         // Claude (E85) keeps the same schema and, except the S1 purpose edits, the same prompt text; only the transport, limits and usage fields differ.
         const fullProfile = options.model === LUNA_PURPOSE_PROFILE.model || options.model === 'gpt-6.1-terra' || Boolean(claude);
         const strictGeneration=options.generationRetry&&(options.model===LUNA_PURPOSE_PROFILE.model||Boolean(claude));
-        const maxOutputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
+        const maxOutputTokens = claude ? request.cacheWarmup ? 1 : member ? CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS : CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
         const maxInputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxInputTokens : LUNA_PURPOSE_PROFILE.maxInputTokens;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
-        const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:text.format.schema,maxOutputTokens}) : null;
+        const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:sentSchema,maxOutputTokens,cachePrefix:member}) : null;
         const countBody = claudeBodies ? claudeBodies.countBody : JSON.stringify(common), generateBody = claudeBodies ? claudeBodies.generateBody : JSON.stringify({ ...common, max_output_tokens: maxOutputTokens, store: false, service_tier: 'default', prompt_cache_options: { mode: 'explicit' } });
         const diagnosticEffort=(claude?CLAUDE_ANALYSIS_PROFILE.effort:common.reasoning.effort) as 'medium'|'high';
         const requestHash=purposeHash(request),payloadHash=purposeHash(generateBody),observation=completionScope.getStore();
@@ -300,7 +319,7 @@ export function createPurposeProvider(options: {
         };
         await authorize();
         phase='count';
-        analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash(claude?{model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,max_tokens:maxOutputTokens}:{model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
+        analysisDiagnostic('provider_count','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(sentSchema),localSchema:analysisHash(schema),prompt:analysisHash(input.filter(m=>m.role==='developer')),input:analysisHash(input),profile:analysisHash(claude?{model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,max_tokens:maxOutputTokens}:{model:common.model,reasoning:common.reasoning,max_output_tokens:maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})}}));
         const t = performance.now();
         const countHeaders=()=>fetchFn(claude?ANTHROPIC_COUNT_URL:'https://api.openai.com/v1/responses/input_tokens',{method:'POST',headers,body:countBody,signal,redirect:'error'});
         const counted=await (strictGeneration?untilSourceAbort(signal,countHeaders):countHeaders());
@@ -327,7 +346,7 @@ export function createPurposeProvider(options: {
             fetchHeaders:async joined=>{
                 phase='transport';
                 transportStart=performance.now();
-                analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(text.format.schema)}}));
+                analysisDiagnostic('provider_generate','start',()=>({purposeStage:request.stage,model:options.model,effort:diagnosticEffort,counts:{call:diagnosticCall},hashes:{common:analysisHash(countBody),schema:analysisHash(sentSchema)}}));
                 const response=await timeLocate('provider_transport',()=>fetchFn(claude?ANTHROPIC_MESSAGES_URL:'https://api.openai.com/v1/responses',{method:'POST',headers,body:generateBody,signal:joined,redirect:'error'}));
                 providerHTTPStatus=response.status;
                 return response;
@@ -383,6 +402,8 @@ export function createPurposeProvider(options: {
         }
         await authorize();
         phase='parse';
+        // The warm-up was settled with its exact usage above; max_tokens is its expected stop and its content is never read.
+        if(request.cacheWarmup)return null;
         return timeLocateSync('provider_parse',()=>{
         if (!claude && b.status !== 'completed')
             throw new Error('purpose_provider_incomplete');
@@ -392,8 +413,8 @@ export function createPurposeProvider(options: {
         try { parsed = JSON.parse(textOutput); }
         catch { throw new Error('purpose_provider_schema'); }
         if(claude){
-            const restored=restoreAnthropicLimits(parsed,text.format.schema);parsed=restored.value;
-            if(restored.items||restored.entries)observePurposeMeasurement(()=>({kind:'restore',stage:request.stage,items:restored.items,entries:restored.entries}));
+            const restored=restoreAnthropicLimits(parsed,text.format.schema,{ids:member});parsed=restored.value;
+            if(restored.items||restored.entries||restored.ids)observePurposeMeasurement(()=>({kind:'restore',stage:request.stage,items:restored.items,entries:restored.entries,...(member?{ids:restored.ids}:{})}));
         }
         if(completion)completion.raw=structuredClone(parsed);
         if(request.stage==='purpose')parsed=request.flow==='explore_final_v1'

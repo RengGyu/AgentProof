@@ -363,10 +363,12 @@ export function parsePurposeFinalWire(value: unknown, validateLanguage?: (value:
     return {clauses: value.clauses.map(({changeSummary, ...c}) => ({...c, ...(changeSummary ? {changeSummary} : {}), testRelation: 'unknown', remainingQuestions: [], changeObservations: c.changeObservations.map(parsedObservation), testObservations: c.testObservations.map(parsedObservation)}))};
 }
 /** Wire constraint only: local source closure remains the trust boundary. */
-export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, format?: PurposeFinalFormat, sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment): object {
+/** fixed (E85 S3, Claude member requests): no enum or count derived from the request's IDs; the same format yields the same schema. */
+export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, format?: PurposeFinalFormat, sources?:AuthorSources, qualifierAssessment?:PurposeQualifierAssessment, fixed=false): object {
+    if (fixed && format !== 'purpose_units_v2') throw new Error('purpose_wire_schema_unsupported');
     const schema: any = structuredClone(format === 'purpose_units_v3' ? unitV3WireSchema : format === 'purpose_units_v2' ? unitV2RequestSchema : format ? unitWireSchema : purposeFinalWireSchema);
-    const clauseIds = (spec as PurposeSpec | undefined)?.goals?.flatMap(g => g.clauses.map(c => c.id)) ?? [];
-    const evidenceIds = Array.isArray(evidence) ? evidence.map(e => e.id) : [];
+    const clauseIds = fixed ? [] : (spec as PurposeSpec | undefined)?.goals?.flatMap(g => g.clauses.map(c => c.id)) ?? [];
+    const evidenceIds = fixed ? ['\u0000'] : Array.isArray(evidence) ? evidence.map(e => e.id) : [];
     const row = (format ? schema.properties.units : schema.properties.clauses).items.properties;
     if (format) {
         row.candidateClauseIds.items = clauseIds.length ? enumeration(...clauseIds) : str;
@@ -376,7 +378,7 @@ export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, form
         schema.properties.clauses.minItems = clauseIds.length;
         schema.properties.clauses.maxItems = clauseIds.length;
     }
-    const refs = () => evidenceIds.length ? {...strings(16), items: enumeration(...evidenceIds)} : {...strings(16), maxItems: 0};
+    const refs = () => fixed ? strings(16) : evidenceIds.length ? {...strings(16), items: enumeration(...evidenceIds)} : {...strings(16), maxItems: 0};
     if (format === 'purpose_units_v3') {
         row.counterEvidenceRefs = refs(); row.points.items.properties.evidenceRefs = {...refs(), minItems: 1}; row.unconfirmed.items.properties.evidenceRefs = refs();
         if (!evidenceIds.length) row.points.maxItems = 0;
@@ -388,18 +390,18 @@ export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, form
     if (!evidenceIds.length) { row.changeSummary = {type: 'null'}; row.scopeNotes.maxItems = 0; }
     if (format === 'purpose_units_v2') {
         if(qualifierAssessment){
-            const issued=(spec as PurposeSpec|undefined)?.goals?.flatMap(g=>g.clauses.flatMap(purposeMemberQualifiers)).map(q=>q.id)??[];
+            const issued=fixed?[]:(spec as PurposeSpec|undefined)?.goals?.flatMap(g=>g.clauses.flatMap(purposeMemberQualifiers)).map(q=>q.id)??[];
             const verdicts=structuredClone(qualifierVerdictsSchema);
-            verdicts.maxItems=issued.length;
+            if(!fixed)verdicts.maxItems=issued.length;
             verdicts.items.properties.qualifierId=issued.length?enumeration(...issued):str;
-            verdicts.items.properties.evidenceRefs=evidenceIds.length?{...strings(4),items:enumeration(...evidenceIds)}:{...strings(4),maxItems:0};
+            verdicts.items.properties.evidenceRefs=fixed?strings(4):evidenceIds.length?{...strings(4),items:enumeration(...evidenceIds)}:{...strings(4),maxItems:0};
             if(qualifierAssessment==='member_comparison_v2'){
                 verdicts.items.required.push('comparison');
                 const sides=compareAuthorSources(sources?.spans??[]);
                 const specMembers=(spec as PurposeSpec|undefined)?.goals?.flatMap(g=>g.clauses)??[];
                 const eligible=specMembers.filter(c=>comparableMemberSpans(c,sides).length).map(c=>c.id);
                 const relations=structuredClone(intentRelationsSchema);
-                if(eligible.length){
+                if(fixed){}else if(eligible.length){
                     const fields=relations.items.properties as typeof intentRelationFields;
                     fields.memberId={...str,...enumeration(...eligible)};
                     fields.prBodySpanId={...str,...enumeration(...sides.prBody)};
@@ -413,10 +415,10 @@ export function purposeFinalRequestSchema(spec: unknown, evidence: unknown, form
             schema.properties.units.items.required.push('qualifierVerdicts');
         }
         const point = row.readerPoints.items.properties, note = row.evidenceNotes.items.properties;
-        const sourceIds=sources?.spans.map(s=>s.id)??[];
+        const sourceIds=fixed?[]:sources?.spans.map(s=>s.id)??[];
         row.sourceNotes.items.properties.sourceRefs=sourceIds.length?{...strings(8),minItems:1,items:enumeration(...sourceIds)}:{...strings(8),minItems:1};
         row.sourceNotes.items.properties.evidenceRefs=refs();
-        if(!sourceIds.length)row.sourceNotes.maxItems=0;
+        if(!sourceIds.length&&!fixed)row.sourceNotes.maxItems=0;
         // New final requests ask only for distinct test assertions; legacy reads still accept mechanism notes.
         note.kind = enumeration('test');
         point.evidenceRefs = {...refs(), minItems: 1}; note.evidenceRefs = {...refs(), minItems: 1};

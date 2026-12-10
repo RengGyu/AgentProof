@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {createHash} from 'node:crypto';
-import {purposeProviderInput,CLAUDE_PURPOSE_EDITS} from './purpose-provider';
+import {purposeProviderInput,CLAUDE_PURPOSE_EDITS,CLAUDE_ASSESS_MEMBER_EDITS} from './purpose-provider';
 
 /**
  * E82 C-0: purpose, locate and assess instructions are frozen at c6f51da8. Structural changes may not
@@ -43,4 +43,20 @@ it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the 
 });
 it('keeps non-purpose-flow input identical on the Claude route',()=>{
  const q={stage:'purpose',sources};expect(purposeProviderInput(q as any,{claude:true})).toEqual(purposeProviderInput(q as any));
+});
+
+/** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the two-sentence edit; the focus is its own last user turn. */
+const frozenClaudeMember={en:'ea11cae0028867930002e740502bb0c8ae6ff2339a2a0952ffc02ff79011ff59',ko:'3fcec4dc0b0cfed2b5055f1efbe3a0a4880322683ac9d194e37fb23964b0af3a'};
+it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction as the GPT assess text with exactly the two-sentence edit',locale=>{
+ const request={...requests.assess,reportLanguage:locale},gpt=developer(request);
+ const input=purposeProviderInput({...request,focus:{clauseId:'pc'}},{claude:true});
+ let expected=gpt;
+ for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
+ expect(CLAUDE_ASSESS_MEMBER_EDITS).toHaveLength(2);
+ expect(input.map(m=>m.role)).toEqual(['developer','user','user']);
+ expect(input[0].content).toBe(expected);expect(input[0].content).not.toContain('Assign each candidate exactly once');
+ expect(input[1].content).toBe((purposeProviderInput(request) as {role:string;content:string}[])[1].content);
+ expect(JSON.parse(input[2].content)).toEqual({focus:{clauseId:'pc'}});
+ expect(hash(input[0].content)).toBe(frozenClaudeMember[locale]);
+ expect(()=>purposeProviderInput({...request,focus:{clauseId:'pc'}})).toThrow('purpose_focus_unsupported');
 });

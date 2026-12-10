@@ -11,6 +11,8 @@ export const ANTHROPIC_VERSION='2026-10-21';
  * 95-115 s per call) and the report ran past the 300 s deadline. Analysis uses medium, Haiku 5.5's default; the
  * writer stays at high because its text is what the reader sees and it took 5-11 s per report. */
 export const CLAUDE_ANALYSIS_PROFILE={model:'claude-haiku-5-5',effort:'medium',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
+/** E85 S3: one assess request per purpose member; the usage reader uses the same ceiling as the request. */
+export const CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS=16_384;
 export const CLAUDE_WRITER_PROFILE={model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
 export type ClaudeModel=typeof CLAUDE_ANALYSIS_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
 export type ClaudeProfile=typeof CLAUDE_ANALYSIS_PROFILE|typeof CLAUDE_WRITER_PROFILE;
@@ -111,15 +113,18 @@ function stripAnthropicKeywords(wireSchema:object):object {
  * same wire schema the GPT route sends. An array longer than maxItems keeps its first items. An array item whose required
  * string is shorter than its minLength (an empty ID, E85 practice a-01) is removed when the array keeps its minItems.
  * Numeric ranges and minimum counts cannot be repaired and are left to the local validation. anyOf branches are not entered.
- * Returns counts only, never text. */
-export function restoreAnthropicLimits(value:unknown,wireSchema:object):{value:unknown;items:number;entries:number} {
- let items=0,entries=0;
+ * With ids (E85 S3, sent schema without request IDs), an ID in an array that is not in that array's enum here is removed when the
+ * array keeps its minItems; a single ID field is never repaired. Returns counts only, never text. */
+export function restoreAnthropicLimits(value:unknown,wireSchema:object,options:{ids?:boolean}={}):{value:unknown;items:number;entries:number;ids:number} {
+ let items=0,entries=0,ids=0;
  const short=(entry:any,schema:any)=>Boolean(entry&&typeof entry==='object'&&!Array.isArray(entry)&&schema?.type==='object'&&schema.properties&&
   (schema.required??[]).some((name:string)=>{const p=schema.properties[name];return typeof p?.minLength==='number'&&typeof entry[name]==='string'&&entry[name].length<p.minLength;}));
  const visit=(v:any,schema:any):any=>{
   if(!schema||typeof schema!=='object'||schema.anyOf)return v;
   if(Array.isArray(v)&&schema.type==='array'){
    let next=v;
+   const valid=schema.items?.enum;
+   if(options.ids&&Array.isArray(valid)){const known=next.filter(entry=>typeof entry!=='string'||valid.includes(entry));if(known.length<next.length&&known.length>=(schema.minItems??0)){ids+=next.length-known.length;next=known;}}
    const kept=next.filter(entry=>!short(entry,schema.items));
    if(kept.length<next.length&&kept.length>=(schema.minItems??0)){entries+=next.length-kept.length;next=kept;}
    if(typeof schema.maxItems==='number'&&next.length>schema.maxItems){items+=next.length-schema.maxItems;next=next.slice(0,schema.maxItems);}
@@ -133,7 +138,7 @@ export function restoreAnthropicLimits(value:unknown,wireSchema:object):{value:u
   return v;
  };
  const next=visit(value,wireSchema);
- return {value:items||entries?next:value,items,entries};
+ return {value:items||entries||ids?next:value,items,entries,ids};
 }
 
 /** developer/system text becomes the system prompt unchanged; user and assistant turns keep their order. */
@@ -144,9 +149,12 @@ export function anthropicMessages(input:readonly {role:string;content:string}[])
  return {system,messages};
 }
 
-/** Same messages and schema for the count and the generation, frozen as JSON before any I/O. No cache_control: usage must show no cache reads or writes. */
-export function anthropicBodies(options:{model:ClaudeModel;effort:'medium'|'high';input:readonly {role:string;content:string}[];wireSchema:object;maxOutputTokens:number}) {
- const {system,messages}=anthropicMessages(options.input);
+/** Same messages and schema for the count and the generation, frozen as JSON before any I/O. Without cachePrefix no cache_control is sent.
+ * cachePrefix (E85 S3 member requests): the two user turns become one turn of two text blocks; the first (shared) block carries cache_control. */
+export function anthropicBodies(options:{model:ClaudeModel;effort:'medium'|'high';input:readonly {role:string;content:string}[];wireSchema:object;maxOutputTokens:number;cachePrefix?:boolean}) {
+ const {system,messages:turns}=anthropicMessages(options.input);
+ if(options.cachePrefix&&(turns.length!==2||turns.some(m=>m.role!=='user')))throw new Error('purpose_provider_schema');
+ const messages=options.cachePrefix?[{role:'user' as const,content:[{type:'text',text:turns[0].content,cache_control:{type:'ephemeral'}},{type:'text',text:turns[1].content}]}]:turns;
  const format={type:'json_schema',schema:anthropicWireSchema(options.wireSchema)};
  const common={model:options.model,...(system?{system}:{}),messages,thinking:{type:'adaptive'},output_config:{format,effort:options.effort}};
  return {countBody:JSON.stringify(common),generateBody:JSON.stringify({...common,max_tokens:options.maxOutputTokens})};

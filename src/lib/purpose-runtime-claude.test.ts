@@ -50,7 +50,11 @@ function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<
   }
   if(u!==ANTHROPIC_COUNT_URL&&u!==ANTHROPIC_MESSAGES_URL)return inner(target,init);
   const body=JSON.parse(String(init?.body)),count=u===ANTHROPIC_COUNT_URL;requests.push({url:u,body,count,headers:init?.headers});
-  const openai={model:body.model,input:[{role:'developer',content:body.system},...body.messages],text:{format:{type:'json_schema',strict:true,schema:body.output_config.format.schema}}};
+  // The cache warm-up stops at its one output token; its content is never read.
+  if(body.max_tokens===1)return Response.json(message({model:body.model,tokens:1,stop:'max_tokens',text:''}));
+  // A member request's shared and focus blocks read as one user JSON object for the OpenAI-shaped fixture.
+  const turns=body.messages.map((m:any)=>typeof m.content==='string'?m:{...m,content:JSON.stringify(Object.assign({},...m.content.map((b:any)=>JSON.parse(b.text))))});
+  const openai={model:body.model,input:[{role:'developer',content:body.system},...turns],text:{format:{type:'json_schema',strict:true,schema:body.output_config.format.schema}}};
   const response=await inner(count?'https://api.openai.com/v1/responses/input_tokens':'https://api.openai.com/v1/responses',{method:'POST',body:JSON.stringify(openai)});
   const out=await response.json();
   if(count)return Response.json({input_tokens:out.input_tokens});
@@ -88,26 +92,31 @@ it('runs Haiku analysis then Sonnet rows through the actual runtime with the sam
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'ko'});options.dualJudgment=false; // single-sample path under test
  const result=await withPaidAnalysis('runtime-claude',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
  const generation=requests.filter(r=>!r.count),analysis=generation.slice(0,-1),writer=generation.at(-1);
- expect(analysis.map(r=>JSON.parse(r.body.messages[0].content).stage)).toEqual(['purpose','locate','locate','assess']);
- expect(requests.filter(r=>r.count)).toHaveLength(5);
+ // E85 S3: assess is one cache warm-up (max_tokens 1) and one request per purpose member, both over the shared block.
+ const shared=(r:any)=>typeof r.body.messages[0].content==='string'?r.body.messages[0].content:r.body.messages[0].content[0].text;
+ expect(analysis.map(r=>JSON.parse(shared(r)).stage)).toEqual(['purpose','locate','locate','assess','assess']);
+ expect(analysis.map(r=>r.body.max_tokens)).toEqual([32768,32768,32768,1,16384]);
+ expect(requests.filter(r=>r.count)).toHaveLength(6);
  for(const r of requests)expect(r.headers).toMatchObject({'x-api-key':'ANTHROPIC_CANARY','anthropic-version':ANTHROPIC_VERSION});
  for(const {body} of analysis){
-  expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:32768,thinking:{type:'adaptive'},output_config:{effort:'medium',format:{type:'json_schema'}}});
+  expect(body).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,thinking:{type:'adaptive'},output_config:{effort:'medium',format:{type:'json_schema'}}});
   expect(body.messages).toHaveLength(1);expect(typeof body.system).toBe('string');
-  expect(JSON.stringify(body)).not.toMatch(/cache_control|"maximum"|"minimum"|"maxItems"/);
+  expect(JSON.stringify(body)).not.toMatch(/"maximum"|"minimum"|"maxItems"/);
+  expect(JSON.stringify(body).includes('cache_control')).toBe(body.max_tokens!==32768);
   const {$defs:_defs,...inline}=body.output_config.format.schema;expect(JSON.stringify(inline)).not.toMatch(/"type":"array","items":\{"type":"string","enum"/);
  }
  expect(writer.body).toMatchObject({model:CLAUDE_WRITER_PROFILE.model,max_tokens:32768,output_config:{effort:'high'}});
  // The count body is the generation body without max_tokens.
  const counts=requests.filter(r=>r.count);
- for(const [i,{body}] of generation.entries()){const {max_tokens,...rest}=body;expect(max_tokens).toBe(32768);expect(counts[i].body).toEqual(rest);}
+ for(const [i,{body}] of generation.entries()){const {max_tokens:_max,...rest}=body;expect(counts[i].body).toEqual(rest);}
  expect(result.report.purposeReview?.clauses[0]).toMatchObject({implementation:'supports',purpose:'대기 중인 작업 유지',readerRow:{change:{text:'대기 중인 작업을 완료할 때까지 유지합니다.'}}});
  expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
  const settled=actions.filter(a=>a.p_action==='settle');
- expect(settled).toHaveLength(5);
- // Haiku 100/2 tokens: ceil((100*0.1+2*0.5)*1500/1000); Sonnet 100/2 tokens: ceil((100*2+2*10)*1500/1000), in milli-won.
- expect(settled.slice(0,4).map(a=>a.p_charge)).toEqual(Array(4).fill(Math.ceil((100*.1+2*.5)*1500/1000)));
- expect(settled[4].p_charge).toBe(Math.ceil((100*2+2*10)*1500/1000));
+ expect(settled).toHaveLength(6);
+ // Haiku 100/2 tokens: ceil((100*0.1+2*0.5)*1500/1000); the warm-up 100/1; Sonnet 100/2 tokens: ceil((100*2+2*10)*1500/1000), in milli-won.
+ const haiku=Math.ceil((100*.1+2*.5)*1500/1000);
+ expect(settled.slice(0,5).map(a=>a.p_charge)).toEqual([haiku,haiku,haiku,Math.ceil((100*.1+1*.5)*1500/1000),haiku]);
+ expect(settled[5].p_charge).toBe(Math.ceil((100*2+2*10)*1500/1000));
  expect(JSON.stringify(result.report)).not.toContain('PRIVATE_THINKING_CANARY');
 });
 
@@ -263,10 +272,10 @@ it('restores limits on a Claude answer: keeps the first items and drops entries 
   score:{type:'integer',minimum:0,maximum:3}}}}}};
  const answer={units:[{refs:['a','b','c'],links:[{id:'',meaning:'none'},{id:'s1',meaning:'ok'}],keep:[{id:''}],score:9}]};
  const r=restoreAnthropicLimits(answer,wire);
- expect(r).toEqual({value:{units:[{refs:['a','b'],links:[{id:'s1',meaning:'ok'}],keep:[{id:''}],score:9}]},items:1,entries:1});
+ expect(r).toEqual({value:{units:[{refs:['a','b'],links:[{id:'s1',meaning:'ok'}],keep:[{id:''}],score:9}]},items:1,entries:1,ids:0});
  expect(answer.units[0].refs).toHaveLength(3);
  const clean={units:[{refs:['a'],links:[]}]};
- expect(restoreAnthropicLimits(clean,wire)).toEqual({value:clean,items:0,entries:0});
+ expect(restoreAnthropicLimits(clean,wire)).toEqual({value:clean,items:0,entries:0,ids:0});
 });
 
 it('writes each repeated ID list once and references it, keeping the accepted values',()=>{
@@ -312,7 +321,7 @@ it.each([
  let report:any,error:unknown;
  try{report=(await withPaidAnalysis('claude-writer-'+_kind,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options))).report;}catch(e){error=e;}
  const settled=actions.filter(a=>a.p_action==='settle');
- expect(settled).toHaveLength(5);expect(settled[4].p_charge).toBe(charge);
+ expect(settled).toHaveLength(6);expect(settled[5].p_charge).toBe(charge);
  expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-sonnet-5-5');
  const outcome=error?{code:purposeFailureDiagnostic(error)?.code}:{readerWriting:report.purposeReview?.readerWriting,fallbacks:report.purposeReview?.completionFallbacks};
  if(error)expect(outcome).toEqual({code});else expect(outcome.readerWriting).toBeUndefined();
