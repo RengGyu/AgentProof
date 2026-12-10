@@ -205,7 +205,8 @@ export const CLAUDE_ASSESS_MEMBER_EDITS:readonly (readonly [string,string])[]=[
  // E85 S5: the server requires every comparison anchor of the member to appear in a relation; stated outright for Claude.
  ['Include all distinct relevant comparisons.','Include all distinct relevant comparisons. Every span ID in the focus member\'s comparisonSourceRefs must appear in at least one of its intentRelations entries, as prBodySpanId or linkedIssueSpanId: pair each one with the span on the other side that addresses the same point, and when the other side says nothing about it, pair it with the closest span and use independent.'],
 ];
-export function claudeAssessMemberText(text:string){for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){if(text.split(from).length!==2)throw new Error('claude_assess_edit_anchor');text=text.replace(from,()=>to);}return text;}
+/** The comparison sentence exists only with member_comparison_v2; the two grouping sentences are always required. */
+export function claudeAssessMemberText(text:string){CLAUDE_ASSESS_MEMBER_EDITS.forEach(([from,to],index)=>{const found=text.split(from).length-1;if(found===0&&index===2)return;if(found!==1)throw new Error('claude_assess_edit_anchor');text=text.replace(from,()=>to);});return text;}
 // E85 S6: Claude cached-locate edit; one sentence added after the patchOmitted sentence, found exactly once.
 const P='patchOmitted=covered_by_selection_sources: the sides are already in coveredBy selectionSources.';
 export const CLAUDE_LOCATE_CACHE_EDITS:readonly (readonly [string,string])[]=[[P,P+' The request is two JSON blocks: the second holds this round\'s localization state, and a hunk in its hunkUpdates replaces the diff hunk with the same id.']];
