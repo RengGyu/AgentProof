@@ -136,7 +136,8 @@ export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'
   if(verdict!=='conflict'&&clause.checkFocus)return short('focus',t.checkFocus,clause.checkFocus.text);
   if(d.unconfirmed.length)return short('unconfirmed',t.unconfirmed,d.unconfirmed[0].text);
   if(clause.sourceNotes?.length)return short('source',t.sourceNotes,clause.sourceNotes[0].text);
-  return verdict==='conflict'?null:{kind:'focus',index:0,label:t.checkFocus,text:t.checkFocusDefault,complete:false};
+  // Nothing stored says what to check: a purpose whose PR body and linked issue disagree points to that stored pair; any other row says plainly that no part was named.
+  return verdict==='conflict'?null:{kind:'focus',index:0,label:t.checkFocus,text:clause.sourceConflicts?.length?t.intentConflictFocus:t.checkFocusDefault,complete:false};
 }
 /** Whether the details may point to the row note instead of repeating it: only the one complete note shown there. */
 export function purposeNoteShownInRow(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>,kind:'source'|'unconfirmed',index:number):boolean {

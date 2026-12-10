@@ -10,13 +10,13 @@ const copy = {
     open: "Report a problem with this row", legend: "What is wrong?", memo: "Note (optional, up to 500 characters)",
     categories: { verdict_wrong: "The verdict is wrong", explanation_wrong: "The explanation is wrong", missing: "Something is missing", other: "Other" },
     notice: "Sends your choice, your note, this row's verdict and your account to the DiffEvidence operator. Do not include code, passwords or personal information.",
-    send: "Send", sending: "Sending…", saved: "Sent. Thank you.", limited: "You have reached today's limit. Try again tomorrow.", failed: "Not sent. Check your connection and try again."
+    send: "Send", sending: "Sending…", saved: "Sent. Thank you.", limited: "You have reached today's limit. Try again tomorrow.", unavailable: "Not sent. The server could not save problem reports right now. Please try again later.", failed: "Not sent. Check your connection and try again."
   },
   ko: {
     open: "이 행의 문제 신고", legend: "무엇이 잘못되었나요?", memo: "메모 (선택, 500자 이내)",
     categories: { verdict_wrong: "판정이 틀림", explanation_wrong: "설명이 틀림", missing: "빠진 내용 있음", other: "기타" },
     notice: "선택한 항목, 메모, 이 행의 판정, 계정이 DiffEvidence 운영자에게 전송됩니다. 코드, 비밀번호, 개인정보는 적지 마세요.",
-    send: "보내기", sending: "보내는 중…", saved: "보냈습니다. 감사합니다.", limited: "오늘 보낼 수 있는 횟수를 넘었습니다. 내일 다시 시도해 주세요.", failed: "보내지 못했습니다. 연결을 확인하고 다시 시도해 주세요."
+    send: "보내기", sending: "보내는 중…", saved: "보냈습니다. 감사합니다.", limited: "오늘 보낼 수 있는 횟수를 넘었습니다. 내일 다시 시도해 주세요.", unavailable: "보내지 못했습니다. 서버가 지금 신고를 저장하지 못했습니다. 나중에 다시 시도해 주세요.", failed: "보내지 못했습니다. 연결을 확인하고 다시 시도해 주세요."
   }
 } as const;
 
@@ -44,6 +44,6 @@ export function ReportRowFeedback({ reportId, clause, locale, runtime }: { repor
       <p>{t.notice}</p>
       <button type="submit" disabled={!category || state === "sending"}>{state === "sending" ? t.sending : t.send}</button>
     </form>}
-    <p role={state === "failed" || state === "limited" ? "alert" : "status"}>{state === "saved" || state === "limited" || state === "failed" ? t[state] : ""}</p>
+    <p role={state === "failed" || state === "limited" || state === "unavailable" ? "alert" : "status"}>{state === "saved" || state === "limited" || state === "unavailable" || state === "failed" ? t[state] : ""}</p>
   </details>;
 }

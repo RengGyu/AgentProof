@@ -21,7 +21,8 @@ export function shownReportVerdict(clause: PurposeReview["clauses"][number]): Re
   return clause.claimFit && purposeClauseHasInterpretation(clause) && sourceFitImplementation(clause) === "unknown" ? "core_supported" : "unknown";
 }
 
-export type ReportFeedbackResult = "saved" | "limited" | "failed";
+/** unavailable: the server answered but could not store the report (e.g. its storage is not set up); failed: no answer or a rejected request. */
+export type ReportFeedbackResult = "saved" | "limited" | "unavailable" | "failed";
 export async function sendReportFeedback(runtime: Pick<WorkspaceClient, "request">, input: ReportFeedbackInput): Promise<ReportFeedbackResult> {
   try {
     const memo = input.memo?.trim();
@@ -30,7 +31,7 @@ export async function sendReportFeedback(runtime: Pick<WorkspaceClient, "request
       headers: { "Content-Type": "application/json", "x-agentproof-csrf": "same-origin" },
       body: JSON.stringify({ reportId: input.reportId, rowId: input.rowId, shownVerdict: input.shownVerdict, category: input.category, ...(memo ? { memo } : {}) })
     });
-    return response.ok ? "saved" : response.status === 429 ? "limited" : "failed";
+    return response.ok ? "saved" : response.status === 429 ? "limited" : response.status >= 500 ? "unavailable" : "failed";
   } catch {
     return "failed";
   }
