@@ -104,7 +104,9 @@ export interface PurposeFinalProposal {
         sampleConflict?: PurposeSampleConflict;
     }>;
 }
-export interface PurposeClaimFit { version: 1; status: 'core_supported'; conditions: Array<{text: string; kind: 'condition' | 'exception'; state: 'confirmed' | 'open'}> }
+/** kind additional_request (E86): an ancillary request of the row left unconfirmed under a core both samples supported; always open,
+ * after the member's own conditions, and never one of them. */
+export interface PurposeClaimFit { version: 1; status: 'core_supported'; conditions: Array<{text: string; kind: 'condition' | 'exception' | 'additional_request'; state: 'confirmed' | 'open'}> }
 /** Original preservation conditions whose cited lines this change does not touch. A diff fact, not proof of equal behavior. */
 export type PurposeUnmodifiedConditions = PurposeCheckFocus[];
 export interface PurposeCheckFocus { text: string; kind: 'condition' | 'exception' }
