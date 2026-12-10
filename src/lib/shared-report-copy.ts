@@ -75,12 +75,25 @@ export function purposeDisplayedFit(clause:PurposeReview['clauses'][number]):{st
 }
 /** Original condition sentences not confirmed in both samples; empty unless the core itself was. */
 export function purposeOpenConditions(clause:PurposeReview['clauses'][number]) {return (clause.claimFit?.conditions??[]).filter(c=>c.state==='open');}
+/** Open claim entries split by what they are: stated conditions/exceptions, and explicit extra requests of the PR description (E86 additional_request). */
+export function purposeOpenSplit(clause:PurposeReview['clauses'][number]) {
+  const open=purposeOpenConditions(clause);
+  const requests=open.filter(c=>c.kind==='additional_request');
+  return {conditions:open.length-requests.length,requests:requests.length};
+}
+/** Promoted-row label: today's condition wording unless open additional requests are involved. */
+function promotedLabel(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>,n:number):string {
+  const {conditions,requests}=purposeOpenSplit(clause);
+  if(!requests)return (n===1?t.fitOneConditionOpen:t.fitConditionsOpen).replace('{n}',String(n));
+  if(!conditions)return (requests===1?t.fitOneRequestOpen:t.fitRequestsOpen).replace('{n}',String(requests));
+  return t.fitMixedOpen.replace('{n}',String(n));
+}
 /** The verdict of one assessed purpose as displayed; no overall fit is derived. A promoted core row is fit with its open-condition count. */
 export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>):['fit'|'partial'|'conflict'|'none',string] {
   if(clause.sourceConflicts?.length)return ['partial',t.intentConflict];
   if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
   const shown=purposeDisplayedFit(clause);
-  if(shown.promoted)return ['fit',shown.openConditions?(shown.openConditions===1?t.fitOneConditionOpen:t.fitConditionsOpen).replace('{n}',String(shown.openConditions)):t.fit.supports];
+  if(shown.promoted)return ['fit',shown.openConditions?promotedLabel(clause,t,shown.openConditions):t.fit.supports];
   if(shown.state==='core')return ['partial',t.coreSupported.replace('{n}',String(shown.openConditions))];
   return shown.state==='fit'?['fit',t.fit.supports]:shown.state==='conflict'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
 }
@@ -238,7 +251,11 @@ export function formatPurposeReview(review: PurposeReview, options: {
       if(clause.sourceAssessment.excludedClaims.length){lines.push(heading(t.outsideScope,4),'',...clause.sourceAssessment.excludedClaims.map(claim=>(markdown?'- ':'')+escape(claim.text)),'');}
     }
     lines.push(purposeVerdict(clause,t)[1],'');
-    if(clause.claimFit)lines.push(heading(t.conditionStates,4),'',...clause.claimFit.conditions.map(c=>(markdown?'- ':'')+t.conditionState[c.state]+': '+escape(c.text)),'');
+    if(clause.claimFit){
+      const entries=clause.claimFit.conditions,requests=entries.filter(c=>c.kind==='additional_request'),rest=requests.length?entries.filter(c=>c.kind!=='additional_request'):entries;
+      if(!requests.length||rest.length)lines.push(heading(t.conditionStates,4),'',...rest.map(c=>(markdown?'- ':'')+t.conditionState[c.state]+': '+escape(c.text)),'');
+      if(requests.length)lines.push(heading(t.openAdditionalRequests,4),'',...requests.map(c=>(markdown?'- ':'')+escape(c.text)),'');
+    }
     if(clause.unmodifiedConditions)lines.push(heading(t.unmodifiedLines,4),'',...clause.unmodifiedConditions.map(c=>(markdown?'- ':'')+escape(c.text)),'');
     if(d.readerPresentation){lines.push(heading(t.analysisDetails,4),'');d.changeDescriptions.forEach(description);d.testDescriptions.forEach(description);for(const {note} of purposeNoteGroups(clause))description(note);}
     if(d.scopeNotes.length){lines.push(heading(t.scopeLabel,4),'');d.scopeNotes.forEach(description);}
