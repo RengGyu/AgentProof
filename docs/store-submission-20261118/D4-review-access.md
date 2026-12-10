@@ -31,4 +31,4 @@
 
 ## 심사용 읽기 샘플 안내 초안
 
-> Launch DiffEvidence. Tap View sample report on the welcome screen, then expand the report row to inspect its requirements, limitations, and sample file reference. The sample is read-only and uses fictional data. For the live workspace, use the separately verified App Access instructions.
+> Launch DiffEvidence. Tap View sample report on the welcome screen. The sample report lists four purposes of a fictional pull request, each with its verdict (source aligned, core aligned with one condition left to confirm, needs confirmation, conflicts). Tap a purpose to open its change, evidence file references and notes. The sample is read-only, uses fictional data, and appears in Korean when the device language is Korean. For the live workspace, use the separately verified App Access instructions.

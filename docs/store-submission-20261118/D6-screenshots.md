@@ -33,7 +33,34 @@
 
 표는 제출용 파일명과 장면 예시다.
 
-## 11월 18일 실제 촬영 결과
+## E85 Play 휴대전화 스크린샷 (2026-12-11)
+
+1080 × 1920 세로 PNG, 24-bit RGB(알파 없음), 각 250 KB 이하. 실제 화면 컴포넌트와 앱 CSS를 로컬 Chrome(360 × 640 CSS, DPR 3)에 띄워 찍었다(`scripts/dev/report-screen`). 기기 프레임·상태 표시줄 없음. 보고서 화면은 내장 가상 샘플(가상 저장소, "가상 샘플 · 읽기 전용" 표시 유지)이라 제3자 저장소 문장이 없다. 한국어 세트의 보고서는 한국어 샘플이다. 로그인·개인정보·삭제 화면은 앱 자체가 영어(개인정보는 한·영 병기)라 두 세트에 같은 화면이 들어간다.
+
+| 파일 | 화면 | 출처 |
+|---|---|---|
+| [ko 01](screenshots/ko/play-phone-ko-KR-01-report-summary.png) · [en 01](screenshots/en/play-phone-en-US-01-report-summary.png) | 보고서 요약: 목적 카드와 판정, 남은 확인 한 줄 | 샘플 |
+| [ko 02](screenshots/ko/play-phone-ko-KR-02-row-evidence.png) · [en 02](screenshots/en/play-phone-en-US-02-row-evidence.png) | 행을 펼친 근거: 수정, 요약 근거 파일 칩, 참고 | 샘플 |
+| [ko 03](screenshots/ko/play-phone-ko-KR-03-check-and-conflict.png) · [en 03](screenshots/en/play-phone-en-US-03-check-and-conflict.png) | 확인 필요와 불일치 행(판정이 틀릴 수 있음을 숨기지 않음) | 샘플 |
+| [ko 04](screenshots/ko/play-phone-ko-KR-04-sign-in.png) · [en 04](screenshots/en/play-phone-en-US-04-sign-in.png) | 로그인 첫 화면(심사 빌드: View sample report 버튼 포함) | 실화면 |
+| [ko 05](screenshots/ko/play-phone-ko-KR-05-privacy.png) · [en 05](screenshots/en/play-phone-en-US-05-privacy.png) | 앱 안 개인정보처리방침 | 실화면 |
+| [ko 06](screenshots/ko/play-phone-ko-KR-06-account-deletion.png) · [en 06](screenshots/en/play-phone-en-US-06-account-deletion.png) | 로그인 전 계정 삭제 안내. 좌우 여백이 없는 실제 모습이라 목록 업로드는 권하지 않음 | 실화면 |
+
+04는 심사 빌드(`VITE_AGENTPROOF_STORE_REVIEW_DEMO_ENABLED=true`) 화면이다. 일반 배포 빌드에는 View sample report 버튼이 없으므로, 일반 빌드를 올린다면 기기에서 다시 찍는다.
+
+### 기기·운영 환경에서 찍어야 하는 화면
+
+로그인과 운영 API가 있어야 실제 모습이 나와 로컬에서 만들지 않았다. Android 1080 × 1920 에뮬레이터(또는 실기기)에서 제출 빌드로 찍고, 상태 표시줄이 들어가면 1080 × 1920을 유지한 채 저장한다.
+
+1. **저장소와 PR 목록**: 심사용 계정으로 로그인 → 상단 저장소 메뉴에서 공개 샘플 저장소 선택 → PR 목록과 저장 보고서 상태가 보이는 상태.
+2. **분석 진행 중**: 같은 저장소에서 저장 보고서가 없는 PR을 골라 Generate report → '서버에서 분석 중… / 분석은 보통 1~3분 걸립니다' 줄이 보일 때. 유료 분석 1회가 생긴다.
+3. **문제 신고(선택)**: 저장 보고서 행을 펼쳐 맨 아래 '이 행의 문제 신고'를 연 상태. 보내기는 누르지 않는다(마이그레이션 `202612040001` 적용 전에는 저장되지 않음).
+4. **로그인 후 계정 삭제**: Workspace menu → Delete account 화면.
+
+## 11월 18일 실제 촬영 결과 (E85 이전 화면 — 업로드하지 않는다)
+
+아래 사진은 표가 넓은 화면용으로 보이던 E84 이전 보고서 화면과 옛 샘플("2 change descriptions in details", 판정 칩만 있는 행)이다. 현재 화면과 다르므로 위 E85 세트로 대체한다.
+
 
 | 촬영 환경 | 사진과 확인한 내용 | 제출 상태 |
 |---|---|---|
