@@ -1,0 +1,226 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "en",
+  "headSha": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+  "baseSha": "61968e893eee2f27696c2fbc8e34fa5c4afaf7c4",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "Stop completion from mutating os.Args",
+     "evidenceRefs": [
+      "pe_bc15ca5e56df8738b9f73a82",
+      "pe_7e24df3f823aba0f9272d8f4"
+     ]
+    },
+    "scopeNotes": [
+     {
+      "text": "Scope covers the getCompletions completion path in completions.go; other readers of os.Args were not inspected in the supplied evidence.",
+      "evidenceRefs": [
+       "pe_bc15ca5e56df8738b9f73a82"
+      ]
+     }
+    ],
+    "clauseId": "pc_8a1cb5aa3c84132b5175e545",
+    "goalId": "pg_8a1cb5aa3c84132b5175e545",
+    "purpose": "Prevent shell completion from writing \"--\" into the caller's args backing array (os.Args) through an append side effect.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_a862826c8695a18e7e2c6de8",
+      "purpose": "getCompletions no longer mutates os.Args: when it passes finalArgs with an appended \"--\" to ParseFlags, the slice is capped at its length via finalArgs[:len(finalArgs):len(finalArgs)] so append allocates a new backing array and the shared os.Args memory is not written, with a regression test confirming args are not corrupted during shell completion.",
+      "conditions": [],
+      "exceptions": []
+     }
+    ],
+    "implementation": "supports",
+    "changeDescriptions": [
+     {
+      "text": "In the head, getCompletions copies args[:len(args)-1] into a new trimmedArgs slice before flag parsing, so the later append(finalArgs, \"--\") writes into the copy's backing array rather than the caller's array. The base revision passed the sub-slice args[:len(args)-1] directly, so an append with spare capacity could write into the shared array.",
+      "evidenceRefs": [
+       "pe_bc15ca5e56df8738b9f73a82",
+       "pe_7e24df3f823aba0f9272d8f4"
+      ]
+     },
+     {
+      "text": "The head does not contain the three-index slice finalArgs[:len:len] described in the PR body; the finalArgs append call is unchanged, and the copy of trimmedArgs is the guard on this path.",
+      "evidenceRefs": [
+       "pe_836ffbebb31d25ae4283fc81",
+       "pe_bc15ca5e56df8738b9f73a82"
+      ]
+     },
+     {
+      "text": "The added test TestCompletionDoesNotMutateOsArgs sets os.Args to root __completeNoDesc x with TraverseChildren enabled, runs ExecuteC, and checks that os.Args length and elements remain unchanged afterward.",
+      "evidenceRefs": [
+       "pe_7653a5049dd27465e0a55e30"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "evidenceNotes": [
+     {
+      "kind": "test",
+      "explainsPointIndexes": [
+       2
+      ],
+      "text": "The assertions check os.Args length and elements after completion on the traversal path; this is a static assertion, not an executed run.",
+      "evidenceRefs": [
+       "pe_7653a5049dd27465e0a55e30"
+      ]
+     }
+    ],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "The PR reports that the full test suite (go test ./...) passes.",
+       "reason": "execution"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_bc15ca5e56df8738b9f73a82",
+     "pe_7e24df3f823aba0f9272d8f4",
+     "pe_94a82fc78d75d87406e7ee7c",
+     "pe_b35b5a7532d006f1c1172961",
+     "pe_836ffbebb31d25ae4283fc81",
+     "pe_7653a5049dd27465e0a55e30"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "getCompletions no longer writes \"--\" into os.Args during shell completion: it copies the trimmed args into a new slice before appending \"--\" for flag parsing, and a regression test checks that os.Args is unchanged after completion.",
+      "from": [
+       "change:0",
+       "change:2"
+      ],
+      "evidenceRefs": [
+       "pe_bc15ca5e56df8738b9f73a82",
+       "pe_7e24df3f823aba0f9272d8f4",
+       "pe_7653a5049dd27465e0a55e30"
+      ]
+     },
+     "notes": [
+      {
+       "text": "Limited to the getCompletions path in completions.go; other readers of os.Args were not inspected.",
+       "from": [
+        "scope:0"
+       ],
+       "evidenceRefs": [
+        "pe_bc15ca5e56df8738b9f73a82"
+       ]
+      },
+      {
+       "text": "The test sets os.Args to root __completeNoDesc x, calls ExecuteC with TraverseChildren enabled, and then checks os.Args, so it is an executed test rather than a static assertion. The head does not use a three-index slice; the copy is the guard.",
+       "from": [
+        "change:2",
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_7653a5049dd27465e0a55e30",
+        "pe_836ffbebb31d25ae4283fc81",
+        "pe_bc15ca5e56df8738b9f73a82"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_7e24df3f823aba0f9272d8f4",
+    "path": "completions.go",
+    "side": "base",
+    "revision": "61968e893eee2f27696c2fbc8e34fa5c4afaf7c4",
+    "startLine": 317,
+    "endLine": 323
+   },
+   {
+    "id": "pe_7653a5049dd27465e0a55e30",
+    "path": "completions_test.go",
+    "side": "head",
+    "revision": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+    "startLine": 4072,
+    "endLine": 4129
+   },
+   {
+    "id": "pe_bc15ca5e56df8738b9f73a82",
+    "path": "completions.go",
+    "side": "head",
+    "revision": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+    "startLine": 317,
+    "endLine": 326
+   },
+   {
+    "id": "pe_94a82fc78d75d87406e7ee7c",
+    "path": "completions.go",
+    "side": "base",
+    "revision": "61968e893eee2f27696c2fbc8e34fa5c4afaf7c4",
+    "startLine": 310,
+    "endLine": 330
+   },
+   {
+    "id": "pe_b35b5a7532d006f1c1172961",
+    "path": "completions.go",
+    "side": "head",
+    "revision": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+    "startLine": 310,
+    "endLine": 330
+   },
+   {
+    "id": "pe_836ffbebb31d25ae4283fc81",
+    "path": "completions.go",
+    "side": "head",
+    "revision": "a36b43475f0a868310fdce4ead976a0cfb8173ea",
+    "startLine": 331,
+    "endLine": 400
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 12557,
+   "totalMs": 77243,
+   "input": 5669,
+   "output": 2354,
+   "reasoning": null
+  }
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "partial",
+  "goals": [
+   {
+    "goalId": "pg_8a1cb5aa3c84132b5175e545",
+    "authority": "author_claim",
+    "achievement": "partial",
+    "assurance": "evidence_assessed",
+    "implementation": "supports",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}

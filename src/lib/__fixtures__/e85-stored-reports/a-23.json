@@ -1,0 +1,618 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "authorReferences": [
+   {
+    "id": "gpsp_2_2",
+    "sourceUnitId": "gpsrc_da80e89005b7e9c58cfa4c5c",
+    "kind": "pr_body",
+    "start": 12,
+    "end": 256,
+    "textHash": "a91942a4938e0491e5fe73f92dbf47a61d21e6dffedf710a90819885d1fce0c3",
+    "excerpt": "Adds a `maxTarballSize` setting to pnpr's config file. It caps the size of a tarball pnpr fetches from an upstream registry and defaults to `200MiB`, the limit ",
+    "url": "https://github.com/pnpm/pnpm/pull/17916"
+   },
+   {
+    "id": "gpsp_2_18",
+    "sourceUnitId": "gpsrc_da80e89005b7e9c58cfa4c5c",
+    "kind": "pr_body",
+    "start": 5128,
+    "end": 6260,
+    "textHash": "947470d5756cfd62b7d3fb50d317ecbb0f351ad7b296bc55344d2b9aa32b9658",
+    "excerpt": "```text\npnpr capped every tarball it fetched from an upstream at a hard-coded\n100 MiB (MAX_TARBALL_BYTES), the bound on the temporary disk a request\ntakes while",
+    "url": "https://github.com/pnpm/pnpm/pull/17916"
+   }
+  ],
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "en",
+  "headSha": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+  "baseSha": "72436fc6bb2762a74147160ce369c0500a44bc88",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "Configurable upstream tarball size limit",
+     "evidenceRefs": [
+      "pe_338a97de7223a74c5febf1db",
+      "pe_60b0f00bd31ded6e48224916",
+      "pe_3c4f164bf0b89d9ceac12777",
+      "pe_05b7192b8c903f78f34b12e7"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_077d811037c2ae30380dda57",
+    "goalId": "pg_077d811037c2ae30380dda57",
+    "purpose": "Make the upstream tarball size limit a config key, with the default unchanged at 100 MiB and the limit applied to upstream tarball fetches.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_0bc0a43b51a907b033ecb702",
+      "purpose": "pnpr reads a top-level maxTarballSize key from its config file and uses it as the cap on the size of tarballs fetched from an upstream registry, in place of the hard-coded constant. The key accepts the same byte sizes as cache.maxSize (for example 256MiB, 1GB, or a bare byte count), and a zero value is refused with an error naming maxTarballSize. The value is applied at every upstream tarball streaming call site, including the npm cached and uncached paths, the SHA-512 backfill, registry revisions, and the ecosystem artifact proxy.",
+      "conditions": [
+       "when maxTarballSize is not set, the limit stays at the existing 100 MiB"
+      ],
+      "exceptions": [
+       "no CLI flag is added for this setting"
+      ]
+     }
+    ],
+    "implementation": "unknown",
+    "claimFit": {
+     "version": 1,
+     "status": "core_supported",
+     "conditions": [
+      {
+       "text": "when maxTarballSize is not set, the limit stays at the existing 100 MiB",
+       "kind": "condition",
+       "state": "open"
+      },
+      {
+       "text": "no CLI flag is added for this setting",
+       "kind": "exception",
+       "state": "open"
+      }
+     ]
+    },
+    "changeDescriptions": [
+     {
+      "text": "maxTarballSize is read from the config file as an optional byte size. When set, it is parsed through the byte-size parser, an invalid value is rejected with an error naming maxTarballSize, and zero is refused.",
+      "evidenceRefs": [
+       "pe_60b0f00bd31ded6e48224916",
+       "pe_3c4f164bf0b89d9ceac12777"
+      ]
+     },
+     {
+      "text": "The parsed value is stored as HttpConfig::max_tarball_bytes. The upstream npm tarball path, the ecosystem artifact proxy, revision tarballs and the SHA-512 backfill pass state.max_tarball_bytes() where the former MAX_TARBALL_BYTES constant was used; the AppState accessor definition was not among the inspected sources.",
+      "evidenceRefs": [
+       "pe_338a97de7223a74c5febf1db",
+       "pe_5ad58cf0074881e7edaaa325",
+       "pe_fff6a9c3bb25f6a957acc7de",
+       "pe_6bc69f896f738a9938c90326",
+       "pe_366186d5f00dbe2b01025a05"
+      ]
+     },
+     {
+      "text": "When the key is absent, the loader returns HttpConfig::DEFAULT_MAX_TARBALL_BYTES, which is 100 MiB, the same value as the base constant.",
+      "evidenceRefs": [
+       "pe_05b7192b8c903f78f34b12e7",
+       "pe_3c4f164bf0b89d9ceac12777",
+       "pe_ccec2a16646b71d820a81aa4"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceNotes": [
+     {
+      "text": "The PR body summary says the maxTarballSize default is 200MiB, while the design section, squash commit body and code constant use 100 MiB.",
+      "sourceRefs": [
+       "gpsp_2_2",
+       "gpsp_2_18"
+      ],
+      "evidenceRefs": [
+       "pe_05b7192b8c903f78f34b12e7"
+      ]
+     }
+    ],
+    "checkFocus": {
+     "text": "when maxTarballSize is not set, the limit stays at the existing 100 MiB",
+     "kind": "condition"
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [
+      {
+       "text": "Refuse an invalid size, zero, or a byte count of 2^64 or more with an error naming maxTarballSize.",
+       "implementation": "supports",
+       "evidenceRefs": [
+        "pe_3c4f164bf0b89d9ceac12777",
+        "pe_12af16cbbbc76e60bc8884a3"
+       ]
+      }
+     ],
+     "excludedClaims": [
+      {
+       "text": "The server tests for the 502 refusal, the cache-disabled temp-file path and the raised-cap success case are asserted in the PR but were not executed here.",
+       "reason": "execution"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_338a97de7223a74c5febf1db",
+     "pe_60b0f00bd31ded6e48224916",
+     "pe_3c4f164bf0b89d9ceac12777",
+     "pe_5ad58cf0074881e7edaaa325",
+     "pe_05b7192b8c903f78f34b12e7",
+     "pe_fff6a9c3bb25f6a957acc7de",
+     "pe_6bc69f896f738a9938c90326",
+     "pe_366186d5f00dbe2b01025a05",
+     "pe_ccec2a16646b71d820a81aa4"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "Makes the upstream tarball size limit configurable through the maxTarballSize config key, replacing the fixed 100 MiB constant for fetches from upstream registries.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_60b0f00bd31ded6e48224916",
+       "pe_3c4f164bf0b89d9ceac12777",
+       "pe_338a97de7223a74c5febf1db",
+       "pe_5ad58cf0074881e7edaaa325",
+       "pe_fff6a9c3bb25f6a957acc7de",
+       "pe_6bc69f896f738a9938c90326",
+       "pe_366186d5f00dbe2b01025a05"
+      ]
+     },
+     "notes": [
+      {
+       "text": "When maxTarballSize is unset, the limit stays at the existing 100 MiB default.",
+       "from": [
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_05b7192b8c903f78f34b12e7",
+        "pe_3c4f164bf0b89d9ceac12777",
+        "pe_ccec2a16646b71d820a81aa4"
+       ]
+      },
+      {
+       "text": "A zero, invalid, or 2^64-or-larger size is refused with an error naming maxTarballSize.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_60b0f00bd31ded6e48224916",
+        "pe_3c4f164bf0b89d9ceac12777"
+       ]
+      },
+      {
+       "text": "The parsed value is stored as HttpConfig::max_tarball_bytes and read through state.max_tarball_bytes() at the upstream tarball, revision tarball, upstream integrity and ecosystem proxy call sites.",
+       "from": [
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_338a97de7223a74c5febf1db",
+        "pe_5ad58cf0074881e7edaaa325",
+        "pe_fff6a9c3bb25f6a957acc7de",
+        "pe_6bc69f896f738a9938c90326",
+        "pe_366186d5f00dbe2b01025a05"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "changeSummary": {
+     "text": "Reject byte sizes at or above 2^64 in parse_byte_size",
+     "evidenceRefs": [
+      "pe_12af16cbbbc76e60bc8884a3"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_e681a589d5580e48501fa983",
+    "goalId": "pg_e681a589d5580e48501fa983",
+    "purpose": "The parse_byte_size parser must refuse a byte size that rounds to 2^64 or more, and the configuration path must surface that refusal as a maxTarballSize error.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_05318d8b4f3f8a5d6b00fdeb",
+      "purpose": "parse_byte_size rejects a size that rounds to 2^64 or more with an error, instead of saturating it to u64::MAX, which would disable the limit.",
+      "conditions": [],
+      "exceptions": []
+     }
+    ],
+    "implementation": "supports",
+    "changeDescriptions": [
+     {
+      "text": "In the head revision, parse_byte_size returns no value when the scaled size is at or above u64::MAX as f64, which is 2^64, so a size that rounds to 2^64 or more is refused.",
+      "evidenceRefs": [
+       "pe_12af16cbbbc76e60bc8884a3"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [
+      {
+       "text": "The byte-size parser tests cover the 2^64 boundary.",
+       "implementation": "unknown",
+       "evidenceRefs": []
+      }
+     ],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_12af16cbbbc76e60bc8884a3"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "parse_byte_size now refuses any size that rounds to 2^64 or more, and the maxTarballSize config path reports that refusal as an error.",
+      "from": [
+       "change:0"
+      ],
+      "evidenceRefs": [
+       "pe_12af16cbbbc76e60bc8884a3"
+      ]
+     },
+     "notes": [
+      {
+       "text": "No byte-size parser test covering the 2^64 boundary appears in the supplied sources, so that requirement is unresolved.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_12af16cbbbc76e60bc8884a3"
+       ]
+      },
+      {
+       "text": "The check compares the scaled total against u64::MAX as f64, which is exactly 2^64 because the conversion rounds up.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_12af16cbbbc76e60bc8884a3"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "changeSummary": {
+     "text": "Keep publish and staged archive limits separate from the tarball setting",
+     "evidenceRefs": [
+      "pe_ca33b12884488a3210a8e589",
+      "pe_ccec2a16646b71d820a81aa4",
+      "pe_d7aecd9aa8caa35c18c19120",
+      "pe_a45720e6a8ece51d07c3cdbd",
+      "pe_1ba4e2ae2c8afa7b333edea7"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_ec2ba8ee3a434a434b11aa37",
+    "goalId": "pg_ec2ba8ee3a434a434b11aa37",
+    "purpose": "The publish cap stays at 100 MiB as its own constant, the staged archive limit follows that publish cap, and the maxTarballSize setting covers only proxied tarballs.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_33e9c1dd4965b335e71cf61e",
+      "purpose": "MAX_PUBLISH_BODY_BYTES is its own constant with the value 100 MiB and no longer derives from the tarball cap, and the staged archive upload limit in staged_archives.rs follows the publish cap.",
+      "conditions": [
+       "the maxTarballSize setting applies only to proxied tarballs and not to publish or staged archive limits"
+      ],
+      "exceptions": []
+     }
+    ],
+    "implementation": "supports",
+    "changeDescriptions": [
+     {
+      "text": "In the head revision, MAX_PUBLISH_BODY_BYTES is a standalone 100 MiB constant and no longer derives from the tarball cap. In the base it was defined as MAX_TARBALL_BYTES as usize, which had the same 100 MiB value.",
+      "evidenceRefs": [
+       "pe_ca33b12884488a3210a8e589",
+       "pe_ccec2a16646b71d820a81aa4"
+      ]
+     },
+     {
+      "text": "In the head revision, the staged archive Content-Length check compares against MAX_PUBLISH_BODY_BYTES. In the base, the staged archive module imported MAX_TARBALL_BYTES instead.",
+      "evidenceRefs": [
+       "pe_d7aecd9aa8caa35c18c19120",
+       "pe_a45720e6a8ece51d07c3cdbd",
+       "pe_1ba4e2ae2c8afa7b333edea7"
+      ]
+     },
+     {
+      "text": "The configurable value reaches the upstream proxied tarball paths through state.max_tarball_bytes(). In the inspected head source, the publish constant and the staged archive limit do not read that value.",
+      "evidenceRefs": [
+       "pe_338a97de7223a74c5febf1db",
+       "pe_5ad58cf0074881e7edaaa325",
+       "pe_ca33b12884488a3210a8e589"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [
+      {
+       "text": "The ecosystems doc's statement that one archive is at most 100 MiB remains true.",
+       "implementation": "unknown",
+       "evidenceRefs": []
+      }
+     ],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_ca33b12884488a3210a8e589",
+     "pe_ccec2a16646b71d820a81aa4",
+     "pe_d7aecd9aa8caa35c18c19120",
+     "pe_a45720e6a8ece51d07c3cdbd",
+     "pe_1ba4e2ae2c8afa7b333edea7",
+     "pe_338a97de7223a74c5febf1db",
+     "pe_5ad58cf0074881e7edaaa325"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "MAX_PUBLISH_BODY_BYTES is now its own 100 MiB constant rather than a value derived from the tarball cap, and the staged archive Content-Length check compares against it.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_ca33b12884488a3210a8e589",
+       "pe_ccec2a16646b71d820a81aa4",
+       "pe_d7aecd9aa8caa35c18c19120",
+       "pe_a45720e6a8ece51d07c3cdbd",
+       "pe_1ba4e2ae2c8afa7b333edea7"
+      ]
+     },
+     "notes": [
+      {
+       "text": "The configured maxTarballSize does not feed the publish or staged archive limits; it applies only to proxied upstream tarballs.",
+       "from": [
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_338a97de7223a74c5febf1db",
+        "pe_5ad58cf0074881e7edaaa325",
+        "pe_ca33b12884488a3210a8e589"
+       ]
+      },
+      {
+       "text": "The ecosystems doc's statement that one archive is at most 100 MiB was not among the supplied sources, so it is unverified.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_ca33b12884488a3210a8e589",
+        "pe_ccec2a16646b71d820a81aa4"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_338a97de7223a74c5febf1db",
+    "path": "pnpr/crates/config/src/lib.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 220,
+    "endLine": 231
+   },
+   {
+    "id": "pe_60b0f00bd31ded6e48224916",
+    "path": "pnpr/crates/config/src/config_file.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 221,
+    "endLine": 230
+   },
+   {
+    "id": "pe_3c4f164bf0b89d9ceac12777",
+    "path": "pnpr/crates/config/src/loading.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 293,
+    "endLine": 347
+   },
+   {
+    "id": "pe_5ad58cf0074881e7edaaa325",
+    "path": "pnpr/crates/pnpr/src/server/upstream_tarballs.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 267,
+    "endLine": 323
+   },
+   {
+    "id": "pe_05b7192b8c903f78f34b12e7",
+    "path": "pnpr/crates/config/src/lib.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 242,
+    "endLine": 249
+   },
+   {
+    "id": "pe_12af16cbbbc76e60bc8884a3",
+    "path": "pnpr/crates/config/src/byte_size.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 77,
+    "endLine": 84
+   },
+   {
+    "id": "pe_ca33b12884488a3210a8e589",
+    "path": "pnpr/crates/pnpr/src/server.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 218,
+    "endLine": 231
+   },
+   {
+    "id": "pe_a45720e6a8ece51d07c3cdbd",
+    "path": "pnpr/crates/pnpr/src/server/staged_archives.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 14,
+    "endLine": 21
+   },
+   {
+    "id": "pe_ccec2a16646b71d820a81aa4",
+    "path": "pnpr/crates/pnpr/src/server.rs",
+    "side": "base",
+    "revision": "72436fc6bb2762a74147160ce369c0500a44bc88",
+    "startLine": 218,
+    "endLine": 234
+   },
+   {
+    "id": "pe_1ba4e2ae2c8afa7b333edea7",
+    "path": "pnpr/crates/pnpr/src/server/staged_archives.rs",
+    "side": "base",
+    "revision": "72436fc6bb2762a74147160ce369c0500a44bc88",
+    "startLine": 14,
+    "endLine": 21
+   },
+   {
+    "id": "pe_fff6a9c3bb25f6a957acc7de",
+    "path": "pnpr/crates/pnpr/src/server/ecosystem.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 265,
+    "endLine": 282
+   },
+   {
+    "id": "pe_6bc69f896f738a9938c90326",
+    "path": "pnpr/crates/pnpr/src/server/revision_tarballs.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 208,
+    "endLine": 215
+   },
+   {
+    "id": "pe_366186d5f00dbe2b01025a05",
+    "path": "pnpr/crates/pnpr/src/server/upstream_integrity.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 221,
+    "endLine": 227
+   },
+   {
+    "id": "pe_d7aecd9aa8caa35c18c19120",
+    "path": "pnpr/crates/pnpr/src/server/staged_archives.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 238,
+    "endLine": 259
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 28947,
+   "totalMs": 104057,
+   "input": 8895,
+   "output": 6112,
+   "reasoning": null
+  },
+  "unreadChanges": [
+   {
+    "path": "pnpr/crates/config/src/byte_size/tests.rs",
+    "source": "diff_and_source_collection",
+    "reason": "no_acquired_hunk_overlap",
+    "confidence": "high",
+    "hunks": [
+     {
+      "id": "ph_3d6884a1a703e653086a272e",
+      "before": {
+       "startLine": 27,
+       "endLine": 32
+      },
+      "after": {
+       "startLine": 27,
+       "endLine": 40
+      },
+      "context": "fn parse_byte_size_rejects_invalid_values() {"
+     }
+    ]
+   },
+   {
+    "path": "pnpr/crates/pnpr-fixtures/src/presets.rs",
+    "source": "diff_and_source_collection",
+    "reason": "no_acquired_hunk_overlap",
+    "confidence": "high",
+    "hunks": [
+     {
+      "id": "ph_26c9ad9c5946db2041320799",
+      "before": {
+       "startLine": 187,
+       "endLine": 192
+      },
+      "after": {
+       "startLine": 187,
+       "endLine": 193
+      },
+      "context": "fn http_config(listen: SocketAddr) -> pnpr_config::HttpConfig {"
+     }
+    ]
+   }
+  ]
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "partial",
+  "goals": [
+   {
+    "goalId": "pg_077d811037c2ae30380dda57",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_required"
+   },
+   {
+    "goalId": "pg_e681a589d5580e48501fa983",
+    "authority": "author_claim",
+    "achievement": "partial",
+    "assurance": "evidence_assessed",
+    "implementation": "supports",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   },
+   {
+    "goalId": "pg_ec2ba8ee3a434a434b11aa37",
+    "authority": "author_claim",
+    "achievement": "partial",
+    "assurance": "evidence_assessed",
+    "implementation": "supports",
+    "testRelation": "unknown",
+    "execution": "not_required"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}

@@ -1,0 +1,270 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "authorReferences": [
+   {
+    "id": "gpsp_3_1",
+    "sourceUnitId": "gpsrc_0b137daf51d6c74ae0e04a6e",
+    "kind": "pr_body",
+    "start": 0,
+    "end": 366,
+    "textHash": "5806da82fd46e30b9bd5093956b1e09c5699168a5343e7d65e54bd5f8cf47d5e",
+    "excerpt": "`hashlib.sha1` may not be available in some FIPS builds that go beyond what FIPS requires into what it recommends. Apparently some RedHat containers do this. We",
+    "url": "https://github.com/pallets/itsdangerous/pull/378"
+   },
+   {
+    "id": "gpsp_1_2",
+    "sourceUnitId": "gpsrc_1a6c50d6ee9966e705f34f7c",
+    "kind": "linked_issue",
+    "start": 89,
+    "end": 486,
+    "textHash": "a9bea0944d578142823f9a56f97a91c8fce5227463fe242a6ddf64096bfb5af5",
+    "excerpt": "Some FIPS builds are going beyond the standard and disabling SHA-1 (rather than just strongly discouraging its use). ItsDangerous accesses `hashlib.sha1` on imp",
+    "url": "https://github.com/pallets/itsdangerous/issues/375"
+   }
+  ],
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "ko",
+  "headSha": "7f4dcf83a07bb3d53f4e0e65ef1b43327b4cca90",
+  "baseSha": "93ae366874bbd4f69d90495c45b2cd336387496c",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "SHA-1 기본값 접근 지연",
+     "evidenceRefs": [
+      "pe_564414809a1b19a940900148",
+      "pe_85ab1756a3cd14b72e1eeb96"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_5507d1233861c8e5af29d985",
+    "goalId": "pg_5507d1233861c8e5af29d985",
+    "purpose": "FIPS 빌드에서 import 시점의 hashlib.sha1 접근으로 실패하지 않도록 SHA-1 기본값 접근을 지연시키되, 기본값은 변경하지 않고 SHA-1로 유지한다.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_bafd7ac69d83abe11a1c9f6b",
+      "purpose": "import 시점에 hashlib.sha1을 즉시 접근하지 않도록 바꿔, SHA-1이 없는 FIPS 빌드에서도 import가 실패하지 않고 사용자가 사용 전에 기본값을 재정의할 수 있게 한다.",
+      "conditions": [
+       "기본값은 변경하지 않으며 SHA-1로 유지한다"
+      ],
+      "exceptions": []
+     }
+    ],
+    "implementation": "unknown",
+    "changeDescriptions": [
+     {
+      "text": "HEAD에서 HMACAlgorithm.default_digest_method와 관련 기본값 지점은 hashlib.sha1을 직접 평가하지 않고 _lazy_sha1 래퍼를 가리키며, 이 래퍼는 호출 시점에 hashlib.sha1을 호출한다.",
+      "evidenceRefs": [
+       "pe_564414809a1b19a940900148",
+       "pe_023a7ff1b25d16ba1d547e29"
+      ]
+     },
+     {
+      "text": "BASE에서는 같은 기본값 지점이 staticmethod(hashlib.sha1)로 직접 평가되어 SHA-1 접근이 정의 시점에 일어났다.",
+      "evidenceRefs": [
+       "pe_85ab1756a3cd14b72e1eeb96",
+       "pe_3ce138a319865290b1912509"
+      ]
+     },
+     {
+      "text": "HEAD의 기본 다이제스트는 여전히 hashlib.sha1을 호출하므로 기본값 자체는 SHA-1로 유지된다고 읽힌다.",
+      "evidenceRefs": [
+       "pe_564414809a1b19a940900148",
+       "pe_023a7ff1b25d16ba1d547e29"
+      ]
+     },
+     {
+      "text": "PR 본문은 기본값을 바꾸지 않는다고 하면서도 접근이 eager하게 바뀌었다고 기술해, 연결된 이슈의 지연 접근 요구와 시점 설명이 충돌하므로 작성자 의도 비교는 미해결이다.",
+      "evidenceRefs": [
+       "pe_564414809a1b19a940900148"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceConflicts": [
+     {
+      "memberId": "pc_bafd7ac69d83abe11a1c9f6b",
+      "prBodySpanId": "gpsp_3_1",
+      "linkedIssueSpanId": "gpsp_1_2",
+      "prBodyMeaning": "접근이 eager하게 바뀌어 import 시점에 실패한다고 설명한다",
+      "linkedIssueMeaning": "기본값 접근을 lazy하게 만들어 사용자가 재정의할 시간을 준다"
+     }
+    ],
+    "evidenceNotes": [
+     {
+      "kind": "test",
+      "explainsPointIndexes": [
+       0,
+       2
+      ],
+      "text": "HEAD 테스트는 첫 번째 unsigner의 digest_method가 _lazy_sha1과 같은지 확인하고, BASE 테스트는 같은 위치를 hashlib.sha1과 비교했다. 정적 단언이므로 실행 결과가 아니라 기본 비교 대상만 확인한다.",
+      "evidenceRefs": [
+       "pe_53a81cf102bf9bef5024469a",
+       "pe_d14bb3286003f1bae36ce415"
+      ]
+     }
+    ],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "FIPS 빌드에서 import가 실제로 성공하는지와 사용자가 기본값을 재설정할 수 있는지는 실행 환경 검증 범위 밖이다.",
+       "reason": "external_environment"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_564414809a1b19a940900148",
+     "pe_023a7ff1b25d16ba1d547e29",
+     "pe_85ab1756a3cd14b72e1eeb96",
+     "pe_3ce138a319865290b1912509",
+     "pe_53a81cf102bf9bef5024469a",
+     "pe_d14bb3286003f1bae36ce415"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "signer.py의 두 default_digest_method 기본값을 staticmethod(hashlib.sha1) 대신 staticmethod(_lazy_sha1)로 지정해 SHA-1 접근을 클래스 정의 시점에서 기본값 호출 시점으로 지연한다.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_564414809a1b19a940900148",
+       "pe_023a7ff1b25d16ba1d547e29",
+       "pe_85ab1756a3cd14b72e1eeb96",
+       "pe_3ce138a319865290b1912509"
+      ]
+     },
+     "notes": [
+      {
+       "text": "_lazy_sha1은 호출 시 hashlib.sha1(string)을 호출하므로 기본 다이제스트는 여전히 SHA-1이며 기본값 자체는 변경되지 않는다.",
+       "from": [
+        "change:0",
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_564414809a1b19a940900148",
+        "pe_023a7ff1b25d16ba1d547e29"
+       ]
+      },
+      {
+       "text": "test_serializer.py의 테스트는 첫 unsigner의 digest_method를 _lazy_sha1과 비교하는 정적 단언으로 바뀌었으며, 실행 결과는 이 근거에서 확인되지 않는다.",
+       "from": [
+        "note:0"
+       ],
+       "evidenceRefs": [
+        "pe_53a81cf102bf9bef5024469a",
+        "pe_d14bb3286003f1bae36ce415"
+       ]
+      },
+      {
+       "text": "_lazy_sha1 docstring은 FIPS 빌드에 SHA-1이 없으면 import와 기본값 사용이 실패할 수 있다고 설명하지만, 이 변경이 그 빌드에서 동작하는지는 근거에 없다.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_564414809a1b19a940900148",
+        "pe_023a7ff1b25d16ba1d547e29"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_564414809a1b19a940900148",
+    "path": "src/itsdangerous/signer.py",
+    "side": "head",
+    "revision": "7f4dcf83a07bb3d53f4e0e65ef1b43327b4cca90",
+    "startLine": 37,
+    "endLine": 57
+   },
+   {
+    "id": "pe_023a7ff1b25d16ba1d547e29",
+    "path": "src/itsdangerous/signer.py",
+    "side": "head",
+    "revision": "7f4dcf83a07bb3d53f4e0e65ef1b43327b4cca90",
+    "startLine": 117,
+    "endLine": 123
+   },
+   {
+    "id": "pe_53a81cf102bf9bef5024469a",
+    "path": "tests/test_itsdangerous/test_serializer.py",
+    "side": "head",
+    "revision": "7f4dcf83a07bb3d53f4e0e65ef1b43327b4cca90",
+    "startLine": 178,
+    "endLine": 184
+   },
+   {
+    "id": "pe_85ab1756a3cd14b72e1eeb96",
+    "path": "src/itsdangerous/signer.py",
+    "side": "base",
+    "revision": "93ae366874bbd4f69d90495c45b2cd336387496c",
+    "startLine": 37,
+    "endLine": 49
+   },
+   {
+    "id": "pe_3ce138a319865290b1912509",
+    "path": "src/itsdangerous/signer.py",
+    "side": "base",
+    "revision": "93ae366874bbd4f69d90495c45b2cd336387496c",
+    "startLine": 109,
+    "endLine": 115
+   },
+   {
+    "id": "pe_d14bb3286003f1bae36ce415",
+    "path": "tests/test_itsdangerous/test_serializer.py",
+    "side": "base",
+    "revision": "93ae366874bbd4f69d90495c45b2cd336387496c",
+    "startLine": 177,
+    "endLine": 183
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 19258,
+   "totalMs": 70423,
+   "input": 4363,
+   "output": 3719,
+   "reasoning": null
+  }
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "unclear",
+  "goals": [
+   {
+    "goalId": "pg_5507d1233861c8e5af29d985",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_ambiguous"
+ ]
+}

@@ -1,0 +1,276 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "ko",
+  "headSha": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+  "baseSha": "c5a23b071eab9d62bd1f350f06de043e14008e38",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "루트 Taskfile의 override 자동 로드",
+     "evidenceRefs": [
+      "pe_18524d9a0e157152fbb6b432",
+      "pe_ce75720023a01861f85e7ded",
+      "pe_4cb35dde718adcba4113e02d",
+      "pe_5cfa47983bc2372aa8174d83"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_98232a9a6df611ca51ec07c7",
+    "goalId": "pg_98232a9a6df611ca51ec07c7",
+    "purpose": "Task가 루트 Taskfile을 직접 발견한 경우 같은 디렉터리의 Taskfile.override.yml을 자동으로 로드하고, --taskfile 지정, include, remote, stdin Taskfile에서는 로드하지 않아야 한다.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_ea0565f5928133ba8974d1c2",
+      "purpose": "Task가 루트 Taskfile을 직접 발견하면 같은 위치의 선택적 Taskfile.override.yml을 자동으로 함께 로드한다. vars와 env는 키별로 병합하며 override 값이 우선한다. dotenv 파일은 먼저 읽는다. includes는 추가만 가능하고 재정의할 수 없다. tasks는 항목 단위로 통째로 추가되거나 교체된다. output, method, run, interval, set, shopt, use_gitignore 등 다른 설정은 메인 설정을 대체한다. silent는 거부된다. override의 version은 메인 Taskfile과 메이저 버전이 같아야 하며 더 최신이면 안 된다.",
+      "conditions": [
+       "Task가 루트 Taskfile을 직접 발견한 경우"
+      ],
+      "exceptions": [
+       "--taskfile로 파일을 지정한 경우 override를 건너뜀",
+       "included, remote, stdin Taskfile에서는 override를 로드하지 않음"
+      ]
+     }
+    ],
+    "implementation": "unknown",
+    "claimFit": {
+     "version": 1,
+     "status": "core_supported",
+     "conditions": [
+      {
+       "text": "Task가 루트 Taskfile을 직접 발견한 경우",
+       "kind": "condition",
+       "state": "confirmed"
+      },
+      {
+       "text": "--taskfile로 파일을 지정한 경우 override를 건너뜀",
+       "kind": "exception",
+       "state": "confirmed"
+      },
+      {
+       "text": "included, remote, stdin Taskfile에서는 override를 로드하지 않음",
+       "kind": "exception",
+       "state": "open"
+      }
+     ]
+    },
+    "changeDescriptions": [
+     {
+      "text": "Setup은 엔트리포인트가 비어 있거나 디렉터리이면 자동 override를 켜고, 이 값을 readTaskfile을 거쳐 Reader 옵션으로 전달한다. 기준 리비전에는 이 자동 override 경로가 없었다.",
+      "evidenceRefs": [
+       "pe_18524d9a0e157152fbb6b432",
+       "pe_ce75720023a01861f85e7ded",
+       "pe_5da5a945557c71045dcd4800"
+      ]
+     },
+     {
+      "text": "루트 노드(Parent가 nil인 FileNode)이고 자동 override가 켜진 경우에만 같은 디렉터리에서 Taskfile.override.yml 계열 파일을 읽어 루트 Taskfile에 병합한다.",
+      "evidenceRefs": [
+       "pe_4cb35dde718adcba4113e02d",
+       "pe_5cfa47983bc2372aa8174d83"
+      ]
+     },
+     {
+      "text": "--taskfile 등으로 파일 경로가 지정된 경우 discoversTaskfile이 false를 반환해 override 자동 로드가 꺼진다는 점은 코드에서 확인되지만, 실제 CLI 플래그가 Entrypoint로 매핑되는 경로는 이 인용 범위 밖이라 확정하지 않는다.",
+      "evidenceRefs": [
+       "pe_5da5a945557c71045dcd4800",
+       "pe_18524d9a0e157152fbb6b432"
+      ]
+     },
+     {
+      "text": "included Taskfile은 Parent가 있어 loadsOverride에서 제외되므로 override를 로드하지 않는다.",
+      "evidenceRefs": [
+       "pe_5cfa47983bc2372aa8174d83",
+       "pe_088d7f08cd2b79d492fe002d"
+      ]
+     },
+     {
+      "text": "remote 및 stdin Taskfile이 override를 로드하지 않는다는 부분은 확인되지 않았다. loadsOverride는 FileNode 타입만 검사하지만 remote, stdin 노드의 타입과 위치 처리 코드는 수집되지 않았고, options.go의 주석은 동작 증거가 아니다.",
+      "evidenceRefs": [
+       "pe_5cfa47983bc2372aa8174d83",
+       "pe_96cfdbacde44bcf388c4df0b"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "checkFocus": {
+     "text": "included, remote, stdin Taskfile에서는 override를 로드하지 않음",
+     "kind": "exception"
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_18524d9a0e157152fbb6b432",
+     "pe_ce75720023a01861f85e7ded",
+     "pe_4cb35dde718adcba4113e02d",
+     "pe_5cfa47983bc2372aa8174d83",
+     "pe_5da5a945557c71045dcd4800",
+     "pe_088d7f08cd2b79d492fe002d",
+     "pe_96cfdbacde44bcf388c4df0b"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "Entrypoint가 비어 있거나 디렉터리이고 루트 Taskfile을 Task가 직접 찾은 경우, 같은 디렉터리의 Taskfile.override.yml 계열 파일을 읽어 루트 Taskfile에 병합하는 자동 로드를 추가한다.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_18524d9a0e157152fbb6b432",
+       "pe_ce75720023a01861f85e7ded",
+       "pe_5da5a945557c71045dcd4800",
+       "pe_4cb35dde718adcba4113e02d",
+       "pe_5cfa47983bc2372aa8174d83"
+      ]
+     },
+     "notes": [
+      {
+       "text": "included Taskfile은 Parent가 있어 자동 로드 대상에서 제외된다. remote·stdin Taskfile의 제외는 이 인용 범위에서 확인되지 않았다.",
+       "from": [
+        "change:3",
+        "change:4"
+       ],
+       "evidenceRefs": [
+        "pe_5cfa47983bc2372aa8174d83",
+        "pe_088d7f08cd2b79d492fe002d",
+        "pe_96cfdbacde44bcf388c4df0b"
+       ]
+      },
+      {
+       "text": "override 파일은 Taskfile.override.yml, taskfile.override.yml, Taskfile.override.yaml, taskfile.override.yaml 순서로 찾아 처음 존재하는 파일 하나만 읽으며, version·output·method·includes·set·shopt·vars·env·dotenv·tasks·run·interval·use_gitignore 외 필드는 디코드 오류로 거부한다.",
+       "from": [
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_4cb35dde718adcba4113e02d",
+        "pe_5cfa47983bc2372aa8174d83"
+       ]
+      },
+      {
+       "text": "--taskfile 등 파일 경로가 지정되면 discoversTaskfile이 false를 반환해 자동 로드가 꺼지는 코드 경로는 확인됐지만, CLI 플래그가 Entrypoint로 매핑되는지는 이 인용 범위 밖이라 확정하지 않는다.",
+       "from": [
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_5da5a945557c71045dcd4800",
+        "pe_18524d9a0e157152fbb6b432"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_5cfa47983bc2372aa8174d83",
+    "path": "taskfile/override.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 1,
+    "endLine": 66
+   },
+   {
+    "id": "pe_4cb35dde718adcba4113e02d",
+    "path": "taskfile/reader.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 160,
+    "endLine": 170
+   },
+   {
+    "id": "pe_18524d9a0e157152fbb6b432",
+    "path": "setup.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 25,
+    "endLine": 99
+   },
+   {
+    "id": "pe_96cfdbacde44bcf388c4df0b",
+    "path": "taskfile/options.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 2,
+    "endLine": 21
+   },
+   {
+    "id": "pe_5da5a945557c71045dcd4800",
+    "path": "setup.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 54,
+    "endLine": 69
+   },
+   {
+    "id": "pe_088d7f08cd2b79d492fe002d",
+    "path": "taskfile/reader.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 155,
+    "endLine": 172
+   },
+   {
+    "id": "pe_ce75720023a01861f85e7ded",
+    "path": "setup.go",
+    "side": "head",
+    "revision": "4c3ac2892be9b41066a4278d8bcc225883f3f283",
+    "startLine": 25,
+    "endLine": 40
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 28970,
+   "totalMs": 84556,
+   "input": 7059,
+   "output": 5872,
+   "reasoning": null
+  }
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "unclear",
+  "goals": [
+   {
+    "goalId": "pg_98232a9a6df611ca51ec07c7",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "localization_metadata_budget",
+   "patch_unavailable",
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "localization_metadata_budget",
+  "patch_unavailable",
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}

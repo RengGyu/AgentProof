@@ -1,0 +1,514 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "en",
+  "headSha": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+  "baseSha": "72436fc6bb2762a74147160ce369c0500a44bc88",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "Configurable upstream tarball size cap",
+     "evidenceRefs": [
+      "pe_677c4cdcc989b18f64221a2b",
+      "pe_338a97de7223a74c5febf1db",
+      "pe_ab56bed7baa8d209b849fcf4"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_44c3f6c43ea4d1798c20e5e4",
+    "goalId": "pg_44c3f6c43ea4d1798c20e5e4",
+    "purpose": "Make the upstream tarball size cap a config key maxTarballSize, keep the default at 100 MiB, and refuse zero.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_188f7658d6eb85b380b168d9",
+      "purpose": "pnpr reads an upstream tarball size cap from a top-level maxTarballSize config key, accepting the same byte sizes as cache.maxSize (such as 256MiB, 1GB, or a bare byte count), and uses that cap at every upstream tarball streaming path in place of the former hard-coded 100 MiB constant.",
+      "conditions": [
+       "The config file does not set maxTarballSize, in which case the cap defaults to 100 MiB."
+      ],
+      "exceptions": [
+       "Zero is refused as a value for maxTarballSize.",
+       "The publish body cap and the staged archive upload limit stay at 100 MiB and are not controlled by maxTarballSize.",
+       "The setting applies only to tarballs fetched from an upstream registry."
+      ]
+     }
+    ],
+    "implementation": "unknown",
+    "claimFit": {
+     "version": 1,
+     "status": "core_supported",
+     "conditions": [
+      {
+       "text": "The config file does not set maxTarballSize, in which case the cap defaults to 100 MiB.",
+       "kind": "condition",
+       "state": "confirmed"
+      },
+      {
+       "text": "Zero is refused as a value for maxTarballSize.",
+       "kind": "exception",
+       "state": "confirmed"
+      },
+      {
+       "text": "The publish body cap and the staged archive upload limit stay at 100 MiB and are not controlled by maxTarballSize.",
+       "kind": "exception",
+       "state": "open"
+      },
+      {
+       "text": "The setting applies only to tarballs fetched from an upstream registry.",
+       "kind": "exception",
+       "state": "confirmed"
+      }
+     ]
+    },
+    "changeDescriptions": [
+     {
+      "text": "The head reads a top-level maxTarballSize key into HttpConfig::max_tarball_bytes. An unset key falls back to the 100 MiB default, and a zero value is refused with an error.",
+      "evidenceRefs": [
+       "pe_60b0f00bd31ded6e48224916",
+       "pe_338a97de7223a74c5febf1db",
+       "pe_677c4cdcc989b18f64221a2b",
+       "pe_2c0b5b92fccd0b2ae8f07fed",
+       "pe_3c4f164bf0b89d9ceac12777"
+      ]
+     },
+     {
+      "text": "The configured value is passed to the upstream tarball paths in place of the former MAX_TARBALL_BYTES constant: cached and uncached npm tarballs, the SHA-512 backfill, registry revisions and the ecosystem artifact proxy.",
+      "evidenceRefs": [
+       "pe_ab56bed7baa8d209b849fcf4",
+       "pe_8ddea0866c489af0e21c6406",
+       "pe_57a377b247668401f7476421",
+       "pe_146726f3af24d5057a63362a",
+       "pe_79c908a794d973f445f09949"
+      ]
+     },
+     {
+      "text": "In head, the publish body cap is a separate 100 MiB constant that no longer uses the tarball setting, while in base it was derived from the tarball constant. The staged archive upload limit was not read, so that part remains unconfirmed.",
+      "evidenceRefs": [
+       "pe_51d206305fcfe447e2cf3b9f",
+       "pe_ccec2a16646b71d820a81aa4"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "checkFocus": {
+     "text": "The publish body cap and the staged archive upload limit stay at 100 MiB and are not controlled by maxTarballSize.",
+     "kind": "exception"
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "That a pnpm install of onnxruntime-node through pnpr succeeds after the cap is raised.",
+       "reason": "external_environment"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_60b0f00bd31ded6e48224916",
+     "pe_338a97de7223a74c5febf1db",
+     "pe_677c4cdcc989b18f64221a2b",
+     "pe_2c0b5b92fccd0b2ae8f07fed",
+     "pe_3c4f164bf0b89d9ceac12777",
+     "pe_ab56bed7baa8d209b849fcf4",
+     "pe_8ddea0866c489af0e21c6406",
+     "pe_57a377b247668401f7476421",
+     "pe_146726f3af24d5057a63362a",
+     "pe_79c908a794d973f445f09949",
+     "pe_51d206305fcfe447e2cf3b9f",
+     "pe_ccec2a16646b71d820a81aa4"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "Upstream tarball size cap is now set by a top-level maxTarballSize config key, defaulting to 100 MiB and refusing zero.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_60b0f00bd31ded6e48224916",
+       "pe_338a97de7223a74c5febf1db",
+       "pe_677c4cdcc989b18f64221a2b",
+       "pe_2c0b5b92fccd0b2ae8f07fed",
+       "pe_3c4f164bf0b89d9ceac12777",
+       "pe_ab56bed7baa8d209b849fcf4",
+       "pe_8ddea0866c489af0e21c6406",
+       "pe_57a377b247668401f7476421",
+       "pe_146726f3af24d5057a63362a",
+       "pe_79c908a794d973f445f09949"
+      ]
+     },
+     "notes": [
+      {
+       "text": "The cap applies only to tarballs fetched from an upstream registry.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_60b0f00bd31ded6e48224916",
+        "pe_338a97de7223a74c5febf1db",
+        "pe_677c4cdcc989b18f64221a2b",
+        "pe_2c0b5b92fccd0b2ae8f07fed",
+        "pe_3c4f164bf0b89d9ceac12777"
+       ]
+      },
+      {
+       "text": "The publish body cap is now a separate fixed 100 MiB constant that does not use this setting.",
+       "from": [
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_51d206305fcfe447e2cf3b9f",
+        "pe_ccec2a16646b71d820a81aa4"
+       ]
+      },
+      {
+       "text": "The value is stored in HttpConfig::max_tarball_bytes and used by cached and uncached npm tarball downloads, the SHA-512 computing download, registry revision tarballs and the ecosystem artifact proxy, replacing the former MAX_TARBALL_BYTES constant.",
+       "from": [
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_ab56bed7baa8d209b849fcf4",
+        "pe_8ddea0866c489af0e21c6406",
+        "pe_57a377b247668401f7476421",
+        "pe_146726f3af24d5057a63362a",
+        "pe_79c908a794d973f445f09949"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "changeSummary": {
+     "text": "Reject byte sizes at or above 2^64",
+     "evidenceRefs": [
+      "pe_12af16cbbbc76e60bc8884a3"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_7a779e26f254358d4283b7cc",
+    "goalId": "pg_7a779e26f254358d4283b7cc",
+    "purpose": "parse_byte_size must refuse a size whose computed total is 2^64 or more, so that such a size is not saturated to u64::MAX.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_1717908bd6d3be26c258fcda",
+      "purpose": "parse_byte_size rejects a size that rounds to 2^64 or more with an error, instead of saturating to u64::MAX and effectively disabling the limit.",
+      "conditions": [],
+      "exceptions": []
+     }
+    ],
+    "implementation": "supports",
+    "changeDescriptions": [
+     {
+      "text": "In the head revision, parse_byte_size returns None when the computed total is negative or at least u64::MAX as f64, which is 2^64. The comment states that this bound is the reason for the check, so a size at the 2^64 boundary is refused instead of being converted to a u64 value.",
+      "evidenceRefs": [
+       "pe_12af16cbbbc76e60bc8884a3"
+      ]
+     },
+     {
+      "text": "The maxTarballSize loader maps a refused parse to an InvalidConfig error whose reason names maxTarballSize, so the refused 2^64 value surfaces as a config error naming that key.",
+      "evidenceRefs": [
+       "pe_677c4cdcc989b18f64221a2b"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [
+      {
+       "text": "The byte-size parser tests cover the 2^64 boundary.",
+       "implementation": "unknown",
+       "evidenceRefs": []
+      }
+     ],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_12af16cbbbc76e60bc8884a3",
+     "pe_677c4cdcc989b18f64221a2b"
+    ],
+    "counterEvidenceRefs": [],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "parse_byte_size now refuses a computed size of 2^64 or more by returning no value, instead of saturating it to u64::MAX.",
+      "from": [
+       "change:0"
+      ],
+      "evidenceRefs": [
+       "pe_12af16cbbbc76e60bc8884a3"
+      ]
+     },
+     "notes": [
+      {
+       "text": "maxTarballSize loading reports such a refused size as an InvalidConfig error that names the key.",
+       "from": [
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_677c4cdcc989b18f64221a2b"
+       ]
+      },
+      {
+       "text": "The 2^64 boundary test requested for the byte-size parser is not among the cited changes, so that requirement is unresolved.",
+       "from": [
+        "change:0"
+       ],
+       "evidenceRefs": [
+        "pe_12af16cbbbc76e60bc8884a3"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_60b0f00bd31ded6e48224916",
+    "path": "pnpr/crates/config/src/config_file.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 221,
+    "endLine": 230
+   },
+   {
+    "id": "pe_338a97de7223a74c5febf1db",
+    "path": "pnpr/crates/config/src/lib.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 220,
+    "endLine": 231
+   },
+   {
+    "id": "pe_677c4cdcc989b18f64221a2b",
+    "path": "pnpr/crates/config/src/loading.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 311,
+    "endLine": 347
+   },
+   {
+    "id": "pe_ab56bed7baa8d209b849fcf4",
+    "path": "pnpr/crates/pnpr/src/server/upstream_tarballs.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 267,
+    "endLine": 279
+   },
+   {
+    "id": "pe_8ddea0866c489af0e21c6406",
+    "path": "pnpr/crates/pnpr/src/server/upstream_tarballs.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 303,
+    "endLine": 323
+   },
+   {
+    "id": "pe_12af16cbbbc76e60bc8884a3",
+    "path": "pnpr/crates/config/src/byte_size.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 77,
+    "endLine": 84
+   },
+   {
+    "id": "pe_2c0b5b92fccd0b2ae8f07fed",
+    "path": "pnpr/crates/config/src/lib.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 220,
+    "endLine": 249
+   },
+   {
+    "id": "pe_3c4f164bf0b89d9ceac12777",
+    "path": "pnpr/crates/config/src/loading.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 293,
+    "endLine": 347
+   },
+   {
+    "id": "pe_51d206305fcfe447e2cf3b9f",
+    "path": "pnpr/crates/pnpr/src/server.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 218,
+    "endLine": 267
+   },
+   {
+    "id": "pe_57a377b247668401f7476421",
+    "path": "pnpr/crates/pnpr/src/server/upstream_integrity.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 219,
+    "endLine": 229
+   },
+   {
+    "id": "pe_146726f3af24d5057a63362a",
+    "path": "pnpr/crates/pnpr/src/server/revision_tarballs.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 206,
+    "endLine": 217
+   },
+   {
+    "id": "pe_79c908a794d973f445f09949",
+    "path": "pnpr/crates/pnpr/src/server/ecosystem.rs",
+    "side": "head",
+    "revision": "d3aedcae0493ec667ffcb949db17c310ab3f877e",
+    "startLine": 263,
+    "endLine": 284
+   },
+   {
+    "id": "pe_ccec2a16646b71d820a81aa4",
+    "path": "pnpr/crates/pnpr/src/server.rs",
+    "side": "base",
+    "revision": "72436fc6bb2762a74147160ce369c0500a44bc88",
+    "startLine": 218,
+    "endLine": 234
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 22393,
+   "totalMs": 100059,
+   "input": 9292,
+   "output": 4826,
+   "reasoning": null
+  },
+  "unreadChanges": [
+   {
+    "path": "pnpr/crates/config/src/byte_size/tests.rs",
+    "source": "diff_and_source_collection",
+    "reason": "no_acquired_hunk_overlap",
+    "confidence": "high",
+    "hunks": [
+     {
+      "id": "ph_3d6884a1a703e653086a272e",
+      "before": {
+       "startLine": 27,
+       "endLine": 32
+      },
+      "after": {
+       "startLine": 27,
+       "endLine": 40
+      },
+      "context": "fn parse_byte_size_rejects_invalid_values() {"
+     }
+    ]
+   },
+   {
+    "path": "pnpr/crates/pnpr-fixtures/src/presets.rs",
+    "source": "diff_and_source_collection",
+    "reason": "no_acquired_hunk_overlap",
+    "confidence": "high",
+    "hunks": [
+     {
+      "id": "ph_26c9ad9c5946db2041320799",
+      "before": {
+       "startLine": 187,
+       "endLine": 192
+      },
+      "after": {
+       "startLine": 187,
+       "endLine": 193
+      },
+      "context": "fn http_config(listen: SocketAddr) -> pnpr_config::HttpConfig {"
+     }
+    ]
+   },
+   {
+    "path": "pnpr/crates/pnpr/src/server/staged_archives.rs",
+    "source": "diff_and_source_collection",
+    "reason": "no_acquired_hunk_overlap",
+    "confidence": "high",
+    "hunks": [
+     {
+      "id": "ph_a459cb98814ff7c0d23908c7",
+      "before": {
+       "startLine": 14,
+       "endLine": 21
+      },
+      "after": {
+       "startLine": 14,
+       "endLine": 21
+      }
+     },
+     {
+      "id": "ph_2c1e0c53e4edb5a8315f1ee9",
+      "before": {
+       "startLine": 238,
+       "endLine": 245
+      },
+      "after": {
+       "startLine": 238,
+       "endLine": 246
+      },
+      "context": "fn receive_deadline(size: u64) -> std::time::Duration {"
+     },
+     {
+      "id": "ph_d5a5501e5b638b1b8f4f3f7f",
+      "before": {
+       "startLine": 250,
+       "endLine": 258
+      },
+      "after": {
+       "startLine": 251,
+       "endLine": 259
+      },
+      "context": "fn declared_size(headers: &HeaderMap) -> Result<u64, RegistryError> {"
+     }
+    ]
+   }
+  ]
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "partial",
+  "goals": [
+   {
+    "goalId": "pg_44c3f6c43ea4d1798c20e5e4",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   },
+   {
+    "goalId": "pg_7a779e26f254358d4283b7cc",
+    "authority": "author_claim",
+    "achievement": "partial",
+    "assurance": "evidence_assessed",
+    "implementation": "supports",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}

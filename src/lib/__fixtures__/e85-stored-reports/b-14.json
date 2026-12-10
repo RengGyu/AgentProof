@@ -1,0 +1,416 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "en",
+  "headSha": "a25c62c7829eea8e59ef4216741e1edf707298be",
+  "baseSha": "aec38089147ae38264668843fa6126022c56a0e4",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "Warn and record storage_error when token refresh storage fails",
+     "evidenceRefs": [
+      "pe_d2e9e729a234e8ce67275f01",
+      "pe_a94d56f8254dce157dc80a2b",
+      "pe_23c6264097b6969bd91de39c",
+      "pe_e45b33f1d969ebb03080b0f7"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_bb01e671817118713b0c9c5c",
+    "goalId": "pg_bb01e671817118713b0c9c5c",
+    "purpose": "When gh cannot store a renewed credential or remove a rejected one, the token refresh makes the failure visible: a warning is printed and a storage_error telemetry dimension is recorded.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_5a05d57e243d630f0c033ef9",
+      "purpose": "A warning is printed on stderr, routed through AuthConfig.Warnings(), that names the storage error, points to `gh auth login`, and hints that a sandbox may be blocking writes to the system keyring or gh's configuration directory, for each failure to store the renewed credential or to remove a rejected credential.",
+      "conditions": [
+       "Applies only when storing the renewed credential or removing a rejected credential fails",
+       "The refresh still returns the same credential, status and error, and exit codes and stdout remain unchanged"
+      ],
+      "exceptions": []
+     }
+    ],
+    "implementation": "unknown",
+    "claimFit": {
+     "version": 1,
+     "status": "core_supported",
+     "conditions": [
+      {
+       "text": "Applies only when storing the renewed credential or removing a rejected credential fails",
+       "kind": "condition",
+       "state": "confirmed"
+      },
+      {
+       "text": "The refresh still returns the same credential, status and error, and exit codes and stdout remain unchanged",
+       "kind": "condition",
+       "state": "open"
+      }
+     ]
+    },
+    "changeDescriptions": [
+     {
+      "text": "When storing a renewed credential fails, the persist failure branch of refreshCredentialForUser now sets storage_error from the error kind and adds a warning naming the error, pointing to gh auth login, with a sandbox hint. The base revision had no such warning on this branch.",
+      "evidenceRefs": [
+       "pe_d2e9e729a234e8ce67275f01",
+       "pe_23c6264097b6969bd91de39c"
+      ]
+     },
+     {
+      "text": "When removing a rejected credential fails, removeRejectedCredential sets the outcome to rejected_remove_failed, sets storage_error, and adds a warning. The warning is added in the same failure branch, so every reported rejected_remove_failed outcome also carries the warning.",
+      "evidenceRefs": [
+       "pe_a94d56f8254dce157dc80a2b",
+       "pe_2ab328412bf014a332b11e39"
+      ]
+     },
+     {
+      "text": "In the base revision, removal errors were discarded by the caller and only the write error was returned, with no warning and no storage error classification. The base persist failure branch returned an error without adding a warning.",
+      "evidenceRefs": [
+       "pe_5795b79cfd8fc6789763b9f3",
+       "pe_7f21514ca8ce930a3e7e1e01",
+       "pe_7a64fde64152636c2fa8b3eb"
+      ]
+     },
+     {
+      "text": "The storage_error dimension of the auth_token_refresh event takes the values none, error or timeout, and recordRefreshAttempt sends it with the other refresh dimensions. Timeouts are detected by the keyring TimeoutError type.",
+      "evidenceRefs": [
+       "pe_5a31f955bd9d03ae54675d9b",
+       "pe_e45b33f1d969ebb03080b0f7"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "checkFocus": {
+     "text": "The refresh still returns the same credential, status and error, and exit codes and stdout remain unchanged",
+     "kind": "condition"
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "Whether a misbehaving keyring prompts or waits for the 60 second keyring timeout during the extra re-read is an external environment effect and is not verified here.",
+       "reason": "external_environment"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_d2e9e729a234e8ce67275f01",
+     "pe_a94d56f8254dce157dc80a2b",
+     "pe_23c6264097b6969bd91de39c",
+     "pe_e45b33f1d969ebb03080b0f7",
+     "pe_5795b79cfd8fc6789763b9f3",
+     "pe_7f21514ca8ce930a3e7e1e01",
+     "pe_2ab328412bf014a332b11e39",
+     "pe_7a64fde64152636c2fa8b3eb",
+     "pe_5a31f955bd9d03ae54675d9b"
+    ],
+    "counterEvidenceRefs": []
+   },
+   {
+    "changeSummary": {
+     "text": "Report keyring removal failures accurately",
+     "evidenceRefs": [
+      "pe_a94d56f8254dce157dc80a2b",
+      "pe_2ab328412bf014a332b11e39",
+      "pe_d144105a53ac228c8878a428",
+      "pe_57f7d8ddd2408548d99d9447"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_abdb425aec0d2736b60f40e4",
+    "goalId": "pg_abdb425aec0d2736b60f40e4",
+    "purpose": "For a credential read from the keyring, report a rejected-credential removal failure accurately, trusting keyring delete errors and verifying successful deletes by re-reading.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_2fbbfaa053105a1f4ae3137d",
+      "purpose": "A failed removal of a rejected credential is reported as rejected_remove_failed. For a credential read from the keyring, a delete error is trusted unless the secret was not found, and a successful delete is confirmed only when a re-read finds no secret; internal/keyring.Delete returns the package's ErrNotFound for a missing secret, matching Get.",
+      "conditions": [
+       "Applies to a credential that was read from the keyring"
+      ],
+      "exceptions": [
+       "Keyring errors remain ignored for plaintext credentials and for the non-expiring slot, as before",
+       "A removal failure does not return an error to the refresh"
+      ]
+     }
+    ],
+    "implementation": "unknown",
+    "claimFit": {
+     "version": 1,
+     "status": "core_supported",
+     "conditions": [
+      {
+       "text": "Applies to a credential that was read from the keyring",
+       "kind": "condition",
+       "state": "confirmed"
+      },
+      {
+       "text": "Keyring errors remain ignored for plaintext credentials and for the non-expiring slot, as before",
+       "kind": "exception",
+       "state": "open"
+      },
+      {
+       "text": "A removal failure does not return an error to the refresh",
+       "kind": "exception",
+       "state": "confirmed"
+      }
+     ]
+    },
+    "changeDescriptions": [
+     {
+      "text": "For a credential read from the keyring, removeCredentialForUser keeps a keyring delete error unless it is ErrNotFound, and a successful delete is verified by re-reading the keyring; only a re-read returning ErrNotFound confirms removal, while any other re-read error, including a timeout, makes the removal fail.",
+      "evidenceRefs": [
+       "pe_a94d56f8254dce157dc80a2b",
+       "pe_2ab328412bf014a332b11e39"
+      ]
+     },
+     {
+      "text": "keyring.Delete now returns the package's ErrNotFound for a missing secret, matching Get, which lets the removal distinguish an already-missing record from a failed delete.",
+      "evidenceRefs": [
+       "pe_d144105a53ac228c8878a428",
+       "pe_57f7d8ddd2408548d99d9447"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "checkFocus": {
+     "text": "Keyring errors remain ignored for plaintext credentials and for the non-expiring slot, as before",
+     "kind": "exception"
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "The PR states that a dismissed Secret Service prompt reports success upstream in go-keyring (zalando/go-keyring#161), which depends on the external keyring environment and is not established by the source here.",
+       "reason": "external_environment"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_a94d56f8254dce157dc80a2b",
+     "pe_2ab328412bf014a332b11e39",
+     "pe_d144105a53ac228c8878a428",
+     "pe_57f7d8ddd2408548d99d9447"
+    ],
+    "counterEvidenceRefs": []
+   },
+   {
+    "changeSummary": {
+     "text": "Add storage_error telemetry and report failed removals",
+     "evidenceRefs": [
+      "pe_5a31f955bd9d03ae54675d9b",
+      "pe_23c6264097b6969bd91de39c",
+      "pe_e45b33f1d969ebb03080b0f7",
+      "pe_a94d56f8254dce157dc80a2b"
+     ]
+    },
+    "scopeNotes": [
+     {
+      "text": "The storage_error value is recorded only in auth_token_refresh events that recordRefreshAttempt sends; it sends nothing when no telemetry recorder is set or when the host is a GitHub Enterprise Server host.",
+      "evidenceRefs": [
+       "pe_23c6264097b6969bd91de39c"
+      ]
+     }
+    ],
+    "clauseId": "pc_44330923da3faa5c93c02563",
+    "goalId": "pg_44330923da3faa5c93c02563",
+    "purpose": "Record a storage_error telemetry dimension for credential storage failures and report failed removals as rejected_remove_failed.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_5d4e909bda4b0f2ee0af0a11",
+      "purpose": "The auth_token_refresh telemetry event includes a storage_error dimension whose value is none, error or timeout, and carries no error text.",
+      "conditions": [],
+      "exceptions": []
+     }
+    ],
+    "implementation": "supports",
+    "changeDescriptions": [
+     {
+      "text": "The auth_token_refresh event gains a storage_error dimension whose values are none, error or timeout. refreshStorageErrorKind maps a nil error to none, a *keyring.TimeoutError to timeout, and any other error to error. The dimension is set from persist failures and from rejected-credential removal failures, and it is never assigned the underlying error text.",
+      "evidenceRefs": [
+       "pe_5a31f955bd9d03ae54675d9b",
+       "pe_23c6264097b6969bd91de39c",
+       "pe_e45b33f1d969ebb03080b0f7"
+      ]
+     },
+     {
+      "text": "In the head revision, removeRejectedCredential reports rejected_remove_failed for any error returned by removeCredentialForUser, and rejected_removed only when that call returns nil. In the base revision, removeCredentialForUser ignored keyring delete errors and returned only the config write error, so a keyring delete failure was reported as rejected_removed.",
+      "evidenceRefs": [
+       "pe_a94d56f8254dce157dc80a2b",
+       "pe_2ab328412bf014a332b11e39",
+       "pe_5795b79cfd8fc6789763b9f3",
+       "pe_7a64fde64152636c2fa8b3eb"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_5a31f955bd9d03ae54675d9b",
+     "pe_23c6264097b6969bd91de39c",
+     "pe_e45b33f1d969ebb03080b0f7",
+     "pe_a94d56f8254dce157dc80a2b",
+     "pe_5795b79cfd8fc6789763b9f3",
+     "pe_7a64fde64152636c2fa8b3eb",
+     "pe_2ab328412bf014a332b11e39"
+    ],
+    "counterEvidenceRefs": []
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_d2e9e729a234e8ce67275f01",
+    "path": "internal/config/refreshable.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 520,
+    "endLine": 570
+   },
+   {
+    "id": "pe_a94d56f8254dce157dc80a2b",
+    "path": "internal/config/refreshable.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 600,
+    "endLine": 664
+   },
+   {
+    "id": "pe_57f7d8ddd2408548d99d9447",
+    "path": "internal/keyring/keyring.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 67,
+    "endLine": 75
+   },
+   {
+    "id": "pe_5a31f955bd9d03ae54675d9b",
+    "path": "internal/config/refreshable_telemetry.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 67,
+    "endLine": 91
+   },
+   {
+    "id": "pe_23c6264097b6969bd91de39c",
+    "path": "internal/config/refreshable_telemetry.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 98,
+    "endLine": 150
+   },
+   {
+    "id": "pe_5795b79cfd8fc6789763b9f3",
+    "path": "internal/config/refreshable.go",
+    "side": "base",
+    "revision": "aec38089147ae38264668843fa6126022c56a0e4",
+    "startLine": 528,
+    "endLine": 541
+   },
+   {
+    "id": "pe_7f21514ca8ce930a3e7e1e01",
+    "path": "internal/config/refreshable.go",
+    "side": "base",
+    "revision": "aec38089147ae38264668843fa6126022c56a0e4",
+    "startLine": 547,
+    "endLine": 563
+   },
+   {
+    "id": "pe_7a64fde64152636c2fa8b3eb",
+    "path": "internal/config/refreshable.go",
+    "side": "base",
+    "revision": "aec38089147ae38264668843fa6126022c56a0e4",
+    "startLine": 599,
+    "endLine": 616
+   },
+   {
+    "id": "pe_2ab328412bf014a332b11e39",
+    "path": "internal/config/refreshable.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 527,
+    "endLine": 564
+   },
+   {
+    "id": "pe_d144105a53ac228c8878a428",
+    "path": "internal/keyring/keyring.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 58,
+    "endLine": 75
+   },
+   {
+    "id": "pe_e45b33f1d969ebb03080b0f7",
+    "path": "internal/config/refreshable_telemetry.go",
+    "side": "head",
+    "revision": "a25c62c7829eea8e59ef4216741e1edf707298be",
+    "startLine": 67,
+    "endLine": 120
+   }
+  ],
+  "completionFallbacks": [
+   {
+    "origin": "writer_cannot_write",
+    "reason": "writer_invalid"
+   }
+  ]
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "partial",
+  "goals": [
+   {
+    "goalId": "pg_bb01e671817118713b0c9c5c",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   },
+   {
+    "goalId": "pg_abdb425aec0d2736b60f40e4",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   },
+   {
+    "goalId": "pg_44330923da3faa5c93c02563",
+    "authority": "author_claim",
+    "achievement": "partial",
+    "assurance": "evidence_assessed",
+    "implementation": "supports",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}

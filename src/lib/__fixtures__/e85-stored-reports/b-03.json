@@ -1,0 +1,154 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "ko",
+  "headSha": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+  "baseSha": "798f9de6a0e24b8a1d59444384c9c7da37694ad4",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "중첩 HTML 테이블의 행과 셀 선택 범위 한정",
+     "evidenceRefs": [
+      "pe_ef4d06b4fb39d6cb467a8f6e",
+      "pe_b848973a8c621ac0d10a9fbd"
+     ]
+    },
+    "clauseId": "pc_61552fbb8e8b2b09e6184a4f",
+    "goalId": "pg_61552fbb8e8b2b09e6184a4f",
+    "purpose": "query web --as-table이 중첩 table의 tr, th, td를 바깥 table 결과에 섞지 않도록 행 선택은 현재 table과 그 thead, tbody 행 그룹으로, 셀 선택은 현재 행으로 한정하고, tfoot 행은 결과에서 제외하며, 내부 table은 자체 헤더로 독립 선택 가능해야 한다.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_4c815fce2487e371be3ca361",
+      "purpose": "query web --as-table이 HTML을 파싱할 때 현재 테이블과 그 thead·tbody 행 그룹에 속한 tr만 행 선택에 사용하고 tfoot 행은 결과에서 제외하며, 셀 선택은 현재 행으로 한정된다. 포함하는 셀은 중첩된 텍스트를 유지하고, 중첩 테이블은 자체 헤더로 여전히 독립 선택 가능하다.",
+      "conditions": [
+       "내부 테이블은 자체 헤더로 독립적으로 선택 가능한 상태를 유지한다"
+      ],
+      "exceptions": []
+     }
+    ],
+    "implementation": "unknown",
+    "changeDescriptions": [],
+    "testDescriptions": [],
+    "sampleConflict": {
+     "text": "PR 본문이 요구한 tfoot 행 제외와 달리 head의 TABLE_ROWS는 :is(thead, tbody, tfoot) 아래 tr을 포함하며, 같은 테스트는 tfoot 행의 4, 5, 6 값을 결과에 기대한다. 따라서 tfoot 행 제외 요구는 현재 head 소스와 충돌한다.",
+     "evidenceRefs": [
+      "pe_b848973a8c621ac0d10a9fbd",
+      "pe_2912f038008e9f1815c0af85"
+     ]
+    },
+    "evidenceRefs": [
+     "pe_983e21fbbfb0a6da4291b0a0",
+     "pe_ef4d06b4fb39d6cb467a8f6e",
+     "pe_75eefcb3af981cfed66d2264",
+     "pe_6aacc796b2bb0f9724ee29c4",
+     "pe_b848973a8c621ac0d10a9fbd",
+     "pe_2912f038008e9f1815c0af85",
+     "pe_d128016bf3fe0cbb70ece396"
+    ],
+    "counterEvidenceRefs": []
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_983e21fbbfb0a6da4291b0a0",
+    "path": "crates/nu_plugin_query/src/web_tables.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 55,
+    "endLine": 140
+   },
+   {
+    "id": "pe_ef4d06b4fb39d6cb467a8f6e",
+    "path": "crates/nu_plugin_query/src/web_tables.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 1,
+    "endLine": 20
+   },
+   {
+    "id": "pe_75eefcb3af981cfed66d2264",
+    "path": "crates/nu_plugin_query/src/query_web.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 686,
+    "endLine": 773
+   },
+   {
+    "id": "pe_d128016bf3fe0cbb70ece396",
+    "path": "crates/nu_plugin_query/src/web_tables.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 63,
+    "endLine": 70
+   },
+   {
+    "id": "pe_6aacc796b2bb0f9724ee29c4",
+    "path": "crates/nu_plugin_query/src/web_tables.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 131,
+    "endLine": 139
+   },
+   {
+    "id": "pe_b848973a8c621ac0d10a9fbd",
+    "path": "crates/nu_plugin_query/src/web_tables.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 4,
+    "endLine": 13
+   },
+   {
+    "id": "pe_2912f038008e9f1815c0af85",
+    "path": "crates/nu_plugin_query/src/query_web.rs",
+    "side": "head",
+    "revision": "e0e0dea9ee86ab49362eb90473ec44f82bbfe495",
+    "startLine": 688,
+    "endLine": 773
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 3885,
+   "totalMs": 73094,
+   "input": 2071,
+   "output": 254,
+   "reasoning": null
+  }
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "unclear",
+  "goals": [
+   {
+    "goalId": "pg_61552fbb8e8b2b09e6184a4f",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "purpose_interpretation_unavailable"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "purpose_interpretation_unavailable"
+ ]
+}

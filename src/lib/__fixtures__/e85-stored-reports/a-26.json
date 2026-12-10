@@ -1,0 +1,349 @@
+{
+ "purposeReview": {
+  "comparisonBasis": {
+   "version": 1,
+   "policy": "pr_body_first_v1",
+   "primaryKind": "pr_body"
+  },
+  "version": 1,
+  "flow": "explore_final_v1",
+  "locale": "en",
+  "headSha": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+  "baseSha": "e833551a77bd82455b1753b50f6f92e7b0a7d456",
+  "clauses": [
+   {
+    "changeSummary": {
+     "text": "Process-wide shared asyncio worker pool",
+     "evidenceRefs": [
+      "pe_7c6c35d6d79ea1808424e2d9",
+      "pe_d61e2ef9fdd451d97ef019a2",
+      "pe_e9249681ede061bd6ff35997"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_437ce3d60d5820ab0a55b9f7",
+    "goalId": "pg_437ce3d60d5820ab0a55b9f7",
+    "purpose": "Replace per-loop asyncio worker pools with a process-wide pool whose workers are reused across loops, retire after 10 idle seconds, carry per-job loop, context and cancellation scope, and are daemon threads.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_63cc07d9667f135e8ece83e7",
+      "purpose": "A single process-wide worker pool replaces the per-loop worker pools. Workers are reused across event loops and retire automatically after 10 idle seconds. Assignment and retirement share a lock. Each job carries its own event loop, context and cancellation scope, and idle workers retain no loop references. The pool is reset after fork. The change comes with tests in tests/, documentation in docs/, and a changelog fragment in changelog.d/.",
+      "conditions": [],
+      "exceptions": [
+       "Capacity limiters remain per event loop."
+      ]
+     }
+    ],
+    "implementation": "unknown",
+    "changeDescriptions": [
+     {
+      "text": "The head replaces per-loop worker state with a module-level WorkerThreadPool, so idle workers are shared across event loops; each queued job carries its loop from future.get_loop(), its context and its cancellation scope, and idle workers hold no loop reference in their fields.",
+      "evidenceRefs": [
+       "pe_7c6c35d6d79ea1808424e2d9",
+       "pe_e9249681ede061bd6ff35997"
+      ]
+     },
+     {
+      "text": "Idle workers retire after max_idle_time (10 seconds) under pool.lock, and assignment and retirement share that lock; the base per-loop idle_workers deque and its expiry pruning are no longer used on this path.",
+      "evidenceRefs": [
+       "pe_7c6c35d6d79ea1808424e2d9",
+       "pe_d61e2ef9fdd451d97ef019a2"
+      ]
+     },
+     {
+      "text": "The head creates AnyIO worker threads with daemon=False, so the requested daemon-thread behavior is contradicted by the current source.",
+      "evidenceRefs": [
+       "pe_d61e2ef9fdd451d97ef019a2"
+      ]
+     },
+     {
+      "text": "The per-loop limiter call site in run_sync is unchanged between base and head, but the inspected lines do not show how current_default_thread_limiter is scoped, so preservation of per-loop capacity limiters is unconfirmed.",
+      "evidenceRefs": [
+       "pe_e9249681ede061bd6ff35997",
+       "pe_1644dbff075554a06e6ecc22"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "evidenceNotes": [
+     {
+      "kind": "test",
+      "explainsPointIndexes": [
+       0
+      ],
+      "text": "The asyncio worker-pool test checks that closed event loops are not retained after run_sync calls on the shared pool.",
+      "evidenceRefs": [
+       "pe_27f4b1ed79d7440b82ab82a0"
+      ]
+     }
+    ],
+    "checkFocus": {
+     "text": "Capacity limiters remain per event loop.",
+     "kind": "exception"
+    },
+    "sampleConflict": {
+     "text": "The head creates AnyIO worker threads with daemon=False, so the requested daemon-thread behavior is contradicted by the current source.",
+     "evidenceRefs": [
+      "pe_d61e2ef9fdd451d97ef019a2"
+     ]
+    },
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": [
+      {
+       "text": "Whether abandoned worker threads actually allow or prevent interpreter exit at runtime",
+       "reason": "execution"
+      }
+     ]
+    },
+    "evidenceRefs": [
+     "pe_7c6c35d6d79ea1808424e2d9",
+     "pe_d61e2ef9fdd451d97ef019a2",
+     "pe_e9249681ede061bd6ff35997",
+     "pe_1644dbff075554a06e6ecc22",
+     "pe_e95b3778a338e18ba9ee81b8"
+    ],
+    "counterEvidenceRefs": [
+     "pe_d61e2ef9fdd451d97ef019a2"
+    ],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "Replaces per-loop asyncio worker pools with a process-wide WorkerThreadPool whose workers are reused across event loops, carry each job's loop, context and cancellation scope, and retire after 10 idle seconds under a shared lock.",
+      "from": [
+       "change:0",
+       "change:1"
+      ],
+      "evidenceRefs": [
+       "pe_7c6c35d6d79ea1808424e2d9",
+       "pe_e9249681ede061bd6ff35997",
+       "pe_d61e2ef9fdd451d97ef019a2"
+      ]
+     },
+     "notes": [
+      {
+       "text": "Workers are created with daemon=False, so the requested daemon-thread behavior is not implemented.",
+       "from": [
+        "change:2"
+       ],
+       "evidenceRefs": [
+        "pe_d61e2ef9fdd451d97ef019a2"
+       ]
+      },
+      {
+       "text": "The inspected lines do not confirm that per-loop capacity limiters are preserved.",
+       "from": [
+        "change:3"
+       ],
+       "evidenceRefs": [
+        "pe_e9249681ede061bd6ff35997",
+        "pe_1644dbff075554a06e6ecc22"
+       ]
+      },
+      {
+       "text": "A test checks that closed event loops are not retained after run_sync calls on the shared pool.",
+       "from": [
+        "note:0"
+       ],
+       "evidenceRefs": [
+        "pe_27f4b1ed79d7440b82ab82a0"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "changeSummary": {
+     "text": "Asyncio worker threads are daemon threads",
+     "evidenceRefs": [
+      "pe_d61e2ef9fdd451d97ef019a2",
+      "pe_50831153b76506f893d1271a"
+     ]
+    },
+    "scopeNotes": [],
+    "clauseId": "pc_bb4ea7b3ca6f3ad1dc8b5126",
+    "goalId": "pg_bb4ea7b3ca6f3ad1dc8b5126",
+    "purpose": "Workers are daemon threads so abandoned work does not prevent interpreter exit.",
+    "intentMembers": [
+     {
+      "clauseId": "pc_7f911e15748cb65807679d8e",
+      "purpose": "Worker threads of the shared pool are daemon threads, so abandoned work no longer prevents interpreter exit.",
+      "conditions": [],
+      "exceptions": []
+     }
+    ],
+    "implementation": "contradicts",
+    "changeDescriptions": [
+     {
+      "text": "At head, the pool's WorkerThread is constructed with daemon=False, so the requested daemon-thread behavior is not implemented for the asyncio worker threads.",
+      "evidenceRefs": [
+       "pe_d61e2ef9fdd451d97ef019a2"
+      ]
+     },
+     {
+      "text": "The head documentation also states that asyncio workers are non-daemon threads, which conflicts with the requested daemon-thread behavior; the document establishes its statement, not runtime behavior.",
+      "evidenceRefs": [
+       "pe_50831153b76506f893d1271a"
+      ]
+     }
+    ],
+    "testDescriptions": [],
+    "sourceAssessment": {
+     "version": 1,
+     "scope": "collected_source_at_snapshot",
+     "additionalRequirements": [],
+     "excludedClaims": []
+    },
+    "evidenceRefs": [
+     "pe_d61e2ef9fdd451d97ef019a2",
+     "pe_7c6c35d6d79ea1808424e2d9",
+     "pe_50831153b76506f893d1271a",
+     "pe_ecb3db6aa18b59af7b7664cf"
+    ],
+    "counterEvidenceRefs": [
+     "pe_d61e2ef9fdd451d97ef019a2",
+     "pe_7c6c35d6d79ea1808424e2d9",
+     "pe_50831153b76506f893d1271a"
+    ],
+    "readerRow": {
+     "version": 1,
+     "change": {
+      "text": "Asyncio worker threads are created with daemon=False, so the requested daemon-thread behavior is not implemented.",
+      "from": [
+       "change:0"
+      ],
+      "evidenceRefs": [
+       "pe_d61e2ef9fdd451d97ef019a2"
+      ]
+     },
+     "notes": [
+      {
+       "text": "The threads documentation states that asyncio workers are non-daemon threads, including for calls abandoned on cancellation.",
+       "from": [
+        "change:1"
+       ],
+       "evidenceRefs": [
+        "pe_50831153b76506f893d1271a"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "references": [
+   {
+    "id": "pe_7c6c35d6d79ea1808424e2d9",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 1065,
+    "endLine": 1240
+   },
+   {
+    "id": "pe_e9249681ede061bd6ff35997",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 2809,
+    "endLine": 2824
+   },
+   {
+    "id": "pe_27f4b1ed79d7440b82ab82a0",
+    "path": "tests/test_to_thread.py",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 787,
+    "endLine": 828
+   },
+   {
+    "id": "pe_e95b3778a338e18ba9ee81b8",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "base",
+    "revision": "e833551a77bd82455b1753b50f6f92e7b0a7d456",
+    "startLine": 1065,
+    "endLine": 1101
+   },
+   {
+    "id": "pe_1644dbff075554a06e6ecc22",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "base",
+    "revision": "e833551a77bd82455b1753b50f6f92e7b0a7d456",
+    "startLine": 2729,
+    "endLine": 2782
+   },
+   {
+    "id": "pe_d61e2ef9fdd451d97ef019a2",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 1065,
+    "endLine": 1149
+   },
+   {
+    "id": "pe_ecb3db6aa18b59af7b7664cf",
+    "path": "src/anyio/_backends/_asyncio.py",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 1155,
+    "endLine": 1240
+   },
+   {
+    "id": "pe_50831153b76506f893d1271a",
+    "path": "docs/threads.rst",
+    "side": "head",
+    "revision": "8a52aaab11f2f9c907804f4713e1f3960cb1f999",
+    "startLine": 168,
+    "endLine": 193
+   }
+  ],
+  "readerWriting": {
+   "version": 1,
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "wallMs": 16891,
+   "totalMs": 88447,
+   "input": 8614,
+   "output": 3330,
+   "reasoning": null
+  }
+ },
+ "purposeAssessmentSummary": {
+  "version": 1,
+  "flow": "explore_final_v1",
+  "scope": "stated_purpose_at_snapshot",
+  "state": "limited",
+  "overall": "unclear",
+  "goals": [
+   {
+    "goalId": "pg_437ce3d60d5820ab0a55b9f7",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "unknown",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   },
+   {
+    "goalId": "pg_bb4ea7b3ca6f3ad1dc8b5126",
+    "authority": "author_claim",
+    "achievement": "unclear",
+    "assurance": "insufficient",
+    "implementation": "contradicts",
+    "testRelation": "unknown",
+    "execution": "not_observed"
+   }
+  ],
+  "limitations": [
+   "case_execution_not_verified",
+   "source_unprocessed",
+   "source_ambiguous"
+  ]
+ },
+ "limitations": [
+  "case_execution_not_verified",
+  "source_unprocessed",
+  "source_ambiguous"
+ ]
+}
