@@ -19,6 +19,8 @@ it("names the verdict the row shows", () => {
   expect(review.clauses.map(shownReportVerdict)).toEqual(["supports", "contradicts", "unknown"]);
   const unknown = review.clauses[2];
   expect(shownReportVerdict({ ...unknown, claimFit: { core: "supports", conditions: [{ text: "c", state: "open" }] } } as never)).toBe("core_supported");
+  const promoted = { ...unknown, claimFit: { version: 1, status: "core_supported", conditions: [{ text: "c", kind: "condition", state: "open" }] } } as never;
+  expect(shownReportVerdict(promoted)).toBe("core_supported");
   expect(shownReportVerdict({ ...clause, sourceConflicts: [{}] } as never)).toBe("intent_conflict");
   expect(shownReportVerdict({ ...clause, changeDescriptions: [], testDescriptions: [] })).toBe("unknown");
 });

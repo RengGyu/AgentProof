@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ReportTopSummary } from "./ReportTopSummary";
 import { reportCopy } from "./report-copy";
-import { formatPurposeReview, purposeTableRows, purposeVerdict, purposeVerdictState } from "@/lib/shared-report-copy";
+import { formatPurposeReview, purposeDisplayedFit, purposeTableRows, purposeVerdict, purposeVerdictState } from "@/lib/shared-report-copy";
 import { isPurposeReview } from "@/lib/purpose-summary";
 import type { DashboardReportDetail } from "@/lib/github-dashboard-view-model";
 
@@ -33,7 +33,9 @@ describe("stored reports keep their verdicts through display changes", () => {
     expect(files.some(file => load(file).purposeReview.completionFallbacks?.some((f: { origin: string }) => f.origin === "writer_cannot_write"))).toBe(true);
   });
 
-  it.each(files)("%s: accepted, not mutated, and every row verdict equals the cf9e691d snapshot", file => {
+  // E86 S1: the only intended difference from the cf9e691d display is a confirmed-core row with no contrary signal, shown as fit.
+  const e86 = JSON.parse(readFileSync(join(dir, "verdict-snapshot-e86.json"), "utf8")) as { reports: typeof snapshot.reports };
+  it.each(files)("%s: accepted, not mutated, and every row verdict equals the cf9e691d snapshot except promoted core rows", file => {
     const stored = load(file);
     const before = structuredClone(stored);
     const review = stored.purposeReview;
@@ -43,10 +45,22 @@ describe("stored reports keep their verdicts through display changes", () => {
     const html = renderToStaticMarkup(<ReportTopSummary report={asReport(stored)} stored />);
     formatPurposeReview(review, { format: "markdown" });
     formatPurposeReview(review, { format: "text" });
-    const expected = snapshot.reports[file.replace(".json", "")];
-    expect(rows.map(row => ({ number: row.number, clauseId: row.clause.clauseId, verdict: row.verdict, purposeVerdict: purposeVerdict(row.clause, t), state: purposeVerdictState(row.clause) })))
-      .toEqual(expected.map(({ shownLabel: _shown, ...row }) => row));
-    expect(shownLabels(html)).toEqual(expected.map(row => row.shownLabel));
+    const key = file.replace(".json", "");
+    const expected = snapshot.reports[key];
+    const shown = rows.map(row => ({ number: row.number, clauseId: row.clause.clauseId, verdict: row.verdict, purposeVerdict: purposeVerdict(row.clause, t), state: purposeVerdictState(row.clause) }));
+    const promoted = rows.map(row => purposeDisplayedFit(row.clause).promoted);
+    expected.forEach((row, i) => {
+      const { shownLabel: _shown, ...stable } = row;
+      if (!promoted[i]) return expect(shown[i]).toEqual(stable);
+      expect(row.state).toBe("core");
+      expect(shown[i]).toMatchObject({ number: row.number, clauseId: row.clauseId, state: "fit" });
+      expect(shown[i].verdict[0]).toBe("fit");
+      expect(shown[i].verdict[1]).toMatch(review.locale === "ko" ? /^소스 부합 · 조건 \d+개 미확인$/ : /^Source aligned · \d+ conditions? not confirmed$/);
+      expect(shown[i].purposeVerdict).toEqual(shown[i].verdict);
+    });
+    expect(shownLabels(html)).toEqual(expected.map((row, i) => promoted[i] ? shown[i].verdict[1] : row.shownLabel));
+    // The displayed verdicts themselves are pinned by their own snapshot.
+    expect(shown.map((row, i) => ({ ...row, shownLabel: shownLabels(html)[i] }))).toEqual(e86.reports[key]);
     expect(stored).toEqual(before);
   });
 });

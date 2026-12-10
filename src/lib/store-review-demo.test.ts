@@ -30,9 +30,9 @@ it('refuses service reads, paid analysis, mutations, authentication and storage 
   for (const storage of [client.storage, client.launchStorage]) { expect(storage.getItem('credential')).toBeNull(); expect(() => storage.setItem('report', 'data')).toThrow(); }
   expect(fetch).not.toHaveBeenCalled();
 });
-it('shows each of the four verdict states once, in fictional rows with their own references', () => {
+it('shows fit, fit with a stated open condition, needs-confirmation and conflict rows, in fictional rows with their own references', () => {
   const review = getStoreReviewSample()!.report!.purposeReview!;
-  expect(review.clauses.map(purposeVerdictState)).toEqual(['fit', 'core', 'check', 'conflict']);
+  expect(review.clauses.map(purposeVerdictState)).toEqual(['fit', 'fit', 'check', 'conflict']);
   const ids = new Set(review.references.map(reference => reference.id));
   for (const clause of review.clauses) for (const item of [...clause.changeDescriptions, ...(clause.unconfirmed ?? [])]) for (const ref of item.evidenceRefs) expect(ids.has(ref)).toBe(true);
 });
@@ -46,7 +46,7 @@ it.each(['en', 'ko'] as const)('the %s sample is a valid current purpose review 
   // Written like a current stored report: every row has its reader row and change summary, as 56 of 60 rows of the E85 reports do.
   for (const clause of review.clauses) { expect(clause.readerRow).toBeTruthy(); expect(clause.changeSummary).toBeTruthy(); expect(clause.sourceAssessment).toBeTruthy(); }
   const rows = purposeTableRows(review);
-  expect(rows.map(row => row.verdict[1])).toEqual([t.fit.supports, t.coreSupported.replace('{n}', '1'), t.fit.unknown, t.fit.contradicts]);
+  expect(rows.map(row => row.verdict[1])).toEqual([t.fit.supports, t.fitOneConditionOpen.replace('{n}', '1'), t.fit.unknown, t.fit.contradicts]);
   expect(rows.map(row => row.verdictNotes[0]?.kind ?? null)).toEqual([null, 'condition', 'focus', 'unconfirmed']);
   expect(rows[2].verdictNotes[0].text).not.toBe(t.checkFocusDefault);
   expect(rows.every(row => !/\d+ change descriptions|수정 설명/.test(row.change))).toBe(true);

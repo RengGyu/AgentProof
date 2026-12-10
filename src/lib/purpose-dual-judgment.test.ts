@@ -306,10 +306,11 @@ it('W5-2/W5-3 stores the state beside an unchanged verdict and shows the same wo
   const r=await f.run({dualJudgment:true,qualifierAssessment:'member_comparison_v2',reportLanguage:locale}),review=r.report.purposeReview!,clause=review.clauses[0];
   expect(clause.implementation).toBe('unknown');expect(clause.claimFit!.conditions.map(x=>x.state)).toEqual(['open','open','open']);
   expect(isPurposeReview(review)).toBe(true);
-  expect(purposeVerdict(clause,t)).toEqual(['partial',t.coreSupported.replace('{n}','3')]);
-  const note=purposeRowNote(clause,'partial',t)!,texts=clause.claimFit!.conditions.map(x=>x.text);
+  // E86 S1: a confirmed core without a contrary signal is shown as fit with its open-condition count; the stored values stay unknown + claimFit.
+  expect(purposeVerdict(clause,t)).toEqual(['fit',t.fitConditionsOpen.replace('{n}','3')]);
+  const note=purposeRowNote(clause,'fit',t)!,texts=clause.claimFit!.conditions.map(x=>x.text);
   expect(note).toMatchObject({kind:'condition',text:texts[0]+' / '+texts[1]+' '+t.moreConditions.replace('{n}','1')});
-  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(review,{format});expect(copy).toContain(t.coreSupported.replace('{n}','3'));expect(copy).toContain(t.conditionState.open+': '+texts[2]);}
+  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(review,{format});expect(copy).toContain(t.fitConditionsOpen.replace('{n}','3'));expect(copy).toContain(t.conditionState.open+': '+texts[2]);}
   for(const change of [(x:any)=>{x.implementation='supports';},(x:any)=>{x.claimFit.conditions[0].text='Other';},(x:any)=>{x.claimFit.conditions.forEach((y:any)=>{y.state='confirmed';});},(x:any)=>{x.claimFit.conditions.pop();}]){
    const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
  }

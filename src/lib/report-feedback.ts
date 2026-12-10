@@ -1,7 +1,7 @@
 import type { PurposeReview } from "./purpose-contract";
 import { purposeClauseHasInterpretation } from "./purpose-summary";
 import { sourceFitImplementation } from "./purpose-source-assessment";
-import { purposeVerdict } from "./shared-report-copy";
+import { purposeDisplayedFit, purposeVerdict } from "./shared-report-copy";
 import { reportCopy } from "@/components/report-copy";
 import type { WorkspaceClient } from "./workspace-client";
 
@@ -12,8 +12,10 @@ export type ReportFeedbackVerdict = (typeof REPORT_FEEDBACK_VERDICTS)[number];
 export const REPORT_FEEDBACK_MEMO_LIMIT = 500;
 export type ReportFeedbackInput = { reportId: string; rowId: string; shownVerdict: ReportFeedbackVerdict; category: ReportFeedbackCategory; memo?: string };
 
-/** Names the verdict the row displays; the display rule itself stays in purposeVerdict. */
+/** Names the verdict the row displays; the display rule itself stays in purposeVerdict. A core row shown as fit (with open conditions
+ * stated) still reports the stored value "core_supported", so feedback can tell it from a row that is plainly supported. */
 export function shownReportVerdict(clause: PurposeReview["clauses"][number]): ReportFeedbackVerdict {
+  if (purposeDisplayedFit(clause).promoted) return "core_supported";
   const [tone] = purposeVerdict(clause, reportCopy("en"));
   if (tone === "fit") return "supports";
   if (tone === "conflict") return "contradicts";
