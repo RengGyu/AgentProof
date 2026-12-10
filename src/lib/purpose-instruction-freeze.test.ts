@@ -30,7 +30,7 @@ it.each(['en','ko'] as const)('keeps the %s purpose, locate and assess instructi
 });
 
 /** E85 S1: the Claude route differs from GPT in exactly the two purpose sentences; locate and assess are identical. GPT hashes above stay untouched. */
-const frozenClaude={en:'96603450dbeb484245d2f7033f99a7f463bae3879fcbb1d25310f84b8b609677',ko:'03fd8cc1d3c03cf95c1ad06eded48869bf55f5f0aa5ba6e9b66d75e03281e45e'};
+const frozenClaude={en:'743c55534b2d491b800ac6b2ad151e115fde1e0be884fe12f496049f82cfde84',ko:'51131aeef4547b714b1fc10b0763b9d15af605d7114e77d45c71cfb4d93fab0a'};
 const claudeDeveloper=(request:any)=>(purposeProviderInput(request,{claude:true}) as {role:string;content:string}[]).find(m=>m.role==='developer')!.content;
 it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the GPT text with exactly two edits',locale=>{
  const gpt=developer({...requests.purpose,reportLanguage:locale}),claude=claudeDeveloper({...requests.purpose,reportLanguage:locale});
@@ -46,7 +46,7 @@ it('keeps non-purpose-flow input identical on the Claude route',()=>{
 });
 
 /** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the listed edits; the focus is its own last user turn. */
-const frozenClaudeMember={en:'c3c38b1305490f15189b68195b25a60a1ce2d264d5704f4667d620495bf75f23',ko:'28c40995c5025ea0d4f721de947af55f414ca4a2ad256740b350820679415f70'};
+const frozenClaudeMember={en:'5cd6abcb1b2a3194fc48465eb2cac3b6142e606dd4cd559b6969d509c51319ad',ko:'25c4c219059acc05e509aa27dab6fc578ade1665d678074be564d5106df48f5f'};
 it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction as the GPT assess text with exactly the listed edits',locale=>{
  const request={...requests.assess,reportLanguage:locale},gpt=developer(request);
  const input=purposeProviderInput({...request,focus:{clauseId:'pc'}},{claude:true});
