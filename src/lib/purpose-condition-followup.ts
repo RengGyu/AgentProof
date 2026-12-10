@@ -9,6 +9,25 @@ import type {PurposeRepository} from './purpose-repository';
 import type {PullRequestInput} from './types';
 
 type Unit = PurposeUnitProposal['units'][number];
+/** A failed follow-up step, named for measurement; the cause stays attached for the detail. */
+export class ConditionFollowupStepError extends Error {
+    constructor(readonly step: string, cause: unknown) { super('purpose_followup_' + step, {cause}); this.name = 'ConditionFollowupStepError'; }
+}
+/** Error names and snake_case codes along the cause chain, never free text, source or secrets. */
+export function conditionFollowupFailureDetail(error: unknown): string | undefined {
+    const parts: string[] = [], seen = new Set<unknown>();
+    for (let current = error, depth = 0; current instanceof Error && depth < 6 && !seen.has(current); depth++) {
+        seen.add(current);
+        if (!(current instanceof ConditionFollowupStepError)) {
+            const name = /^[A-Za-z]{1,40}$/.test(current.name) ? current.name : 'Error';
+            const code = (current as {code?: unknown}).code, message = current.message;
+            const snake = [code, message].find(x => typeof x === 'string' && /^[a-z][a-z0-9_]{2,80}$/.test(x)) as string | undefined;
+            parts.push(snake ? name + ':' + snake : name);
+        }
+        current = current.cause;
+    }
+    return parts.length ? parts.join('<').slice(0, 200) : undefined;
+}
 export const CONDITION_FOLLOWUP_MAX_TARGETS = 6;
 export const CONDITION_FOLLOWUP_MAX_READS = 8;
 export const CONDITION_FOLLOWUP_IDS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'] as const;
@@ -64,6 +83,7 @@ export function conditionFollowupPacket(input: PullRequestInput, targets: readon
     };
 }
 
+export type ConditionFollowupReadCounts = {requested: number; accepted: number; associated: number; added: number; outsideDiff: number; baseReads: number; rejected: {reason: string; count: number}[]};
 export interface ConditionFollowupReadResult {
     /** Existing evidence (with the members its reads serve added) followed by new evidence, within the final packet bounds. */
     evidence: PurposeEvidence[];
@@ -75,9 +95,9 @@ export interface ConditionFollowupReadResult {
  * lines get no unmodified status, the same range at the diff base), and attaches every read to the members of its conditions.
  * At most CONDITION_FOLLOWUP_MAX_READS new intervals; the packet stays within the given item and byte bounds. */
 export async function resolveConditionFollowupReads(input: PullRequestInput, repository: PurposeRepository, targets: readonly ConditionFollowupTarget[], answer: unknown,
-    evidence: readonly PurposeEvidence[], bounds: {items: number; bytes: number}, signal: AbortSignal): Promise<ConditionFollowupReadResult> {
+    evidence: readonly PurposeEvidence[], bounds: {items: number; bytes: number}, signal: AbortSignal, progress?: (counts: ConditionFollowupReadCounts) => void): Promise<ConditionFollowupReadResult> {
     const reads = (answer as {reads?: unknown})?.reads;
-    if (!Array.isArray(reads)) throw new Error('purpose_followup_schema');
+    if (!Array.isArray(reads)) throw new ConditionFollowupStepError('read_answer', new Error('purpose_followup_schema'));
     const rejected = new Map<string, number>(), reject = (reason: string) => rejected.set(reason, (rejected.get(reason) ?? 0) + 1);
     const byCondition = new Map(targets.map(t => [t.conditionId, t.memberId]));
     const planned: {path: string; symbol: string; startLine: number; endLine: number; members: string[]}[] = [];
@@ -104,7 +124,10 @@ export async function resolveConditionFollowupReads(input: PullRequestInput, rep
         if (added.length >= CONDITION_FOLLOWUP_MAX_READS || out.length + 1 > bounds.items || bytesOf([...out, next]) > bounds.bytes) return 'packet_budget' as const;
         out.push(next); added.push(next); return 'added' as const;
     };
-    const heads = await repository.followupRead(planned.map(p => ({path: p.path, side: 'head' as const, startLine: p.startLine, endLine: p.endLine, symbol: p.symbol, clauseId: p.members[0]})), signal);
+    const counts = (): ConditionFollowupReadCounts => ({requested: reads.length, accepted, associated, added: added.length, outsideDiff, baseReads, rejected: [...rejected].map(([reason, count]) => ({reason, count}))});
+    progress?.(counts());
+    const step = async <T>(name: string, work: () => Promise<T>) => { try { return await work(); } catch (error) { progress?.(counts()); throw new ConditionFollowupStepError(name, error); } };
+    const heads = await step('read_head', () => repository.followupRead(planned.map(p => ({path: p.path, side: 'head' as const, startLine: p.startLine, endLine: p.endLine, symbol: p.symbol, clauseId: p.members[0]})), signal));
     const bases: {path: string; startLine: number; endLine: number; members: string[]}[] = [];
     heads.forEach((result, i) => {
         const read = planned[i];
@@ -130,7 +153,8 @@ export async function resolveConditionFollowupReads(input: PullRequestInput, rep
         }
     });
     if (bases.length) {
-        const results = await repository.followupRead(bases.map(b => ({path: b.path, side: 'base' as const, startLine: b.startLine, endLine: Math.min(b.endLine, b.startLine + 79), clauseId: b.members[0]})), signal);
+        progress?.(counts());
+        const results = await step('read_base', () => repository.followupRead(bases.map(b => ({path: b.path, side: 'base' as const, startLine: b.startLine, endLine: Math.min(b.endLine, b.startLine + 79), clauseId: b.members[0]})), signal));
         results.forEach((result, i) => {
             if (!('evidence' in result)) { reject('base_' + result.reason); return; }
             if (result.evidence.side !== 'base' || result.evidence.revision !== diffBaseSha) { reject('revision_mismatch'); return; }
@@ -138,6 +162,7 @@ export async function resolveConditionFollowupReads(input: PullRequestInput, rep
             if (state === 'packet_budget') reject('base_packet_budget'); else baseReads++;
         });
     }
+    progress?.(counts());
     return {evidence: out, added, requested: reads.length, accepted, associated, outsideDiff, baseReads, rejected: [...rejected].map(([reason, count]) => ({reason, count}))};
 }
 

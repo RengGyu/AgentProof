@@ -10,7 +10,7 @@ import {analysisDiagnostic,analysisHash} from './analysis-diagnostics';
 import { resolveReportLanguage, type ReportLanguage } from './tenant-report-language';
 import {annotatePurposeFailure, markPurposeFreshnessReadUnavailable, purposeFailureDiagnostic, logPurposeAttemptFailure, logWriterAttemptFailure, type PurposeFailureStage, type PurposeFailurePhase} from './purpose-failure';
 import { createPurposeRepository, type PurposeRepository, type PurposeRepositoryBackend } from './purpose-repository';
-import {adoptConditionRejudgment,conditionFollowupPacket,resolveConditionFollowupReads,selectConditionFollowupTargets,CONDITION_FOLLOWUP_MAX_TARGETS} from './purpose-condition-followup';
+import {adoptConditionRejudgment,conditionFollowupFailureDetail,ConditionFollowupStepError,type ConditionFollowupReadCounts,conditionFollowupPacket,resolveConditionFollowupReads,selectConditionFollowupTargets,CONDITION_FOLLOWUP_MAX_TARGETS} from './purpose-condition-followup';
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
@@ -340,18 +340,21 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
             const targets=selectConditionFollowupTargets(spec,a,b);
             if(!targets.length)return undefined;
             const began=performance.now(),remaining=300000-(began-started);
-            const record=(event:{outcome:'adopted'|'kept'|'failed';failure?:string;reads?:NonNullable<Extract<PurposeMeasurementEvent,{kind:'followup'}>['reads']>;rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[]})=>
+            const record=(event:{outcome:'adopted'|'kept'|'failed';failure?:string;detail?:string;reads?:NonNullable<Extract<PurposeMeasurementEvent,{kind:'followup'}>['reads']>;rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[]})=>
                 observePurposeMeasurement(()=>({kind:'followup',targets:targets.map(t=>({memberId:t.memberId,qualifierId:t.qualifierId,open:t.open})),...event,elapsedMs:Math.round(performance.now()-began)}));
             // The writer still needs its share of the absolute analysis deadline.
             if(remaining<150000){record({outcome:'failed',failure:'analysis_time'});return undefined;}
             const deadline=purposeDeadline(Math.min(75000,remaining-120000),'provider_timeout',signal);
-            let reads:Awaited<ReturnType<typeof resolveConditionFollowupReads>>|undefined;
+            // Each step names its own failure; read counts are kept as far as they got.
+            let step='repository',readCounts:ConditionFollowupReadCounts|undefined;
             try{
                 const repository=[...followupRepositories].sort((x,y)=>x.metrics().attempts-y.metrics().attempts)[0];
                 if(!repository)throw new Error('purpose_followup_repository');
+                step='read_request';
                 const answer=await invoke({stage:'locate',flow:'explore_final_v1',conditionFollowup:conditionFollowupPacket(input,targets,issuedEvidence)},deadline.signal);
-                reads=await resolveConditionFollowupReads(input,repository,targets,answer,evidence,{items:32,bytes:96000},deadline.signal);
-                const readCounts={requested:reads.requested,accepted:reads.accepted,associated:reads.associated,added:reads.added.length,outsideDiff:reads.outsideDiff,baseReads:reads.baseReads,rejected:reads.rejected};
+                step='read_resolve';
+                const reads=await resolveConditionFollowupReads(input,repository,targets,answer,evidence,{items:32,bytes:96000},deadline.signal,counts=>{readCounts=counts;});
+                step='rejudge_request';
                 const augmented=reads.evidence;
                 // Nothing new to cite: no member is judged again.
                 if(!reads.added.length&&augmented.every((e,i)=>e.clauseIds.length===evidence[i].clauseIds.length)){record({outcome:'kept',reads:readCounts,rejudged:[]});return undefined;}
@@ -367,6 +370,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                     return {unit:normalized.units.find(u=>u.candidateClauseIds.includes(id)),events};
                 },deadline.signal))));
                 const settled=await Promise.all([rejudge('A'),rejudge('B')]);
+                step='adoption';
                 for(const s of settled.flat())if(s.status==='rejected'&&(signal.aborted||s.reason instanceof Error&&s.reason.message==='purpose_private_consent_required'))throw s.reason;
                 const samples:{sample:'A'|'B';adopted:string[];kept:string[]}[]=[];
                 const [nextA,nextB]=([a,b] as const).map((proposal,index)=>{
@@ -392,7 +396,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
                 return adopted?{a:nextA,b:nextB,evidence:augmented,added:reads.added}:undefined;
             }catch(error){
                 if(signal.aborted||error instanceof Error&&error.message==='purpose_private_consent_required')throw error;
-                record({outcome:'failed',failure:purposeFailureDiagnostic(error).code,...(reads?{reads:{requested:reads.requested,accepted:reads.accepted,associated:reads.associated,added:reads.added.length,outsideDiff:reads.outsideDiff,baseReads:reads.baseReads,rejected:reads.rejected}}:{})});
+                const detail=conditionFollowupFailureDetail(error);
+                record({outcome:'failed',failure:error instanceof ConditionFollowupStepError?error.step:step,...(detail?{detail}:{}),...(readCounts?{reads:readCounts}:{})});
                 return undefined;
             }finally{deadline.dispose();failureStage='assess';}
         };

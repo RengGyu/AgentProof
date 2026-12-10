@@ -23,7 +23,7 @@ type MeasurementEvent =
     | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string;conflictHint?:'a'|'b'}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
     | {kind:'restore';stage:string;items:number;entries:number;ids?:number}
-    | {kind:'followup';targets:{memberId:string;qualifierId:string;open:'both'|'one'}[];outcome:'adopted'|'kept'|'failed';failure?:string;
+    | {kind:'followup';targets:{memberId:string;qualifierId:string;open:'both'|'one'}[];outcome:'adopted'|'kept'|'failed';failure?:string;detail?:string;
        reads?:{requested:number;accepted:number;associated:number;added:number;outsideDiff:number;baseReads:number;rejected:{reason:string;count:number}[]};
        rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[];elapsedMs:number}
     | {kind:'overflow'};
