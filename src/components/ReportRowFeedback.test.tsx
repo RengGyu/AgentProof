@@ -30,6 +30,7 @@ it("sends only the agreed fields and reports the outcome truthfully", async () =
   expect(path).toBe("/api/dashboard/report-feedback");
   expect(JSON.parse(String(init?.body))).toEqual({ reportId: "r1", rowId: clause.clauseId, shownVerdict: "supports", category: "missing", memo: "note" });
   expect(await sendReportFeedback(runtime(429), input)).toBe("limited");
-  expect(await sendReportFeedback(runtime(503), input)).toBe("failed");
+  expect(await sendReportFeedback(runtime(503), input)).toBe("unavailable");
+  expect(await sendReportFeedback(runtime(400), input)).toBe("failed");
   expect(await sendReportFeedback({ request: async () => { throw new Error("offline"); } }, input)).toBe("failed");
 });
