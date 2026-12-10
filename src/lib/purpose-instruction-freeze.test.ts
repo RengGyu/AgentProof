@@ -30,7 +30,7 @@ it.each(['en','ko'] as const)('keeps the %s purpose, locate and assess instructi
 });
 
 /** E85 S1: the Claude route differs from GPT in exactly the two purpose sentences; locate and assess are identical. GPT hashes above stay untouched. */
-const frozenClaude={en:'e20dcb03d2cb287a208ec8069ba922eecd61a9e287eb34b9dd85bb2e49c475b3',ko:'6795cce1ea0826a3650aa54c015a4db3799233bfd99af0a9765760993cba68fc'};
+const frozenClaude={en:'706e1a0a655fe518367445c1c413756a7673ed09e12d05776ef97914f62b41f6',ko:'c2fdb6c5be52df13432285002a2e8355c4ef613d15d4ff49d49cdb7ac765851a'};
 const claudeDeveloper=(request:any)=>(purposeProviderInput(request,{claude:true}) as {role:string;content:string}[]).find(m=>m.role==='developer')!.content;
 it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the GPT text with exactly two edits',locale=>{
  const gpt=developer({...requests.purpose,reportLanguage:locale}),claude=claudeDeveloper({...requests.purpose,reportLanguage:locale});

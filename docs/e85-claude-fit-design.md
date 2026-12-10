@@ -26,6 +26,7 @@
 
 ### S1 목적 지시문 (Claude 전용)
 - 연습 24건 목적 단계만 실행(약 70원): 목적 항목 수 합계가 GPT의 1.25배 이하(현재 1.9배), 조건·예외 수 합계가 GPT의 1.5배 이하(현재 2.5배).
+- (2026-12-10 보정) 비교 대상은 GPT의 최종 행 수다. GPT는 후보를 판정 단계에서 다시 묶으므로 후보 수가 아니라 행 수가 맞는 기준이다. 항목 수 합계가 GPT 행 수의 0.9~1.25배. 첫 실행(`s1-purpose`)은 0.76배(31/41)로 너무 합쳐서, 숫자 유도 문구("fewest", "one to three")를 빼고 1회 조정했다. 이후 추가 조정은 하지 않는다.
 - 항목이 0개인 건 0, 형식 실패 0.
 - GPT 지시문 해시는 그대로(동결 테스트 유지), Claude 지시문 해시를 새로 고정.
 
@@ -61,7 +62,7 @@
 Claude 경로에서만 목적 지시문의 두 곳을 바꾼다. 나머지 문장(ID·sourceRefs·비교 기준 계약)은 그대로 둔다.
 
 바꾸는 문장 1 — `Use one clause for one intended rule or outcome.` 대신:
-> A clause is one row of the final report: one requested change that a reviewer accepts or rejects as a whole. Write the fewest clauses that keep independently requested outcomes separate; most descriptions yield one to three, and more only when the author lists more independent outcomes. Tests, documentation, changelog entries, refactors and other supporting work that the author presents as part of delivering a change belong to that change's clause, not to a clause of their own, unless that work is itself the requested change.
+> A clause is one row of the final report: one requested change that a reviewer accepts or rejects as a whole. Give each independently requested outcome its own clause: when the author lists several changes that could each be delivered or rejected without the others, write one clause for each. Tests, documentation, changelog entries, refactors and other supporting work that the author presents as part of delivering a change belong to that change's clause, not to a clause of their own, unless that work is itself the requested change.
 
 바꾸는 문장 2 — `Include explicit requirements that existing behavior remain unchanged in conditions or exceptions.` 뒤에 추가:
 > Use a condition or exception only for a qualifier the author states that limits when the change applies or what must stay unchanged. Do not turn steps, parts or details of the change itself into conditions.
