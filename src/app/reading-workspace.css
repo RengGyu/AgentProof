@@ -991,7 +991,11 @@
   /* Closed: purpose (two lines at most) and verdict. The change, the note and the details wait for a tap. */
   .report-hierarchy .report-purpose-row:not(.is-open) > .report-row-change { display: none; }
   .report-hierarchy .report-purpose-row:not(.is-open) .report-row-purpose .report-row-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .report-hierarchy .report-purpose-row-context:not(.is-open), .report-hierarchy .report-purpose-row-context.note-condition { display: none; }
+  /* Closed, a card keeps its one stored note (what is left to check, or why it conflicts) under the verdict, at most three lines;
+     opening the card shows it in full. Without it a phone reader saw only the verdict label. */
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row:not(.is-open):has(+ tr.report-purpose-row-context) { border-bottom: 0; border-radius: 16px 16px 0 0; }
+  .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row-context:not(.is-open) { padding-bottom: 12px; border-bottom: 1px solid var(--workspace-line, #e2e1de); border-radius: 0 0 16px 16px; }
+  .report-hierarchy .report-purpose-row-context:not(.is-open) .report-row-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .report-hierarchy .report-purpose-row-detail { border-radius: 0 0 16px 16px; }
   .report-hierarchy .report-purpose-row .report-row-text { overflow-wrap: anywhere; }
   /* The header row is visually hidden here, so the change names itself; assistive tech reads the column header instead. */

@@ -268,10 +268,10 @@ it('shows conflict context in its own row, escapes prose, and leaves absent lega
  c.sourceNotes=[{text:note,sourceRefs:['author_body'],evidenceRefs:[r2]}];
  r.authorReferences=[{id:'author_body',sourceUnitId:'doc_body',kind:'pr_body',start:0,end:40,textHash:'a'.repeat(64),excerpt:'Keep retries enabled.'}];
  expect(isPurposeReview(r)).toBe(true);const main=top(render(r)),md=formatPurposeReview(r,{part:'main',format:'markdown'});
- expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).not.toContain('purpose-context-'+C); // E82 W3: the fixed check line stays in exports; on screen it would only repeat the verdict
+ expect(main).toContain('&lt;retry&gt; | enabled. The inspected change disables retries.');expect(main).not.toContain('<retry>');expect(main).toContain('purpose-context-'+B);expect(main).toContain('purpose-context-'+C); // E85: the plain "nothing specific named" line shows on screen as in exports
  expect(md).toContain('\\<retry\\> \\| enabled. The inspected change disables retries.');
- expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([{kind:'focus',index:0,label:'To check',text:'Check the core behavior in the evidence links.',complete:false}]);
- expect(top(render(review())).match(/report-purpose-row-context/g)?.length??0).toBe(purposeTableRows(review()).filter(x=>x.verdict[0]==='partial'&&x.verdictNotes.some(n=>n.text!=='Check the core behavior in the evidence links.')).length);
+ expect(formatPurposeReview(r,{part:'main'})).toContain(note);expect(purposeTableRows(r)[2].verdictNotes).toEqual([{kind:'focus',index:0,label:'To check',text:'The stored analysis names no specific part to check. Compare the cited code with the purpose.',complete:false}]);
+ expect(top(render(review())).match(/report-purpose-row-context/g)?.length??0).toBe(purposeTableRows(review()).filter(x=>x.verdict[0]==='partial'&&x.verdictNotes.length>0).length);
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep retries enabled.');
 });
 
