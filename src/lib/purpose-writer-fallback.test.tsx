@@ -243,3 +243,14 @@ it('E82 W1-3 runs the dual path through the writer once and stores a valid limit
  expect(out.metrics!.calls).toBeLessThanOrEqual(18);
  expect((out.metrics as any).dual.rows.length).toBeGreaterThan(0);
 });
+
+it.each(['en','ko'] as const)('shows plain provider-refusal copy on screen and in exports (%s) and stores the reason',async locale=>{
+ const f=fixture({locale}),out=await f.run(),r=out.report.purposeReview!;
+ r.completionFallbacks=[{origin:'writer_cannot_write',reason:'provider_refusal'}];
+ const stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(out.report,'verified_agentproof',secret),secret);
+ expect(validateTenantPersistedReport(JSON.parse(JSON.stringify(stored)),secret).valid).toBe(true);
+ const note=locale==='ko'?'AI 제공자가 이 변경에 대한 설명 작성을 거절해':'The AI provider declined to write the explanation for this change';
+ const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));
+ expect(html).toContain(note);expect(html).not.toMatch(/refusal|provider_refusal/);
+ for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy).toContain(note);expect(copy).not.toMatch(/provider_refusal/);}
+});

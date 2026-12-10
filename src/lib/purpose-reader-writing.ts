@@ -1,4 +1,4 @@
-import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
+import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,anthropicBodies,anthropicHeaders,anthropicResponseMetadata,anthropicResponseText,closedAnthropicFailure,isClaudeModel,readAnthropicCount,readAnthropicUsage,type ClaudeModel} from './anthropic-purpose-wire';
 import {normalizePurposeGeneratedProse} from './purpose-generated-prose';
 import {assertPurposeLanguage} from './purpose-language';
 /** Shared reader-only writing. Original analysis and source authority stay server-owned. */
@@ -78,16 +78,20 @@ function dedupeRowAddresses(value:unknown):{value:unknown;duplicates:number}{
  return {value:{...v,rows:v.rows.map((r:any)=>r&&typeof r==='object'?{...r,result:once(r.result),...(Array.isArray(r.conditions)?{conditions:r.conditions.map(once)}:{}),...(Array.isArray(r.details)?{details:r.details.map(once)}:{})}:r)},duplicates};
 }
 /** Claude's JSON outputs cannot carry maxItems, so the model never sees the per-row note limits. Keep the first-listed conditions (2) and details (1) of each row; anything else is validated unchanged. */
-function trimRowNotes(value:unknown):{value:unknown;conditions:number;details:number}{
- const rows=(value as any)?.result?.rows;if(!Array.isArray(rows))return {value,conditions:0,details:0};
- let conditions=0,details=0;
+function trimRowNotes(value:unknown,alternatives:any[]=[]):{value:unknown;conditions:number;details:number;ids:number}{
+ const rows=(value as any)?.result?.rows;if(!Array.isArray(rows))return {value,conditions:0,details:0,ids:0};
+ let conditions=0,details=0,ids=0;
+ // The sent schema carries no request IDs: a from ID outside its row's own enum is dropped, never the last one (validation then rejects an empty list).
+ const fix=(b:any,valid:unknown)=>{if(!b||!Array.isArray(b.from)||!Array.isArray(valid))return b;const from=b.from.filter((a:unknown)=>typeof a!=='string'||valid.includes(a));if(!from.length||from.length===b.from.length)return b;ids+=b.from.length-from.length;return {...b,from};};
  const next=rows.map((r:any)=>{
-  if(!r||typeof r!=='object')return r;const out={...r};
+  if(!r||typeof r!=='object')return r;let out={...r};
   if(Array.isArray(r.conditions)&&r.conditions.length>2){conditions+=r.conditions.length-2;out.conditions=r.conditions.slice(0,2);}
   if(Array.isArray(r.details)&&r.details.length>1){details+=r.details.length-1;out.details=r.details.slice(0,1);}
+  const alt=alternatives.find(a=>a?.properties?.clauseId?.enum?.[0]===r.clauseId)?.properties;
+  if(alt){out={...out,result:fix(out.result,alt.result?.properties?.from?.items?.enum),...(Array.isArray(out.conditions)?{conditions:out.conditions.map((b:any)=>fix(b,alt.conditions?.items?.properties?.from?.items?.enum))}:{}),...(Array.isArray(out.details)?{details:out.details.map((b:any)=>fix(b,alt.details?.items?.properties?.from?.items?.enum))}:{})};}
   return out;
  });
- return {value:{...(value as object),result:{...(value as any).result,rows:next}},conditions,details};
+ return {value:{...(value as object),result:{...(value as any).result,rows:next}},conditions,details,ids};
 }
 function bindRows(f:FrozenAnalysis,rows:StoredRow[],invalid:(reason:SummaryRejection['reason'])=>Error){
  // No new or missing purpose: the rows are the supplied units, each once.
@@ -178,7 +182,7 @@ export const editing={
 export type ReaderWriterFormat='units'|'summary'|'rows';
 /** The already evaluated rows profile; analysis remains on Luna. */
 export const TERRA_READER_PROFILE={model:'gpt-6.1-terra',effort:'high',maxInputTokens:64_000,maxOutputTokens:32_768} as const;
-type ReaderModel='deepseek-flash'|'gpt-6-luna'|typeof TERRA_READER_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
+type ReaderModel='deepseek-flash'|'gpt-6-luna'|typeof TERRA_READER_PROFILE.model|ClaudeModel;
 /** Exact source lines of a selected report reference, read for one request only and never stored. */
 export type ReaderSource={id:string;path:string;side:'head'|'base';revision:string;startLine:number;endLine:number;content:string};
 /** Source-first rule for grounded rows: statements are a draft; the cited lines decide. */
@@ -244,10 +248,28 @@ export function prepareLunaReaderRequest(f:FrozenAnalysis,signal:AbortSignal,for
  const common={model:profile.model,input,text:{format:{type:'json_schema',name:original.text.format.name,strict:true,schema},verbosity:'low'},reasoning:{effort:profile.effort}};
  return {schema,countBody:JSON.stringify(common),generationBody:JSON.stringify({...common,max_output_tokens:profile.maxOutputTokens,store:false,service_tier:'default',prompt_cache_options:{mode:'explicit'}})};
 }
+/** E85 S4: the schema Claude receives carries no request-derived enum (clause IDs, addresses) and no per-report row count, so two reports send the same bytes.
+ * Local validation keeps the full per-row schema and row binding. */
+function fixedClaudeWriterSchema(f:FrozenAnalysis,schema:object):object{
+ const ids=new Set([...f.view.units.map(u=>u.clauseId),...Object.values(f.tables).flatMap(t=>Object.keys(t)),...f.analysis.references.map(r=>r.id)]);
+ const visit=(node:any):any=>{
+  if(Array.isArray(node))return node.map(visit);
+  if(!node||typeof node!=='object')return node;
+  const out:Record<string,unknown>={};
+  // Sorted keys: a merged and an unmerged row shape then print the same.
+  for(const [key,value] of Object.entries(node).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+   if(key==='enum'){if(!(value as unknown[]).some(v=>ids.has(v as string)))out[key]=value;else out.type='string';continue;}
+   out[key]=visit(value);
+  }
+  if(out.type==='array'&&(out.items as any)?.properties?.clauseId){delete out.minItems;delete out.maxItems;}
+  return out;
+ };
+ return visit(schema);
+}
 /** The same envelope, instructions and input as the GPT writer request, sent to Claude. */
-export function prepareClaudeReaderRequest(f:FrozenAnalysis,signal:AbortSignal,format:ReaderWriterFormat='rows',options:{sources?:readonly ReaderSource[];changeFacts?:ChangeFactsContext}={}) {
- const shared=prepareLunaReaderRequest(f,signal,format,{...options,model:TERRA_READER_PROFILE.model}),common=JSON.parse(shared.countBody);
- const bodies=anthropicBodies({model:CLAUDE_WRITER_PROFILE.model,effort:CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:collapseAnthropicRowAlternatives(common.text.format.schema),maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
+export function prepareClaudeReaderRequest(f:FrozenAnalysis,signal:AbortSignal,format:ReaderWriterFormat='rows',options:{sources?:readonly ReaderSource[];changeFacts?:ChangeFactsContext;model?:ClaudeModel;effort?:'low'|'medium'|'high'}={}) {
+ const {model,effort,...rest}=options,shared=prepareLunaReaderRequest(f,signal,format,{...rest,model:TERRA_READER_PROFILE.model}),common=JSON.parse(shared.countBody);
+ const bodies=anthropicBodies({model:model??CLAUDE_WRITER_PROFILE.model,effort:effort??CLAUDE_WRITER_PROFILE.effort,input:common.input,wireSchema:fixedClaudeWriterSchema(f,collapseAnthropicRowAlternatives(common.text.format.schema)),maxOutputTokens:CLAUDE_WRITER_PROFILE.maxOutputTokens});
  return {schema:shared.schema,countBody:bodies.countBody,generationBody:bodies.generateBody};
 }
 
@@ -257,17 +279,18 @@ export interface ReaderWritingResult {
  usage:ReturnType<typeof readDeepSeekUsage>;
  wallMs:number;
  /** Claude only: notes beyond the row limits that were dropped before validation. Counts, never text. */
- trimmedNotes?:{conditions:number;details:number};
+ trimmedNotes?:{conditions:number;details:number;ids?:number};
+ effort?:'low'|'medium'|'high';
 }
 export type PurposeReaderWriter=(review:PurposeReview,signal:AbortSignal,sources?:readonly ReaderSource[])=>Promise<ReaderWritingResult>;
 /** Generates reader prose inside the existing analysis scope and absolute deadline. */
-export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof fetch;anchor?:LocateTimingAnchor;format?:ReaderWriterFormat;model?:ReaderModel;contractConfirmed?:boolean;generationRetry?:boolean;changeFacts?:ChangeFactsContext;authorizePrivate?:(signal?:AbortSignal)=>Promise<boolean>}):PurposeReaderWriter {
+export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof fetch;anchor?:LocateTimingAnchor;format?:ReaderWriterFormat;model?:ReaderModel;effort?:'low'|'medium'|'high';contractConfirmed?:boolean;generationRetry?:boolean;changeFacts?:ChangeFactsContext;authorizePrivate?:(signal?:AbortSignal)=>Promise<boolean>}):PurposeReaderWriter {
  return async(review,signal,suppliedSource)=>{
-  const model=options.model??'deepseek-flash',claude=model===CLAUDE_WRITER_PROFILE.model,strictGeneration=options.generationRetry&&(model===TERRA_READER_PROFILE.model||claude),started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
+  const model=options.model??'deepseek-flash',claude=isClaudeModel(model),effort=claude?options.effort??CLAUDE_WRITER_PROFILE.effort:'high' as const,strictGeneration=options.generationRetry&&(model===TERRA_READER_PROFILE.model||claude),started=performance.now();let failureCode:string|undefined;let phase:PurposeFailurePhase='schema',status:number|null=null,usage:ReturnType<typeof readDeepSeekUsage>|undefined,providerResponse:ReturnType<typeof closedProviderResponseMetadata>|undefined;
   let outcome:'ok'|'failed'='failed';
   try{
    assertPaidAnalysisScope();signal.throwIfAborted();if(!options.apiKey.trim())throw new Error('purpose_key_missing');
-   if(!['gpt-6-luna','gpt-6.1-terra','deepseek-flash',CLAUDE_WRITER_PROFILE.model].includes(model))throw new Error('purpose_model_mismatch');
+   if(!['gpt-6-luna','gpt-6.1-terra','deepseek-flash'].includes(model)&&!claude)throw new Error('purpose_model_mismatch');
    if(model!=='deepseek-flash'&&!options.contractConfirmed)throw new Error('purpose_account_contract_unconfirmed');
    const format=options.format??'units',f=freezeReaderAnalysis(review);
    if((model==='gpt-6.1-terra'||claude)&&(format!=='rows'||!suppliedSource?.length))throw new Error('purpose_writer_source_invalid');
@@ -287,9 +310,9 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     };
     let raw:any,luna:ReturnType<typeof prepareLunaReaderRequest>|undefined;
     if(model==='gpt-6-luna'||model==='gpt-6.1-terra'||claude){
-     const profile=claude?CLAUDE_WRITER_PROFILE:model===TERRA_READER_PROFILE.model?TERRA_READER_PROFILE:LUNA_PURPOSE_PROFILE;
+     const profile=claude?{...CLAUDE_WRITER_PROFILE,model}:model===TERRA_READER_PROFILE.model?TERRA_READER_PROFILE:LUNA_PURPOSE_PROFILE;
      // Claude (E85) receives the same envelope, instructions and input; only the transport and usage fields differ.
-     luna=claude?prepareClaudeReaderRequest(f,signal,format,sourceOptions):prepareLunaReaderRequest(f,signal,format,{...sourceOptions,model:model as 'gpt-6-luna'|'gpt-6.1-terra'});
+     luna=claude?prepareClaudeReaderRequest(f,signal,format,{...sourceOptions,model:model as ClaudeModel,effort}):prepareLunaReaderRequest(f,signal,format,{...sourceOptions,model:model as 'gpt-6-luna'|'gpt-6.1-terra'});
      const headers=claude?anthropicHeaders(options.apiKey):{'Content-Type':'application/json',Authorization:`Bearer ${options.apiKey}`};
      await authorize();phase='count';
      const countHeaders=()=>fetchFn(claude?ANTHROPIC_COUNT_URL:'https://api.openai.com/v1/responses/input_tokens',{method:'POST',redirect:'error',signal,headers,body:luna!.countBody});
@@ -299,7 +322,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
      if(claude?readAnthropicCount(counted.ok,count,profile.maxInputTokens)===null:!counted.ok||count.model!==undefined&&count.model!==model||count.object!=='response.input_tokens'||!Number.isSafeInteger(count.input_tokens)||count.input_tokens<0||count.input_tokens>profile.maxInputTokens)throw new Error('purpose_token_count_unavailable');
      await authorize();phase='budget';status=null;
      const measured=(body:any)=>{
-      if(claude){const read=readAnthropicUsage(body,{model:CLAUDE_WRITER_PROFILE.model,maxInputTokens:profile.maxInputTokens,maxOutputTokens:profile.maxOutputTokens});failureCode=read.failureCode;return read.usage?{input:read.usage.input,output:read.usage.output,total:read.usage.input+read.usage.output,cachedInput:0,reasoning:null}:null;}
+      if(claude){const read=readAnthropicUsage(body,{model:model as ClaudeModel,maxInputTokens:profile.maxInputTokens,maxOutputTokens:profile.maxOutputTokens});failureCode=read.failureCode;return read.usage?{input:read.usage.input,output:read.usage.output,total:read.usage.input+read.usage.output,cachedInput:0,reasoning:null}:null;}
       try{
        if(body?.model!==model){failureCode='purpose_model_mismatch';return null;}
        const u=readDeepSeekUsage(body.usage);
@@ -340,10 +363,10 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     }
     phase='parse';if(!claude&&raw.status!=='completed')throw new Error('purpose_provider_incomplete');
     const text=claude?anthropicResponseText(raw):purposeResponseText(raw.output);if(Buffer.byteLength(text)>256000)throw rejected('purpose_writer_invalid',{reason:'size'});
-    let trimmedNotes:{conditions:number;details:number}|undefined;
+    let trimmedNotes:{conditions:number;details:number;ids?:number}|undefined;
     let value:unknown;try{value=JSON.parse(text);}catch{throw rejected('purpose_writer_invalid',{reason:'json'});}
     value=normalizePurposeGeneratedProse(value,options.changeFacts?'writerFacts':format==='rows'?'writerRows':format==='summary'?'writerSummary':'writerUnits',luna?'result':undefined);
-    if(claude){const t=trimRowNotes(value);value=t.value;if(t.conditions||t.details)trimmedNotes={conditions:t.conditions,details:t.details};}
+    if(claude){const t=trimRowNotes(value,luna?.schema.properties.result.anyOf?.[0]?.properties?.rows?.items?.anyOf);value=t.value;if(t.conditions||t.details||t.ids)trimmedNotes={conditions:t.conditions,details:t.details,...(t.ids?{ids:t.ids}:{})};}
     if(luna){if(!new Ajv().compile(luna.schema)(value))throw rejected('purpose_writer_invalid',{reason:'schema'});value=(value as {result:unknown}).result;}
     if(new Ajv().compile(JSON.parse(prepared.schemaJson))(value)){
      const supplied=JSON.parse(prepared.bodyJson).input.filter((m:{role:string})=>m.role==='user').map((m:{content:string})=>f.view.locale==='ko'?JSON.parse(m.content):m.content);
@@ -351,7 +374,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
     }
     let presentation:ReturnType<typeof projectWriter>|ReturnType<typeof projectSummaryWriter>|ReturnType<typeof projectRowsWriter>;try{presentation=options.changeFacts?projectChangeFacts(f,suppliedSource!,options.changeFacts,value):format==='rows'?projectRowsWriter(f,value):format==='summary'?projectSummaryWriter(f,value):projectWriter(f,value);}catch(error){const r=readerWriterRejection(error);throw r?rejected('purpose_writer_invalid',r,value):new Error('purpose_writer_invalid');}
     if(presentation.status!=='ok')throw rejected('purpose_writer_cannot_write',{reason:'cannot_write',cannotWrite:presentation.reason});
-    return {model,presentation,usage:usage!,wallMs:performance.now()-started,...(trimmedNotes?{trimmedNotes}:{})};
+    return {model,effort,presentation,usage:usage!,wallMs:performance.now()-started,...(trimmedNotes?{trimmedNotes}:{})};
    })();exchange.catch(()=>{});
    if(strictGeneration){const result=await exchange;signal.throwIfAborted();outcome='ok';return result;}
    let onAbort=()=>{};
@@ -360,7 +383,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
   }catch(error){if(error instanceof PaidBudgetError&&error.code!=='purpose_usage_unconfirmed'){failureCode=undefined;if(error.code!=='budget_call_timeout')phase='budget';}annotatePurposeFailure(error,{stage:'write',phase,code:failureCode,providerHTTPStatus:status,...(providerResponse?{providerResponse}:{})});throw error;}
   finally{
    // Fixed metadata only; logging failure never changes analysis. No generic diagnostics flag is enabled.
-   try{const a=options.anchor;console.info(JSON.stringify({event:'agentproof_reader_write',stage:'write',outcome,model,effort:'high',wallMs:Math.round(performance.now()-started),
+   try{const a=options.anchor;console.info(JSON.stringify({event:'agentproof_reader_write',stage:'write',outcome,model,effort,wallMs:Math.round(performance.now()-started),
     ...(a?.requestCorrelation&&/^[a-zA-Z0-9_-]{1,160}$/.test(a.requestCorrelation)?{requestCorrelation:a.requestCorrelation}:{}),
     ...(a?.repositoryHash&&/^[a-f0-9]{64}$/.test(a.repositoryHash)?{repositoryHash:a.repositoryHash}:{}),
     ...(Number.isSafeInteger(a?.pullRequestNumber)&&a!.pullRequestNumber!>0?{pullRequestNumber:a!.pullRequestNumber}:{}),
@@ -371,7 +394,7 @@ export function createPurposeReaderWriter(options:{apiKey:string;fetchFn?:typeof
 /** Attach prose only after checking the exact immutable analysis hash. References are rebuilt from original statement ownership. */
 export function attachReaderWriting(review:PurposeReview,result:ReaderWritingResult,totalMs:number):PurposeReview {
  const f=freezeReaderAnalysis(review);if(result.presentation.analysisHash!==f.hash)throw new Error('purpose_writer_invalid');
- const readerWriting={version:1 as const,model:result.model??'deepseek-flash',effort:'high' as const,wallMs:Math.round(result.wallMs),totalMs:Math.round(totalMs),input:result.usage.input,output:result.usage.output,reasoning:result.usage.reasoning};
+ const readerWriting={version:1 as const,model:result.model??'deepseek-flash',effort:result.effort??'high' as const,wallMs:Math.round(result.wallMs),totalMs:Math.round(totalMs),input:result.usage.input,output:result.usage.output,reasoning:result.usage.reasoning};
  if('rows' in result.presentation){
   // Rows attach to their own existing purposes; analysis, verdicts and refs stay as stored.
   const stored={rows:result.presentation.rows.map(({clauseId,change,notes})=>({clauseId,change:{text:change.text,from:change.from},notes:notes.map(({text,from})=>({text,from}))}))};

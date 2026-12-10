@@ -473,7 +473,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       catch(error){
         const refusal=readerWriterRejection(error);
         writerFallback=error instanceof PurposeLanguageMismatchError?'language_mismatch':
-          error instanceof Error&&error.message==='purpose_writer_cannot_write'&&refusal?.reason==='cannot_write'?refusal.cannotWrite:undefined;
+          error instanceof Error&&error.message==='purpose_writer_cannot_write'&&refusal?.reason==='cannot_write'?refusal.cannotWrite:
+          // Claude declined (HTTP 200, stop_reason refusal): billed and settled already; a GPT HTTP 400 stays a failure.
+          purposeFailureDiagnostic(error).code==='purpose_provider_refusal'?'provider_refusal':undefined;
         if(!writerFallback)throw error;
       }
       await authorizePrivate();signal.throwIfAborted();

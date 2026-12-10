@@ -16,6 +16,11 @@ export const CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS=16_384;
 export const CLAUDE_WRITER_PROFILE={model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
 export type ClaudeModel=typeof CLAUDE_ANALYSIS_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
 export type ClaudeProfile=typeof CLAUDE_ANALYSIS_PROFILE|typeof CLAUDE_WRITER_PROFILE;
+/** E85 S4 experiment switches (Claude route): AGENTPROOF_CLAUDE_WRITER_MODEL=sonnet|haiku, AGENTPROOF_CLAUDE_WRITER_EFFORT=high|medium|low. Unknown values keep the default. */
+export function claudeWriterSettings(env:Record<string,string|undefined>):{model:ClaudeModel;effort:'low'|'medium'|'high'} {
+ const model=env.AGENTPROOF_CLAUDE_WRITER_MODEL?.trim().toLowerCase()==='haiku'?CLAUDE_ANALYSIS_PROFILE.model:CLAUDE_WRITER_PROFILE.model,e=env.AGENTPROOF_CLAUDE_WRITER_EFFORT?.trim().toLowerCase();
+ return {model,effort:e==='medium'||e==='low'?e:CLAUDE_WRITER_PROFILE.effort};
+}
 export const CLAUDE_MODELS:readonly ClaudeModel[]=[CLAUDE_ANALYSIS_PROFILE.model,CLAUDE_WRITER_PROFILE.model];
 export const isClaudeModel=(value:unknown):value is ClaudeModel=>CLAUDE_MODELS.includes(value as ClaudeModel);
 
@@ -161,7 +166,7 @@ export function anthropicMessages(input:readonly {role:string;content:string}[])
 
 /** Same messages and schema for the count and the generation, frozen as JSON before any I/O. Without cachePrefix no cache_control is sent.
  * cachePrefix (E85 S3 member requests): the two user turns become one turn of two text blocks; the first (shared) block carries cache_control. */
-export function anthropicBodies(options:{model:ClaudeModel;effort:'medium'|'high';input:readonly {role:string;content:string}[];wireSchema:object;maxOutputTokens:number;cachePrefix?:boolean}) {
+export function anthropicBodies(options:{model:ClaudeModel;effort:'low'|'medium'|'high';input:readonly {role:string;content:string}[];wireSchema:object;maxOutputTokens:number;cachePrefix?:boolean}) {
  const {system,messages:turns}=anthropicMessages(options.input);
  if(options.cachePrefix&&(turns.length!==2||turns.some(m=>m.role!=='user')))throw new Error('purpose_provider_schema');
  const messages=options.cachePrefix?[{role:'user' as const,content:[{type:'text',text:turns[0].content,cache_control:{type:'ephemeral'}},{type:'text',text:turns[1].content}]}]:turns;

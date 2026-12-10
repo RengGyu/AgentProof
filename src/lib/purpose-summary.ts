@@ -45,7 +45,7 @@ const readerSummary=object({version:{const:1},blocks:{...array(summaryBlock,12),
 const readerRow=object({version:{const:1},change:readerBlock,notes:array(readerBlock,3)});
 const readerPresentation=object({version:{const:1},title:{anyOf:[readerBlock,{type:'null'}]},changes:array(readerBlock,8),essentials:array(readerBlock,8)});
 const count={type:'integer',minimum:0,maximum:1048576};
-const readerWriting=object({version:{const:1},model:enumeration('deepseek-flash','gpt-6-luna','gpt-6.1-terra','claude-sonnet-5-5'),effort:{const:'high'},wallMs:{type:'integer',minimum:0,maximum:3600000},totalMs:{type:'integer',minimum:0,maximum:3600000},input:count,output:{...count,maximum:32768},reasoning:{anyOf:[{...count,maximum:32768},{type:'null'}]}});
+const readerWriting=object({version:{const:1},model:enumeration('deepseek-flash','gpt-6-luna','gpt-6.1-terra','claude-sonnet-5-5','claude-haiku-5-5'),effort:enumeration('low','medium','high'),wallMs:{type:'integer',minimum:0,maximum:3600000},totalMs:{type:'integer',minimum:0,maximum:3600000},input:count,output:{...count,maximum:32768},reasoning:{anyOf:[{...count,maximum:32768},{type:'null'}]}});
 const unconfirmed=object({text:prose,evidenceRefs:array(id('pe'),16)});
 const sourceConflicts={...array(object({memberId:id('pc'),prBodySpanId:str,linkedIssueSpanId:str,prBodyMeaning:prose,linkedIssueMeaning:prose}),32),minItems:1};
 const checkFocus=object({text:prose,kind:enumeration('condition','exception')});
@@ -57,7 +57,7 @@ const authorReferenceRead={...authorReference,required:Object.keys(authorReferen
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
 const unreadHunk = object({id:id('ph'),before:unreadRange,after:unreadRange,context:prose});
 const unreadChanges = {type:'array',minItems:1,items:object({path:prose,source:{const:'diff_and_source_collection'},reason:{const:'no_acquired_hunk_overlap'},confidence:{const:'high'},hunks:{type:'array',items:{...unreadHunk,required:['id','before','after']}}})};
-const completionFallbacks = {...array({anyOf:[object({origin:{const:'writer_cannot_write'},reason:enumeration('analysis_ambiguous','insufficient_description','language_mismatch')}),object({origin:{const:'localization_time_budget'}})]},2),minItems:1};
+const completionFallbacks = {...array({anyOf:[object({origin:{const:'writer_cannot_write'},reason:enumeration('analysis_ambiguous','insufficient_description','language_mismatch','provider_refusal')}),object({origin:{const:'localization_time_budget'}})]},2),minItems:1};
 const reviewSchema = object({completionFallbacks,unreadChanges,comparisonBasis:purposeComparisonBasisSchema,authorReferences:array(authorReferenceRead,256),readerSummary,readerWriting,version:{const:1},flow:{const:'explore_final_v1'},locale:enumeration('en','ko'),headSha:sha,baseSha:sha,clauses:array({...clauseShape,required:['clauseId','goalId','purpose','implementation','changeDescriptions','testDescriptions']},32),references:array(object({id:id('pe'),path:{type:'string',minLength:1,maxLength:600},side:enumeration('head','base'),revision:sha,startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),32)});
 const reviewShape = contract<PurposeReview>({...reviewSchema,required:['version','flow','headSha','baseSha','clauses','references']});
 /** Original statement addresses only; reader prose cannot issue source IDs or cross unit boundaries. */

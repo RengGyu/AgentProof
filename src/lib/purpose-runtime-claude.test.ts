@@ -313,8 +313,6 @@ it('keeps the profiles in step with the GPT route limits',()=>{
 });
 
 it.each([
- ['refusal',{stop:'refusal'},'purpose_provider_refusal',Math.ceil((100*2+2*10)*1500/1000)],
- ['refusal with cache read',{stop:'refusal',input:1000,cacheRead:20000},'purpose_provider_refusal',Math.ceil((3000*2+2*10)*1500/1000)],
  ['model',{model:'claude-haiku-5-5'},'purpose_model_mismatch',null],
 ] as const)('fails closed on a Sonnet writer %s with an exact ledger',async(_kind,writer,code,charge)=>{
   const {input,path}=pullRequestInput();
@@ -329,4 +327,21 @@ it.each([
  const outcome=error?{code:purposeFailureDiagnostic(error)?.code}:{readerWriting:report.purposeReview?.readerWriting,fallbacks:report.purposeReview?.completionFallbacks};
  if(error)expect(outcome).toEqual({code});else expect(outcome.readerWriting).toBeUndefined();
  expect(JSON.stringify({report,error:error?purposeFailureDiagnostic(error):null})).not.toContain('PRIVATE_THINKING_CANARY');
+});
+
+it.each([
+ ['refusal',{stop:'refusal'},Math.ceil((100*2+2*10)*1500/1000)],
+ ['refusal with cache read',{stop:'refusal',input:1000,cacheRead:20000},Math.ceil((3000*2+2*10)*1500/1000)],
+] as const)('stores a Sonnet writer %s as a limited report with provider_refusal and the billed settlement',async(_kind,writer,charge)=>{
+ const {input,path}=pullRequestInput();
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,writer));
+ const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const out=await withPaidAnalysis('claude-writer-limited-'+_kind,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)),r=out.report.purposeReview!;
+ expect(r.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'provider_refusal'}]);
+ expect(out.assessment!.state).toBe('limited');expect(out.report.purposeAssessmentSummary!.state).toBe('limited');
+ expect(r.readerWriting).toBeUndefined();expect(r.clauses.every(c=>!c.readerRow)).toBe(true);
+ const settled=actions.filter(a=>a.p_action==='settle');expect(settled).toHaveLength(6);expect(settled[5].p_charge).toBe(charge);
+ expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-sonnet-5-5');
+ expect(JSON.stringify(out.report)).not.toContain('PRIVATE_THINKING_CANARY');
 });

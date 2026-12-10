@@ -162,7 +162,7 @@ export type PurposeReaderBlock={text:string;from:string[];evidenceRefs:string[]}
 /** Report-level reader summary block: original statement addresses may come from several clauses; refs are server-derived from them. */
 export type PurposeSummaryBlock={text:string;from:{clauseId:string;address:string}[];evidenceRefs:string[]};
 /** Server-owned completion provenance, never model input. Localization includes the selection reserve and native timer fallback. */
-export type PurposeCompletionFallback = {origin:'writer_cannot_write';reason:'analysis_ambiguous'|'insufficient_description'|'language_mismatch'} | {origin:'localization_time_budget'};
+export type PurposeCompletionFallback = {origin:'writer_cannot_write';reason:'analysis_ambiguous'|'insufficient_description'|'language_mismatch'|'provider_refusal'} | {origin:'localization_time_budget'};
 export interface PurposeReview {
     completionFallbacks?: PurposeCompletionFallback[];
     /** Server-derived collection notices; never model input or an implementation judgment. */
@@ -170,7 +170,7 @@ export interface PurposeReview {
  comparisonBasis?:PurposeComparisonBasis;
  authorReferences?:PurposeAuthorReference[];
  readerSummary?:{version:1;blocks:PurposeSummaryBlock[]};
- readerWriting?:{version:1;model:'deepseek-flash'|'gpt-6-luna'|'gpt-6.1-terra'|'claude-sonnet-5-5';effort:'high';wallMs:number;totalMs:number;input:number;output:number;reasoning:number|null};
+ readerWriting?:{version:1;model:'deepseek-flash'|'gpt-6-luna'|'gpt-6.1-terra'|'claude-sonnet-5-5'|'claude-haiku-5-5';effort:'low'|'medium'|'high';wallMs:number;totalMs:number;input:number;output:number;reasoning:number|null};
     /** Generated language, absent in legacy reports (en); never follow live settings. */
     locale?: import('./tenant-report-language').ReportLanguage;
     version: 1;
