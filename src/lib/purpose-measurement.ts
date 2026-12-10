@@ -20,7 +20,7 @@ type MeasurementEvent =
        result:'missing'|'nonpositive'|'missing_head'|'comparison_uncertain'|'missing_base'|'passed'}
     | {kind:'unit';unitIndex:number;memberIds:string[];proposed:Implementation;afterIntent:Implementation;afterQualifiers:Implementation;coreProposed?:Implementation;coreAfterIntent?:Implementation;intent?:PurposeIntentObservation}
     | {kind:'row';rowId:string;memberIds:string[];implementation:Implementation}
-    | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string}[];evidence:{a:number;b:number;union:number;omitted:number}}
+    | {kind:'dual';samples:1|2;rows:{members:string[];a:Implementation;b:Implementation|null;agreement:string;conflictHint?:'a'|'b'}[];evidence:{a:number;b:number;union:number;omitted:number}}
     | ({kind:'generation';stage:PurposeGenerationStage;requestId:string;attempt:1|2}&PurposeGenerationObservation)
     | {kind:'restore';stage:string;items:number;entries:number;ids?:number}
     | {kind:'overflow'};

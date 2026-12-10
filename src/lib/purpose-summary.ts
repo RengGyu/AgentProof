@@ -51,7 +51,9 @@ const sourceConflicts={...array(object({memberId:id('pc'),prBodySpanId:str,linke
 const checkFocus=object({text:prose,kind:enumeration('condition','exception')});
 const claimFit=object({version:{const:1},status:{const:'core_supported'},conditions:{...array(object({text:prose,kind:enumeration('condition','exception'),state:enumeration('confirmed','open')}),128),minItems:1}});
 const unmodifiedConditions={...array(checkFocus,128),minItems:1};
-const clauseShape=object({unmodifiedConditions,claimFit,checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
+/** One sample's finding that the code does not meet the request; text is optional (a fixed line is shown without it). */
+const sampleConflict={...object({text:prose,evidenceRefs:{...array(id('pe'),16),minItems:1}}),required:['evidenceRefs']};
+const clauseShape=object({sampleConflict,unmodifiedConditions,claimFit,checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
 const authorReference=object({id:str,sourceUnitId:str,kind:enumeration('provided_requirement','pr_body','linked_issue','pr_title'),start:{type:'integer',minimum:0},end:{type:'integer',minimum:1},textHash:{type:'string',pattern:'^[a-f0-9]{64}$'},excerpt:{type:'string',minLength:1,maxLength:160},url:{type:'string',maxLength:600}});
 const authorReferenceRead={...authorReference,required:Object.keys(authorReference.properties).filter(k=>k!=='url')};
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
@@ -64,7 +66,7 @@ const reviewShape = contract<PurposeReview>({...reviewSchema,required:['version'
 export function purposeReaderSources(c:PurposeReview['clauses'][number]):Record<string,string[]> {
  const table:Record<string,string[]>={};for(const [prefix,items] of [['change',c.changeDescriptions],['test',c.testDescriptions],['note',c.evidenceNotes??[]],['scope',c.scopeNotes??[]],['summary',c.changeSummary?[c.changeSummary]:[]]] as const)items.forEach((d,i)=>{table[prefix+':'+i]=d.evidenceRefs;});return table;
 }
-export function purposeClauseReferences(c:PurposeReview['clauses'][number]):string[] {return [...new Set([...(c.evidenceRefs??[]),...(c.counterEvidenceRefs??[]),...[...(c.changeSummary?[c.changeSummary]:[]),...(c.scopeNotes??[]),...c.changeDescriptions,...c.testDescriptions,...(c.evidenceNotes??[]),...(c.unconfirmed??[]),...(c.sourceNotes??[])].flatMap(d=>d.evidenceRefs),...sourceAssessmentRefs(c.sourceAssessment)])];}
+export function purposeClauseReferences(c:PurposeReview['clauses'][number]):string[] {return [...new Set([...(c.evidenceRefs??[]),...(c.counterEvidenceRefs??[]),...[...(c.changeSummary?[c.changeSummary]:[]),...(c.scopeNotes??[]),...c.changeDescriptions,...c.testDescriptions,...(c.evidenceNotes??[]),...(c.unconfirmed??[]),...(c.sourceNotes??[])].flatMap(d=>d.evidenceRefs),...sourceAssessmentRefs(c.sourceAssessment),...(c.sampleConflict?.evidenceRefs??[])])];}
 export function purposeVisibleClauses(review:PurposeReview):PurposeReview['clauses'] {return review.clauses.filter(c=>c.intentMembers!==undefined||purposeClauseReferences(c).length>0);}
 export function purposeClauseHasInterpretation(c:PurposeReview['clauses'][number]):boolean {return !!(c.changeDescriptions.length||c.testDescriptions.length);}
 export function purposeClauseFitText(c:PurposeReview['clauses'][number]):string {return !purposeClauseHasInterpretation(c)?'Selected source locations; purpose fit was not interpreted.':c.implementation==='supports'?'Changed material fits this purpose item.':c.implementation==='contradicts'?'Changed material conflicts with this purpose item.':'Not confirmed from the selected changed source.';}
@@ -153,6 +155,9 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
    const open=new Set((c.claimFit?.conditions??[]).filter(x=>x.state==='open').map(x=>x.kind+'\0'+x.text));
    if(c.implementation!=='supports'&&!c.claimFit||c.unmodifiedConditions.some(x=>!own.has(x.kind+'\0'+x.text)||open.has(x.kind+'\0'+x.text)))return 'purpose_projection_shape';
   }
+  // A sample's conflict finding explains a row the merge did not call a conflict; never on a contradicts row.
+  if(c.sampleConflict&&(c.implementation==='contradicts'||new Set(c.sampleConflict.evidenceRefs).size!==c.sampleConflict.evidenceRefs.length))return 'purpose_projection_shape';
+  if(c.sampleConflict?.text!==undefined&&!safePurposeReviewText(c.sampleConflict.text))return 'purpose_projection_text';
   if(c.claimFit){
    // Only an unconfirmed, interpreted row may say so, and its conditions are exactly the stored original ones.
    const own=(c.intentMembers??[]).flatMap(m=>[...m.conditions.map(t=>'condition\0'+t),...m.exceptions.map(t=>'exception\0'+t)]);

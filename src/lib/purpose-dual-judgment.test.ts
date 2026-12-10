@@ -336,3 +336,70 @@ it('treats a Claude refusal as a provider refusal that is never sent again',()=>
  const schema=new Error('purpose_final_wire_schema');annotatePurposeFailure(schema,{stage:'assess',phase:'parse'});
  expect(isProviderRefusal(schema)).toBe(false);
 });
+
+// ---- E85: one sample's conflict finding stays visible on a row the merge leaves unknown ----
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ReportTopSummary} from '@/components/ReportTopSummary';
+const rc='pe_'+'c'.repeat(24);
+const contradicting=(ids:string[])=>({...unit(ids,'contradicts',[rc]),changeObservations:[{basis:'model_interpretation',text:'The change itself.',evidenceRefs:[r1,rc]},{basis:'model_interpretation',text:'The excluded rows are still returned at head.',evidenceRefs:[rc]}]});
+const proposal=(...units:any[])=>({units,contextClauseIds:[]}) as any;
+it('keeps the contradicting sample\'s own sentence and refs on a row merged as unknown, from either sample',()=>{
+ for(const [a,b,from] of [[contradicting(['m1']),unit(['m1'],'unknown'),'a'],[unit(['m1'],'unknown'),contradicting(['m1']),'b'],[unit(['m1'],'supports'),contradicting(['m1']),'b']] as const){
+  const m=mergeDualUnitProposals(proposal(a),proposal(b),spec(['m1']),[]),kept=m.proposal.units[0];
+  expect(unitDisplayedFit(kept)).toBe('unknown');
+  expect(m.conflicts.get(kept)).toEqual({text:'The excluded rows are still returned at head.',evidenceRefs:[rc]});
+  expect(m.rows[0].conflictHint).toBe(from);
+ }
+});
+it('names a contradicted condition when the sample contradicted a qualifier, not the unit',()=>{
+ const s=specOf(member('m1',['Only rows of the current table']));
+ const a=sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:{'m1:condition:0':'contradicts'}}]),b=sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:{'m1:condition:0':'unknown'}}]);
+ const m=mergeDualUnitProposals(a,b,s,headEvidence);
+ expect([...m.conflicts.values()]).toEqual([{text:'Only rows of the current table',evidenceRefs:[r1]}]);
+});
+it('adds no conflict line when neither sample found one, or when both agree',()=>{
+ const none=mergeDualUnitProposals(proposal(unit(['m1'],'unknown')),proposal(unit(['m1'],'unknown')),spec(['m1']),[]);
+ expect(none.conflicts.size).toBe(0);expect(none.rows[0].conflictHint).toBeUndefined();
+ expect(mergeDualUnitProposals(proposal(unit(['m1'],'supports')),proposal(unit(['m1'],'supports')),spec(['m1']),[]).conflicts.size).toBe(0);
+ const both=mergeDualUnitProposals(proposal(contradicting(['m1'])),proposal(contradicting(['m1'])),spec(['m1']),[]);
+ expect(unitDisplayedFit(both.proposal.units[0])).toBe('contradicts');expect(both.conflicts.size).toBe(0);
+});
+it('takes the reader text of an open row from the sample that confirmed nothing the merge leaves open',()=>{
+ const s=two(),text=(p:any,t:string)=>{p.units[0].changeObservations[0].text=t;return p;};
+ const a=text(sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:q('supports','unknown')}]),'A: the condition holds.');
+ const b=text(sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:q('unknown','unknown')}]),'B: the condition is not shown.');
+ const m=mergeDualUnitProposals(a,b,s,headEvidence),kept=m.proposal.units[0];
+ expect(kept.changeObservations[0].text).toBe('B: the condition is not shown.');
+ expect(m.claims.get(kept)!.conditions.map(c=>c.state)).toEqual(['open','open']);
+ expect(m.rows[0]).toMatchObject({agreement:'unknown_in_a'});
+ // Each sample confirmed one the other did not: no consistent sample, A's text stays.
+ const a2=text(sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:q('supports','unknown')}]),'A2');
+ const b2=text(sampleOf(s,[{ids:['m1'],core:'supports',impl:'unknown',q:q('unknown','supports')}]),'B2');
+ expect(mergeDualUnitProposals(a2,b2,s,headEvidence).proposal.units[0].changeObservations[0].text).toBe('A2');
+});
+it('stores, shows and exports the conflict line beside the unchanged unknown verdict, and old reviews stay valid',async()=>{
+ for(const locale of ['en','ko'] as const){
+  const t=reportCopy(locale),said=locale==='ko'?'제외되어야 할 행이 HEAD에서도 반환된다.':'The excluded rows are still returned at head.';
+  const f=fixture({ai:true,mutate:(x,n,w)=>{
+   if(locale==='ko'&&x.stage==='purpose')w.goals[0].clauses[0].expectedObservable='작업을 유지한다';
+   if(x.stage!=='assess')return;const u=w.units[0];if(locale==='ko'){u.purpose='작업을 유지한다';u.readerPoints[0].text='대기 작업을 유지한다.';}
+   if(n===1){u.implementation='contradicts';u.counterEvidenceRefs=[u.evidenceRefs[0]];// The fixture has one evidence item, so the conflict point is listed first (ties keep the sample's order).
+    u.readerPoints.unshift({text:said,evidenceRefs:[u.evidenceRefs[0]]});}else u.implementation='unknown';}});
+  const events:any[]=[],r=await withPurposeMeasurement(e=>events.push(e),()=>f.run({dualJudgment:true,reportLanguage:locale})),review=r.report.purposeReview!,clause=review.clauses[0];
+  expect(clause.implementation).toBe('unknown');expect(clause.sampleConflict).toEqual({text:said,evidenceRefs:[expect.stringMatching(/^pe_/)]});
+  expect(review.references.map(x=>x.id)).toContain(clause.sampleConflict!.evidenceRefs[0]);
+  expect(isPurposeReview(review)).toBe(true);
+  expect(events.find(e=>e.kind==='dual').rows[0].conflictHint).toMatch(/^[ab]$/);
+  expect(purposeRowNote(clause,purposeVerdict(clause,t)[0],t)).toEqual({kind:'sample_conflict',index:0,label:t.sampleConflict,text:said,complete:true});
+  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(review,{format});expect(copy).toContain(t.sampleConflict+': '+said);expect(copy).toContain(t.sampleConflict);}
+  expect(formatPurposeReview(review,{part:'details'})).toContain(said);
+  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:{requirements:[],testing:{ciStatus:'passed',lintStatus:'unknown',typecheckStatus:'unknown'},purposeReview:review} as any}));
+  expect(html).toContain(t.sampleConflict);expect(html).toContain(said);
+  const old=structuredClone(review);delete old.clauses[0].sampleConflict;expect(isPurposeReview(old)).toBe(true);
+  const noText=structuredClone(review);delete noText.clauses[0].sampleConflict!.text;expect(isPurposeReview(noText)).toBe(true);
+  expect(purposeRowNote(noText.clauses[0],'partial',t)!.text).toBe(t.sampleConflictDefault);
+  for(const change of [(x:any)=>{x.implementation='contradicts';},(x:any)=>{x.sampleConflict.evidenceRefs=['pe_'+'9'.repeat(24)];},(x:any)=>{x.sampleConflict.evidenceRefs=[];},(x:any)=>{x.sampleConflict.text=' padded';}]){
+   const bad=structuredClone(review);change(bad.clauses[0]);expect(isPurposeReview(bad)).toBe(false);}
+ }
+});

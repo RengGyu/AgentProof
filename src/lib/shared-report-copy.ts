@@ -117,7 +117,9 @@ export function purposeTableRows(review:PurposeReview) {
     return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict,verdictNotes,detailId:'purpose-row-'+clause.clauseId};});
 }
 
-export type PurposeRowNote={kind:'condition'|'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
+export type PurposeRowNote={kind:'sample_conflict'|'condition'|'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
+/** One sample's conflict finding as the reader sees it: its stored sentence, or the fixed line when none could be stored. */
+export function purposeSampleConflictText(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>) {return clause.sampleConflict?clause.sampleConflict.text??t.sampleConflictDefault:null;}
 /** At most one short line under a row: what is left to check. Priority for an unconfirmed row: the stored open
  * condition/exception, the first unconfirmed point, the first source note, then a fixed line. A supported row
  * only counts its unconfirmed ancillary requests. Never describes how the verdict was produced. */
@@ -125,6 +127,9 @@ export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'
   // A conflict keeps its whole stored reason; an unconfirmed row shows the first sentence and the details keep the rest.
   const short=(kind:PurposeRowNote['kind'],label:string,text:string,index=0):PurposeRowNote=>{const lead=verdict==='conflict'?text:purposeChangeParts(text).lead;return {kind,index,label,text:lead,complete:lead===text};};
   if(verdict==='fit'){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
+  // A conflict one of the two samples found comes first and in full; the row's verdict stays as merged.
+  const conflict=verdict!=='conflict'?purposeSampleConflictText(clause,t):null;
+  if(conflict)return {kind:'sample_conflict',index:0,label:t.sampleConflict,text:conflict,complete:true};
   const open=verdict==='partial'&&!clause.sourceConflicts?.length?purposeOpenConditions(clause):[];
   if(open.length){const more=open.length-2;return {kind:'condition',index:0,label:t.openConditions,text:open.slice(0,2).map(c=>c.text).join(' / ')+(more>0?' '+t.moreConditions.replace('{n}',String(more)):''),complete:false};}
   const d=purposeClauseDisplay(clause);
@@ -148,7 +153,7 @@ export function purposeReferenceLabel(reference: PurposeReview['references'][num
 
 export function purposeUnboundReferences(clause: PurposeReview['clauses'][number]) {
   const bound = new Set([...(clause.readerRow?[clause.readerRow.change,...clause.readerRow.notes].flatMap(d=>d.evidenceRefs):[]), ...(clause.changeSummary?.evidenceRefs ?? []), ...(clause.scopeNotes ?? []).flatMap(d => d.evidenceRefs),
-    ...[...clause.changeDescriptions, ...clause.testDescriptions, ...(clause.evidenceNotes ?? []), ...(clause.unconfirmed ?? []), ...(clause.sourceNotes??[])].flatMap(d => d.evidenceRefs), ...(clause.counterEvidenceRefs ?? [])]);
+    ...[...clause.changeDescriptions, ...clause.testDescriptions, ...(clause.evidenceNotes ?? []), ...(clause.unconfirmed ?? []), ...(clause.sourceNotes??[])].flatMap(d => d.evidenceRefs), ...(clause.counterEvidenceRefs ?? []), ...(clause.sampleConflict?.evidenceRefs ?? [])]);
   return purposeClauseReferences(clause).filter(id => !bound.has(id));
 }
 
@@ -206,6 +211,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
     if(!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length)lines.push(...cite(d.summaryRefs),'');
     const unbound=purposeUnboundReferences(clause);if(unbound.length)lines.push(heading(t.selectedLocations,4),'',...cite(unbound),'');
     if(clause.counterEvidenceRefs?.length)lines.push(heading(t.counterEvidence,4),'',...cite(clause.counterEvidenceRefs),'');
+    if(clause.sampleConflict){const text=purposeSampleConflictText(clause,t)!;lines.push(heading(t.sampleConflict,4),'');if(contextInMain&&purposeRowNote(clause,purposeVerdict(clause,t)[0],t)?.kind==='sample_conflict')lines.push(...cite(clause.sampleConflict.evidenceRefs),'');else description({text,evidenceRefs:clause.sampleConflict.evidenceRefs});}
     if(clause.sourceAssessment){
       if(clause.sourceAssessment.excludedClaims.length){lines.push(heading(t.outsideScope,4),'',...clause.sourceAssessment.excludedClaims.map(claim=>(markdown?'- ':'')+escape(claim.text)),'');}
     }

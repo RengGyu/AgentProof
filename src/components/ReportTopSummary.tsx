@@ -4,7 +4,7 @@ import { ChevronDown, ExternalLink, CircleCheck, CircleDashed, CircleX, CircleHe
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeSampleConflictText, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 import {ReportRowFeedback} from './ReportRowFeedback';
@@ -28,7 +28,7 @@ function rowNoteLabel(note:PurposeRowNote,state:PurposeVerdictState,t:ReportCopy
 /** Same stored sentence, ignoring only a closing full stop: an opened row then shows it once, in the row. */
 const sameSentence=(a:string,b:string)=>a.trim().replace(/[.。]$/,'')===b.trim().replace(/[.。]$/,'');
 /** Which description (clause + original array kind/index) a code request came from; UI state only, never stored. */
-export type CodeOrigin = {clauseId:string;kind:'change'|'test'|'scope'|'unconfirmed'|'reader_summary'|'summary'|'unbound'|'counter'|'note'|'reader_title'|'reader_change'|'reader_essential'|'reader_row_change'|'reader_row_note';index:number};
+export type CodeOrigin = {clauseId:string;kind:'change'|'test'|'scope'|'unconfirmed'|'reader_summary'|'summary'|'unbound'|'counter'|'sample_conflict'|'note'|'reader_title'|'reader_change'|'reader_essential'|'reader_row_change'|'reader_row_note';index:number};
 export const sameCodeOrigin=(a?:CodeOrigin,b?:CodeOrigin)=>Boolean(a&&b&&a.clauseId===b.clauseId&&a.kind===b.kind&&a.index===b.index);
 /** readCode: the dashboard's cited-code reader; offered only for references whose exact-revision file the existing code API can read. */
 type ReadCode = {readable:Set<string>;onRead:(id:string,origin?:CodeOrigin,trigger?:HTMLElement)=>void;selected?:{id:string;origin?:CodeOrigin}};
@@ -123,6 +123,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     {!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length?<div className="report-summary-evidence" aria-label={t.summaryEvidence}>{refs(d.summaryRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {unbound.length?<section className="report-primary-changes"><h4>{t.selectedLocations}</h4>{refs(unbound,{clauseId:c.clauseId,kind:'unbound',index:0})}</section>:null}
     {c.counterEvidenceRefs?.length?<section className="report-primary-changes"><h4>{t.counterEvidence}</h4>{refs(c.counterEvidenceRefs,{clauseId:c.clauseId,kind:'counter',index:0})}</section>:null}
+    {c.sampleConflict?<section className="report-primary-changes report-sample-conflict" aria-label={t.sampleConflict}><h4>{t.sampleConflict}</h4>{rowNote?.kind==='sample_conflict'?null:<p>{purposeSampleConflictText(c,t)}</p>}{refs(c.sampleConflict.evidenceRefs,{clauseId:c.clauseId,kind:'sample_conflict',index:0})}</section>:null}
     {!d.readerRow&&d.readerPresentation?<section className="report-primary-changes"><h4>{t.analysisDetails}</h4>{d.changeDescriptions.map((item,i)=>description(c,item,'change',i))}{d.testDescriptions.map((item,i)=>description(c,item,'test',i))}</section>:null}
     {c.sourceAssessment?.excludedClaims.length?<section className="report-primary-changes"><h4>{t.outsideScope}</h4><ul>{c.sourceAssessment.excludedClaims.map((item,i)=><li key={i}>{item.text}</li>)}</ul></section>:null}
     {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
