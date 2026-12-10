@@ -174,14 +174,19 @@ export function closedAnthropicFailure(body:unknown):string|undefined {
  }
 }
 
-/** Billed usage: output includes thinking. Cache reads or writes mean the request was not the one reserved. */
+/** Billed usage: output includes thinking. Cache reads (0.1x) and 5-minute writes (1.25x) settle as input-equivalent tokens, rounded up; 1-hour writes are never requested and stay unconfirmed. The prompt limit applies to the real prompt size. */
 export function readAnthropicUsage(body:unknown,options:{model:ClaudeModel;maxInputTokens:number;maxOutputTokens:number}):{usage:{input:number;output:number}|null;failureCode?:string} {
  const b=body as {model?:unknown;usage?:Record<string,unknown>}|null;
  if(b?.model!==options.model)return {usage:null,failureCode:'purpose_model_mismatch'};
- const u=b.usage;
- if(!u||!token(u.input_tokens)||!token(u.output_tokens)||u.input_tokens>options.maxInputTokens||u.output_tokens>options.maxOutputTokens)return {usage:null,failureCode:'purpose_usage_unconfirmed'};
- if((u.cache_read_input_tokens??0)!==0||(u.cache_creation_input_tokens??0)!==0)return {usage:null,failureCode:'purpose_cache_usage_unconfirmed'};
- return {usage:{input:u.input_tokens,output:u.output_tokens}};
+ const u=b.usage,unconfirmed={usage:null,failureCode:'purpose_usage_unconfirmed'};
+ if(!u||!token(u.input_tokens)||!token(u.output_tokens)||u.output_tokens>options.maxOutputTokens)return unconfirmed;
+ const read=u.cache_read_input_tokens??0,write=u.cache_creation_input_tokens??0;
+ if(!token(read)||!token(write)||u.input_tokens+read+write>options.maxInputTokens)return unconfirmed;
+ if(u.cache_creation!=null){
+  const d=u.cache_creation as Record<string,unknown>|null,h=d?.ephemeral_1h_input_tokens??0;
+  if(typeof d!=='object'||d===null||!token(h)||d.ephemeral_5m_input_tokens!==write||h!==0)return {usage:null,failureCode:'purpose_cache_usage_unconfirmed'};
+ }
+ return {usage:{input:u.input_tokens+Math.ceil(write*5/4)+Math.ceil(read/10),output:u.output_tokens}};
 }
 
 /** Closed response metadata in the shape the failure log already keeps; no text or reasoning is retained. */

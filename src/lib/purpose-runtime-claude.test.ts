@@ -18,9 +18,9 @@ const prices={
  'anthropic/claude-haiku-5-5':{inputUsdPerMillion:'0.1',outputUsdPerMillion:'0.5',callReserveKrw:'100',source:'https://platform.claude.com/docs/en/about-claude/pricing'},
  'anthropic/claude-sonnet-5-5':{inputUsdPerMillion:'2',outputUsdPerMillion:'10',callReserveKrw:'500',source:'https://platform.claude.com/docs/en/about-claude/pricing'},
 };
-const message=(options:{model?:string;tokens?:number;stop?:string;text?:string;cacheRead?:number;input?:number}={})=>({id:'msg_fixture',type:'message',role:'assistant',model:options.model??'claude-haiku-5-5',stop_reason:options.stop??'end_turn',
+const message=(options:{model?:string;tokens?:number;stop?:string;text?:string;cacheRead?:number;cacheWrite?:number;cacheUsage?:object;input?:number}={})=>({id:'msg_fixture',type:'message',role:'assistant',model:options.model??'claude-haiku-5-5',stop_reason:options.stop??'end_turn',
  content:[{type:'thinking',thinking:'PRIVATE_THINKING_CANARY',signature:'sig'},{type:'text',text:options.text??'{"goals":[],"ambiguities":[]}'}],
- usage:{input_tokens:options.input??100,output_tokens:options.tokens??2,cache_read_input_tokens:options.cacheRead??0,cache_creation_input_tokens:0}});
+ usage:{input_tokens:options.input??100,output_tokens:options.tokens??2,cache_read_input_tokens:options.cacheRead??0,cache_creation_input_tokens:options.cacheWrite??0,...options.cacheUsage}});
 function remoteBudget(){
  const actions:any[]=[];
  vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_URL','https://budget.fixture');vi.stubEnv('AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY','SERVICE_CANARY');
@@ -177,7 +177,9 @@ it.each([6001,32768])('admits and settles the 32768 output cap for Haiku output 
 
 it.each([
  ['overflow',message({tokens:32769}),'purpose_usage_unconfirmed'],
- ['cache',message({cacheRead:1}),'purpose_cache_usage_unconfirmed'],
+ ['cache write 1h',message({cacheWrite:5,cacheUsage:{cache_creation:{ephemeral_5m_input_tokens:0,ephemeral_1h_input_tokens:5}}}),'purpose_cache_usage_unconfirmed'],
+ ['cache write mismatch',message({cacheWrite:5,cacheUsage:{cache_creation:{ephemeral_5m_input_tokens:4,ephemeral_1h_input_tokens:0}}}),'purpose_cache_usage_unconfirmed'],
+ ['cache prompt size',message({input:100,cacheRead:80000}),'purpose_usage_unconfirmed'],
  ['model',message({model:'claude-sonnet-5-5'}),'purpose_model_mismatch'],
  ['input',message({input:80001}),'purpose_usage_unconfirmed'],
 ] as const)('keeps unknown usage reserved and rejects %s without retry',async(_kind,raw,code)=>{
@@ -185,6 +187,14 @@ it.each([
  try{await withPaidAnalysis('claude-invalid-'+_kind,()=>p(req,signal()));}catch(e){error=e;}
  expect(purposeFailureDiagnostic(error)).toMatchObject({code});
  expect(calls).toHaveLength(2);expect(actions.find(a=>a.p_action==='settle').p_charge).toBeNull();expect(actions.at(-1).p_action).toBe('close');
+});
+
+it('settles cache reads and 5-minute writes as input-equivalent tokens, rounded up',async()=>{
+ const actions=remoteBudget(),{p}=provider([Response.json(message({tokens:50,input:1000,cacheRead:20000,cacheWrite:8001,cacheUsage:{cache_creation:{ephemeral_5m_input_tokens:8001,ephemeral_1h_input_tokens:0}}}))]);
+ expect(await withPaidAnalysis('claude-cache-settle',()=>p(req,signal()))).toEqual({goals:[],ambiguities:[]});
+ expect(actions.find(a=>a.p_action==='settle').p_charge).toBe(Math.ceil((13002*.1+50*.5)*1500/1000));
+ const opts={model:'claude-haiku-5-5',maxInputTokens:80000,maxOutputTokens:32768} as const;
+ expect(readAnthropicUsage(message({input:1,cacheRead:1,cacheWrite:1}),opts)).toEqual({usage:{input:4,output:2}});
 });
 
 it('reports a 400 provider rejection as its provider failure, not the budget text, and keeps the reservation held',async()=>{
@@ -292,6 +302,7 @@ it('keeps the profiles in step with the GPT route limits',()=>{
 
 it.each([
  ['refusal',{stop:'refusal'},'purpose_provider_refusal',Math.ceil((100*2+2*10)*1500/1000)],
+ ['refusal with cache read',{stop:'refusal',input:1000,cacheRead:20000},'purpose_provider_refusal',Math.ceil((3000*2+2*10)*1500/1000)],
  ['model',{model:'claude-haiku-5-5'},'purpose_model_mismatch',null],
 ] as const)('fails closed on a Sonnet writer %s with an exact ledger',async(_kind,writer,code,charge)=>{
   const {input,path}=pullRequestInput();
