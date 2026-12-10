@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {createHash} from 'node:crypto';
-import {purposeProviderInput,CLAUDE_PURPOSE_EDITS,CLAUDE_ASSESS_MEMBER_EDITS,CLAUDE_LOCATE_CACHE_EDITS} from './purpose-provider';
+import {purposeProviderInput,CLAUDE_PURPOSE_EDITS,CLAUDE_ASSESS_MEMBER_EDITS,CLAUDE_LOCATE_CACHE_EDITS,CLAUDE_PRESERVATION_EDITS,claudePreservationText} from './purpose-provider';
 
 /**
  * E82 C-0: purpose, locate and assess instructions are frozen at c6f51da8. Structural changes may not
@@ -29,7 +29,7 @@ it.each(['en','ko'] as const)('keeps the %s purpose, locate and assess instructi
  expect(actual).toEqual(frozen[locale]);
 });
 
-/** E85 S1: the Claude route differs from GPT in exactly the two purpose sentences; locate and assess are identical. GPT hashes above stay untouched. */
+/** E85 S1: the Claude route differs from GPT in exactly the two purpose sentences; locate is identical, assess differs only by the E86 preservation edits. GPT hashes above stay untouched. */
 const frozenClaude={en:'743c55534b2d491b800ac6b2ad151e115fde1e0be884fe12f496049f82cfde84',ko:'51131aeef4547b714b1fc10b0763b9d15af605d7114e77d45c71cfb4d93fab0a'};
 const claudeDeveloper=(request:any)=>(purposeProviderInput(request,{claude:true}) as {role:string;content:string}[]).find(m=>m.role==='developer')!.content;
 it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the GPT text with exactly two edits',locale=>{
@@ -39,19 +39,23 @@ it.each(['en','ko'] as const)('freezes the %s Claude purpose instruction as the 
  expect(claude).toBe(expected);expect(claude).not.toBe(gpt);
  expect(CLAUDE_PURPOSE_EDITS).toHaveLength(2);
  expect(hash(claude)).toBe(frozenClaude[locale]);
- for(const stage of ['locate','assess'])expect(claudeDeveloper({...requests[stage],reportLanguage:locale})).toBe(developer({...requests[stage],reportLanguage:locale}));
+ expect(claudeDeveloper({...requests.locate,reportLanguage:locale})).toBe(developer({...requests.locate,reportLanguage:locale}));
+ // E86 S2b: the Claude assess text differs from GPT in exactly the preservation sentences.
+ let assess=developer({...requests.assess,reportLanguage:locale});
+ for(const [from,to] of CLAUDE_PRESERVATION_EDITS){expect(assess.split(from)).toHaveLength(2);assess=assess.replace(from,()=>to);}
+ expect(claudeDeveloper({...requests.assess,reportLanguage:locale})).toBe(assess);
 });
 it('keeps non-purpose-flow input identical on the Claude route',()=>{
  const q={stage:'purpose',sources};expect(purposeProviderInput(q as any,{claude:true})).toEqual(purposeProviderInput(q as any));
 });
 
-/** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the listed edits; the focus is its own last user turn. */
-const frozenClaudeMember={en:'5cd6abcb1b2a3194fc48465eb2cac3b6142e606dd4cd559b6969d509c51319ad',ko:'25c4c219059acc05e509aa27dab6fc578ade1665d678074be564d5106df48f5f'};
+/** E85 S3: a Claude member request (focus) uses the GPT assess text with exactly the listed edits (E86: and the preservation edits); the focus is its own last user turn. */
+const frozenClaudeMember={en:'8a12badc0a84e6b7aba38af6221feb44d87ecf2c293c4158de2b731ccdc2ae8f',ko:'411c0b858bf8114eacaf7780932e51db386253c950faeb41b9f35455ed21344e'};
 it.each(['en','ko'] as const)('freezes the %s Claude member assess instruction as the GPT assess text with exactly the listed edits',locale=>{
  const request={...requests.assess,reportLanguage:locale},gpt=developer(request);
  const input=purposeProviderInput({...request,focus:{clauseId:'pc'}},{claude:true});
  let expected=gpt;
- for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
+ for(const [from,to] of [...CLAUDE_PRESERVATION_EDITS,...CLAUDE_ASSESS_MEMBER_EDITS]){expect(gpt.split(from)).toHaveLength(2);expected=expected.replace(from,()=>to);}
  expect(CLAUDE_ASSESS_MEMBER_EDITS).toHaveLength(3);
  expect(input.map(m=>m.role)).toEqual(['developer','user','user']);
  expect(input[0].content).toBe(expected);expect(input[0].content).not.toContain('Assign each candidate exactly once');
@@ -73,4 +77,37 @@ it.each(['en','ko'] as const)('freezes the %s Claude cached-locate instruction a
  expect(input[0].content).toBe(expected);
  expect(hash(input[0].content)).toBe(frozenClaudeLocate[locale]);
  expect(purposeProviderInput({...request,locateCache:true})).toEqual(purposeProviderInput(request));
+});
+
+/**
+ * E86 S2b: preservation sentences change on the Claude route only. The GPT developer text of every assess request kind
+ * (the request a Claude member request is built from, and the non-fan-out final requests) is pinned to its pre-E86 bytes.
+ */
+const assessKinds:Record<string,any>={
+ member_comparison:requests.assess,
+ member_v1:{...requests.assess,qualifierAssessment:'member_v1'},
+ units_v2:{...requests.assess,qualifierAssessment:undefined},
+ legacy:{...requests.assess,finalFormat:undefined,qualifierAssessment:undefined},
+};
+const gptAssess={
+ en:{member_comparison:'90ab8f99f03d9b63d87de6ae1016cb96dbecc6367c511ca6958c4665c4200519',member_v1:'135303860bea9853a88b28874f07fc7f8b17975fd1e3da967b140813e4f01e1d',units_v2:'a07d4131301d341a7c05f99f1f11f7fe39e68e8728ca72e21dcf5d0d9eabc17b',legacy:'14c98fe55aea74a8d7d77b06ad9a43be738cbf4a86d97cccb28cadbe94d04f46'},
+ ko:{member_comparison:'fa4df4f7c7853dc2077a636009d2059d3f1d2254cc2f0db35147365446753445',member_v1:'0c2fe32869feace4b258d465fbda66a1d4c51d2b9c5b05bc9a3bbc15f419b04f',units_v2:'d14caee84ba8d9d8a198b62d22604442a52b52477478d5df41ffe763ecbfbf53',legacy:'440ee417ce34bc5294be8833d183495b516d61cf870a1af6d32471d44d2074fc'},
+};
+it.each(['en','ko'] as const)('E86 keeps the %s GPT assess developer text byte-identical, and the Claude text equal to it where no qualifier comparison is issued',locale=>{
+ const actual=Object.fromEntries(Object.entries(assessKinds).map(([kind,request])=>[kind,hash(developer({...request,reportLanguage:locale}))]));
+ expect(actual).toEqual(gptAssess[locale]);
+ for(const kind of ['member_v1','units_v2','legacy'])expect(claudeDeveloper({...assessKinds[kind],reportLanguage:locale})).toBe(developer({...assessKinds[kind],reportLanguage:locale}));
+ // A member request without qualifier comparison keeps the E85 behavior: only the grouping edits apply.
+ const member=purposeProviderInput({...assessKinds.units_v2,reportLanguage:locale,focus:{clauseId:'pc'}},{claude:true})[0].content;
+ let expected=developer({...assessKinds.units_v2,reportLanguage:locale});
+ for(const [from,to] of CLAUDE_ASSESS_MEMBER_EDITS.slice(0,2))expected=expected.replace(from,()=>to);
+ expect(member).toBe(expected);
+});
+it('E86 fails loudly when a preservation anchor sentence is missing from the base text',()=>{
+ const gpt=developer({...requests.assess,reportLanguage:'en'});
+ expect(CLAUDE_PRESERVATION_EDITS).toHaveLength(5);
+ for(const [from] of CLAUDE_PRESERVATION_EDITS){
+  expect(()=>claudePreservationText(gpt.replace(from,''))).toThrow('claude_preservation_edit_anchor');
+  expect(()=>claudePreservationText(gpt.replace(from,from+' '+from))).toThrow('claude_preservation_edit_anchor');
+ }
 });
