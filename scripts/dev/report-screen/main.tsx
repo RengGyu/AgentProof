@@ -3,6 +3,7 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QuickSummaryPanel } from "@/components/PublicGitHubDashboard";
+import { RepositoryPullRequestWorkspace } from "@/components/RepositoryCommitBrowser";
 import { toQuickSummary, type DashboardReportDetail } from "@/lib/github-dashboard-view-model";
 import type { WorkspaceClient } from "@/lib/workspace-client";
 import "@/app/globals.css";
@@ -35,7 +36,17 @@ function Screen({ detail }: { detail: DashboardReportDetail }) {
   </main></section></div>;
 }
 
-fetch(`/${run}.report.json`).then(r => r.json()).then((stored: Record<string, unknown>) => {
+// screen=shelf: the PR list with one analysis running on the server (lang=ko|en), to see the progress shelf.
+const head = "a".repeat(40);
+const job = { id: "00000000-0000-4000-8000-000000000007", revision: 1, updatedAt: new Date().toISOString(), repositoryId: 9, pullRequestNumber: 7, headSha: head, status: "running" };
+const shelfRuntime = { ...runtime, request: async (path: string) => path.includes("pull-requests") ? Response.json({ pullRequests: [{ number: 7, title: "Make PR reports readable on a phone", state: "open", headSha: head }, { number: 8, title: "Older PR", state: "closed", headSha: "b".repeat(40) }] })
+  : path.includes("/reports?") ? Response.json({ reports: [], jobs: [job], hasMore: false, nextOffset: null })
+  : path.startsWith("/api/dashboard/analyze?") ? Response.json({ job }) : new Response("{}", { status: 503 }) } as unknown as WorkspaceClient;
+if (params.get("screen") === "shelf") {
+  createRoot(document.getElementById("root")!).render(<div className="native-shell"><section className="github-dashboard"><main className="dashboard-canvas"><div className="dashboard-history-layout"><div id="dashboard-pr-list" className="dashboard-pr-browser">
+    <RepositoryPullRequestWorkspace runtime={shelfRuntime} repositoryId={9} repositoryFullName="owner/repo" reportLanguage={params.get("lang") === "ko" ? "ko" : "en"} onOpenReport={() => undefined} onGeneratedReport={() => undefined} />
+  </div></div></main></section></div>);
+} else fetch(`/${run}.report.json`).then(r => r.json()).then((stored: Record<string, unknown>) => {
   const detail = { id: `harness-${run}`, pullRequestNumber: Number(run.replace(/\D/g, "")) || 1, freshness: "current", createdAt: "2026-12-10T00:00:00Z",
     report: { requirements: [], testing: { ciStatus: "unknown", lintStatus: "unknown", typecheckStatus: "unknown" }, ...stored } } as unknown as DashboardReportDetail;
   createRoot(document.getElementById("root")!).render(<Screen detail={detail} />);
