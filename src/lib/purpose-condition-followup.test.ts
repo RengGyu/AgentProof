@@ -258,8 +258,10 @@ it('makes no extra call when every condition passed, and the switch off keeps th
  expect(off.calls).toEqual(before.calls);expect(off.calls).toHaveLength(4);
  expect(off.fit).toEqual([{implementation:'unknown',claim:['open']}]);expect(off.evidence).toEqual(before.evidence);
  const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'},env={ANTHROPIC_API_KEY:'k',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1'};
- expect(createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}).conditionFollowup).toBe(true);
- expect(createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_CONDITION_FOLLOWUP:'0'},readCurrentInput:async()=>input}).conditionFollowup).toBe(false);
+ // Off by default; only 1 turns it on.
+ expect(createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}).conditionFollowup).toBe(false);
+ for(const value of ['0','true','yes',''])expect(createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_CONDITION_FOLLOWUP:value},readCurrentInput:async()=>input}).conditionFollowup).toBe(false);
+ expect(createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_CONDITION_FOLLOWUP:'1'},readCurrentInput:async()=>input}).conditionFollowup).toBe(true);
  expect(createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'k',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',AGENTPROOF_PURPOSE_PROVIDER:'openai'},readCurrentInput:async()=>input}).conditionFollowup).toBe(false);
 });
 
