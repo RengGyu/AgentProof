@@ -264,7 +264,7 @@ it('rejects an unconfirmed count before any paid generation',async()=>{
 it('moves the schema limits Claude rejects into descriptions and keeps the rest of the wire schema',()=>{
  const schema={type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',minItems:2,maxItems:3,items:{type:'integer',minimum:0,maximum:9}},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{type:'array',maxItems:0,items:{type:'string',enum:['x']}}}};
  expect(anthropicWireSchema(schema)).toEqual({type:'object',additionalProperties:false,required:['a','b','c'],properties:{a:{type:'array',items:{type:'integer',description:'Between 0 and 9.'},description:'At least 2 items. At most 3 items.'},b:{type:'array',minItems:1,items:{anyOf:[{type:'string'},{type:'null'}]}},c:{$ref:'#/$defs/ids0'}},$defs:{ids0:{type:'array',items:{type:'string',enum:['x']},description:'Must be empty.'}}});
- expect((anthropicWireSchema({type:'string',description:'An ID.',maxLength:5}) as any).description).toBe('An ID.');
+ expect(anthropicWireSchema({type:'string',description:'An ID.',maxLength:5})).toEqual({type:'string',description:'An ID. At most 5 characters.',maxLength:5});
 });
 
 it('restores limits on a Claude answer: keeps the first items and drops entries with an empty required ID, counts only',()=>{

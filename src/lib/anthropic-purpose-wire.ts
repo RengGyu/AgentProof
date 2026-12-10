@@ -113,6 +113,8 @@ function stripAnthropicKeywords(wireSchema:object):object {
   for(const [key,value] of Object.entries(node)){
    if(key==='minimum'||key==='maximum')continue;
    if(key==='maxItems'){notes.push(value===0?'Must be empty.':`At most ${value} items.`);continue;}
+   // Claude's grammar does not enforce string length; the keyword stays and the limit is also stated for the model (E85 S8: purposes over 600 characters failed local validation twice).
+   if(key==='maxLength'&&typeof value==='number')notes.push(`At most ${value} characters.`);
    if(key==='minItems'){if(value===0||value===1)out[key]=value;else notes.push(`At least ${value} items.`);continue;}
    out[key]=key==='properties'?Object.fromEntries(Object.entries(value as object).map(([name,child])=>[name,visit(child)])):key==='items'?visit(value):key==='anyOf'?(value as unknown[]).map(visit):value;
   }
