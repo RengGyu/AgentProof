@@ -65,7 +65,7 @@ Claude 경로에서만 목적 지시문의 두 곳을 바꾼다. 나머지 문�
 > A clause is one row of the final report: one requested change that a reviewer accepts or rejects as a whole. Give each independently requested outcome its own clause: when the author lists several changes that could each be delivered or rejected without the others, write one clause for each. Tests, documentation, changelog entries, refactors and other supporting work that the author presents as part of delivering a change belong to that change's clause, not to a clause of their own, unless that work is itself the requested change.
 
 바꾸는 문장 2 — `Include explicit requirements that existing behavior remain unchanged in conditions or exceptions.` 뒤에 추가:
-> Use a condition or exception only for a qualifier the author states that limits when the change applies or what must stay unchanged. Do not turn steps, parts or details of the change itself into conditions.
+> Use a condition or exception only for a qualifier the author states that limits when the requested change applies, or that names behavior of this repository's code which the change must leave as it was. Reasons, premises, behavior of external systems or tools, usage advice and background are context, not conditions or exceptions. Do not turn steps, parts or details of the change itself into conditions.
 
 근거는 집계(항목 1.9배, 대응 행이 없던 Claude 행이 시험·문서·릴리스 노트 행)이며 특정 사례 문장을 넣지 않는다.
 
@@ -105,3 +105,6 @@ Claude 경로에서만 목적 지시문의 두 곳을 바꾼다. 나머지 문�
 - 근거 찾기를 도구 호출 대화로 바꾸는 것, 근거 찾기 캐시: S5에서 비용 기준이 미달일 때만 다음 후보.
 - 이중 판정 합의 규칙, 서버 게이트, 저장 형식(사유 값 1개 추가 외) 변경.
 - 운영 배포.
+
+## 5. S7 (2026-12-10 추가)
+통합 확인에서 남은 확인 필요의 원인을 원문으로 분류했다(유지 조건 확인 필요 7건): 근거가 양쪽 다 있는데 표본이 갈림 2, PR이 건드리지 않은 코드에 대한 진술 2, 전제·외부 동작처럼 코드로 확인할 수 없는 진술 3. 서버 검사가 낮춘 것은 0건이다. 조치: (1) 선택된 head 근거가 걸친 변경 hunk의 base 쪽을 서버가 함께 읽는다(모델 호출 없음, 기존 한도 안). (2) Claude 목적 지시문의 조건 문장을 "요청된 변경이 적용되는 범위를 제한하거나, 이 저장소 코드의 동작 중 그대로 둬야 하는 것"으로 좁히고 이유·전제·외부 시스템 동작·사용 안내·배경은 조건이 아니라고 적었다. 기준(게이트)은 바꾸지 않았다.
