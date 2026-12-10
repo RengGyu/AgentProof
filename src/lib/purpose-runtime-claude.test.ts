@@ -39,6 +39,8 @@ function pullRequestInput(){
  capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
  return {input,path};
 }
+/** The writer is told from analysis calls by its request (only it carries draftAnalysis), not by model: both run on Haiku by default. */
+const isWriter=(body:any)=>JSON.stringify(body.messages).includes('draftAnalysis');
 /** Speaks the Claude wire to the runtime and the existing OpenAI-shaped fixture underneath, so the same fixture proposals drive both routes. */
 function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={},mutateWriter?:(rows:any[])=>void):typeof fetch {
  return async(target,init)=>{
@@ -59,8 +61,8 @@ function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<
   const out=await response.json();
   if(count)return Response.json({input_tokens:out.input_tokens});
   let text=out.output[0].content[0].text;
-  if(mutateWriter&&body.model===CLAUDE_WRITER_PROFILE.model){const parsed=JSON.parse(text);mutateWriter(parsed.result.rows);text=JSON.stringify(parsed);}
-  return Response.json(message({model:body.model,text,...(body.model===CLAUDE_WRITER_PROFILE.model?writer:{})}));
+  if(mutateWriter&&isWriter(body)){const parsed=JSON.parse(text);mutateWriter(parsed.result.rows);text=JSON.stringify(parsed);}
+  return Response.json(message({model:body.model,text,...(isWriter(body)?writer:{})}));
  };
 }
 
@@ -110,13 +112,13 @@ it('runs Haiku analysis then Sonnet rows through the actual runtime with the sam
  const counts=requests.filter(r=>r.count);
  for(const [i,{body}] of generation.entries()){const {max_tokens:_max,...rest}=body;expect(counts[i].body).toEqual(rest);}
  expect(result.report.purposeReview?.clauses[0]).toMatchObject({implementation:'supports',purpose:'대기 중인 작업 유지',readerRow:{change:{text:'대기 중인 작업을 완료할 때까지 유지합니다.'}}});
- expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
+ expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-haiku-5-5');
  const settled=actions.filter(a=>a.p_action==='settle');
  expect(settled).toHaveLength(7);
- // Haiku 100/2 tokens: ceil((100*0.1+2*0.5)*1500/1000); each warm-up 100/1; Sonnet 100/2 tokens: ceil((100*2+2*10)*1500/1000), in milli-won.
+ // Haiku 100/2 tokens: ceil((100*0.1+2*0.5)*1500/1000); each warm-up 100/1; the Haiku writer settles at the same Haiku price, in milli-won.
  const haiku=Math.ceil((100*.1+2*.5)*1500/1000),warm=Math.ceil((100*.1+1*.5)*1500/1000);
  expect(settled.slice(0,6).map(a=>a.p_charge)).toEqual([haiku,warm,haiku,haiku,warm,haiku]);
- expect(settled[6].p_charge).toBe(Math.ceil((100*2+2*10)*1500/1000));
+ expect(settled[6].p_charge).toBe(haiku);
  expect(JSON.stringify(result.report)).not.toContain('PRIVATE_THINKING_CANARY');
 });
 
@@ -136,7 +138,7 @@ it('trims Sonnet row notes beyond the row limits (2 conditions, 1 detail) before
  expect(JSON.stringify(requests.filter(r=>!r.count).at(-1).body.output_config.format.schema)).not.toContain('maxItems');
  const notes=result.report.purposeReview?.clauses[0].readerRow?.notes.map(n=>n.text);
  expect(notes).toEqual(['Condition one holds.','Condition two holds.','First detail stays.']);
- expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-sonnet-5-5');
+ expect(result.report.purposeReview?.readerWriting?.model).toBe('claude-haiku-5-5');
 });
 
 it('sends the Sonnet row schema as one row shape',async()=>{
@@ -309,11 +311,11 @@ it('reads only text after thinking and rejects refusal, truncation and unknown b
 
 it('keeps the profiles in step with the GPT route limits',()=>{
  expect(CLAUDE_ANALYSIS_PROFILE).toMatchObject({model:'claude-haiku-5-5',effort:'medium',maxOutputTokens:LUNA_PURPOSE_PROFILE.maxOutputTokens});
- expect(CLAUDE_WRITER_PROFILE).toMatchObject({model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:TERRA_READER_PROFILE.maxOutputTokens});
+ expect(CLAUDE_WRITER_PROFILE).toMatchObject({model:'claude-haiku-5-5',effort:'high',maxOutputTokens:TERRA_READER_PROFILE.maxOutputTokens});
 });
 
 it.each([
- ['model',{model:'claude-haiku-5-5'},'purpose_model_mismatch',null],
+ ['model',{model:'claude-sonnet-5-5'},'purpose_model_mismatch',null],
 ] as const)('fails closed on a Sonnet writer %s with an exact ledger',async(_kind,writer,code,charge)=>{
   const {input,path}=pullRequestInput();
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
@@ -323,15 +325,15 @@ it.each([
  try{report=(await withPaidAnalysis('claude-writer-'+_kind,()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options))).report;}catch(e){error=e;}
  const settled=actions.filter(a=>a.p_action==='settle');
  expect(settled).toHaveLength(7);expect(settled[6].p_charge).toBe(charge);
- expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-sonnet-5-5');
+ expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-haiku-5-5');
  const outcome=error?{code:purposeFailureDiagnostic(error)?.code}:{readerWriting:report.purposeReview?.readerWriting,fallbacks:report.purposeReview?.completionFallbacks};
  if(error)expect(outcome).toEqual({code});else expect(outcome.readerWriting).toBeUndefined();
  expect(JSON.stringify({report,error:error?purposeFailureDiagnostic(error):null})).not.toContain('PRIVATE_THINKING_CANARY');
 });
 
 it.each([
- ['refusal',{stop:'refusal'},Math.ceil((100*2+2*10)*1500/1000)],
- ['refusal with cache read',{stop:'refusal',input:1000,cacheRead:20000},Math.ceil((3000*2+2*10)*1500/1000)],
+ ['refusal',{stop:'refusal'},Math.ceil((100*.1+2*.5)*1500/1000)],
+ ['refusal with cache read',{stop:'refusal',input:1000,cacheRead:20000},Math.ceil((3000*.1+2*.5)*1500/1000)],
 ] as const)('stores a Sonnet writer %s as a limited report with provider_refusal and the billed settlement',async(_kind,writer,charge)=>{
  const {input,path}=pullRequestInput();
  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
@@ -342,6 +344,6 @@ it.each([
  expect(out.assessment!.state).toBe('limited');expect(out.report.purposeAssessmentSummary!.state).toBe('limited');
  expect(r.readerWriting).toBeUndefined();expect(r.clauses.every(c=>!c.readerRow)).toBe(true);
  const settled=actions.filter(a=>a.p_action==='settle');expect(settled).toHaveLength(7);expect(settled[6].p_charge).toBe(charge);
- expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-sonnet-5-5');
+ expect(requests.filter(r=>!r.count).at(-1).body.model).toBe('claude-haiku-5-5');
  expect(JSON.stringify(out.report)).not.toContain('PRIVATE_THINKING_CANARY');
 });

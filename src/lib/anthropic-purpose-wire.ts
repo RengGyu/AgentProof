@@ -4,7 +4,7 @@
 export const ANTHROPIC_MESSAGES_URL='https://api.anthropic.com/v1/messages';
 export const ANTHROPIC_COUNT_URL='https://api.anthropic.com/v1/messages/count_tokens';
 export const ANTHROPIC_VERSION='2026-10-21';
-/** Option A (E85): analysis on Claude Haiku 5.5, row writing on Claude Sonnet 5.5.
+/** Option A (E85): analysis on Claude Haiku 5.5, row writing on Claude Haiku 5.5 at high effort (Sonnet 5.5 selectable, E85 S4).
  * Input limit 80k: Claude counts the same text as about 30% more tokens than the 64k GPT limit,
  * and stays under the 100k prompt boundary of Haiku 5.5's lower price. */
 /** Effort (E85 practice a-04): at high, Haiku spent about 90% of each assess answer on thinking (24k-28k output tokens,
@@ -13,15 +13,17 @@ export const ANTHROPIC_VERSION='2026-10-21';
 export const CLAUDE_ANALYSIS_PROFILE={model:'claude-haiku-5-5',effort:'medium',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
 /** E85 S3: one assess request per purpose member; the usage reader uses the same ceiling as the request. */
 export const CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS=16_384;
-export const CLAUDE_WRITER_PROFILE={model:'claude-sonnet-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
-export type ClaudeModel=typeof CLAUDE_ANALYSIS_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model;
+/** E85 S4 live check: Haiku at high effort wrote as well as Sonnet at about a tenth of the cost, so it is the default writer. Sonnet stays selectable (AGENTPROOF_CLAUDE_WRITER_MODEL=sonnet). */
+export const CLAUDE_WRITER_PROFILE={model:'claude-haiku-5-5',effort:'high',maxOutputTokens:32_768,maxInputTokens:80_000} as const;
+export const CLAUDE_SONNET_MODEL='claude-sonnet-5-5';
+export type ClaudeModel=typeof CLAUDE_ANALYSIS_PROFILE.model|typeof CLAUDE_WRITER_PROFILE.model|typeof CLAUDE_SONNET_MODEL;
 export type ClaudeProfile=typeof CLAUDE_ANALYSIS_PROFILE|typeof CLAUDE_WRITER_PROFILE;
-/** E85 S4 experiment switches (Claude route): AGENTPROOF_CLAUDE_WRITER_MODEL=sonnet|haiku, AGENTPROOF_CLAUDE_WRITER_EFFORT=high|medium|low. Unknown values keep the default. */
+/** E85 S4 experiment switches (Claude route): AGENTPROOF_CLAUDE_WRITER_MODEL=haiku (default)|sonnet, AGENTPROOF_CLAUDE_WRITER_EFFORT=high|medium|low. Unknown values keep the default. */
 export function claudeWriterSettings(env:Record<string,string|undefined>):{model:ClaudeModel;effort:'low'|'medium'|'high'} {
- const model=env.AGENTPROOF_CLAUDE_WRITER_MODEL?.trim().toLowerCase()==='haiku'?CLAUDE_ANALYSIS_PROFILE.model:CLAUDE_WRITER_PROFILE.model,e=env.AGENTPROOF_CLAUDE_WRITER_EFFORT?.trim().toLowerCase();
+ const model=env.AGENTPROOF_CLAUDE_WRITER_MODEL?.trim().toLowerCase()==='sonnet'?CLAUDE_SONNET_MODEL:CLAUDE_WRITER_PROFILE.model,e=env.AGENTPROOF_CLAUDE_WRITER_EFFORT?.trim().toLowerCase();
  return {model,effort:e==='medium'||e==='low'?e:CLAUDE_WRITER_PROFILE.effort};
 }
-export const CLAUDE_MODELS:readonly ClaudeModel[]=[CLAUDE_ANALYSIS_PROFILE.model,CLAUDE_WRITER_PROFILE.model];
+export const CLAUDE_MODELS:readonly ClaudeModel[]=[CLAUDE_ANALYSIS_PROFILE.model,CLAUDE_SONNET_MODEL];
 export const isClaudeModel=(value:unknown):value is ClaudeModel=>CLAUDE_MODELS.includes(value as ClaudeModel);
 
 /** AGENTPROOF_PURPOSE_PROVIDER=openai keeps the previous GPT route; anything else uses Claude. */
