@@ -31,6 +31,7 @@
 - `sourceAssessment.additionalRequirements` 중 `implementation = contradicts`가 있다.
 - `counterEvidenceRefs`가 비어 있지 않다.
 - 작성자 문서 사이 충돌(`sourceConflicts`, 의도 충돌 표시)이 있다.
+- 행에 작성자 문서와 코드·문서 사이 차이를 적은 `sourceNotes`가 있다.
 
 화면(웹, mobile), Markdown 내보내기, 요약 개수, 신고 양식의 표시가 같은 함수 하나를 쓴다. 저장 값은 그대로다.
 

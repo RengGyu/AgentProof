@@ -50,7 +50,7 @@ export function purposeReviewSections(review:PurposeReview) {
 }
 
 export type PurposeVerdictState='fit'|'core'|'conflict'|'check';
-export type CorePromotionBlocker='sample_conflict'|'additional_requirement_contradicts'|'counter_evidence'|'author_source_conflict';
+export type CorePromotionBlocker='sample_conflict'|'additional_requirement_contradicts'|'counter_evidence'|'author_source_conflict'|'source_note';
 /** The one place that decides how a stored row's verdict is displayed (screen, counts, exports, feedback). Stored values are never changed.
  * A row whose core change both judgments confirmed (implementation unknown + claimFit core_supported) is shown as fit with its open
  * condition count, unless a contrary signal is present: then it keeps the weaker core display and `blockers` names why. */
@@ -66,6 +66,7 @@ export function purposeDisplayedFit(clause:PurposeReview['clauses'][number]):{st
     if(clause.sourceAssessment?.additionalRequirements.some(r=>r.implementation==='contradicts'))blockers.push('additional_requirement_contradicts');
     if(clause.counterEvidenceRefs?.length)blockers.push('counter_evidence');
     if(clause.sourceConflicts?.length)blockers.push('author_source_conflict');
+    if(clause.sourceNotes?.length)blockers.push('source_note');
   }
   if(clause.sourceConflicts?.length)return {state:'check',promoted:false,openConditions:0,blockers};
   if(implementation==='supports')return {state:'fit',...none};

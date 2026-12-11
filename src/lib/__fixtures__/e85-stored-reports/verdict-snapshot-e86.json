@@ -68,15 +68,15 @@
         "number": 1,
         "clauseId": "pc_077d811037c2ae30380dda57",
         "verdict": [
-          "fit",
-          "Source aligned · 2 conditions not confirmed"
+          "partial",
+          "Core aligned · 2 left to confirm"
         ],
         "purposeVerdict": [
-          "fit",
-          "Source aligned · 2 conditions not confirmed"
+          "partial",
+          "Core aligned · 2 left to confirm"
         ],
-        "state": "fit",
-        "shownLabel": "Source aligned · 2 conditions not confirmed"
+        "state": "core",
+        "shownLabel": "Core aligned · 2 left to confirm"
       },
       {
         "number": 2,

@@ -16,7 +16,9 @@ const root = join(homedir(), '.codex/artifacts');
 const sets: [string, string, RegExp][] = [
   ['sealed holdout run', join(root, 'agentproof-e85-holdout-run/run'), /^h-\d+\.report\.json$/],
   ['practice s10-a', join(root, 'agentproof-e85-measurement/s10-a'), /^a-\d+\.report\.json$/],
-  ['practice s10-b', join(root, 'agentproof-e85-measurement/s10-b'), /^b-\d+\.report\.json$/]
+  ['practice s10-b', join(root, 'agentproof-e85-measurement/s10-b'), /^b-\d+\.report\.json$/],
+  ['practice s13-a', join(root, 'agentproof-e85-measurement/s13-a'), /^a-\d+\.report\.json$/],
+  ['practice s13-b', join(root, 'agentproof-e85-measurement/s13-b'), /^b-\d+\.report\.json$/]
 ];
 const names = ['fit', 'core-open', 'unknown', 'conflict'] as const;
 type Name = (typeof names)[number];

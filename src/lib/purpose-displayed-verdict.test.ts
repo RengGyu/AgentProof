@@ -31,7 +31,9 @@ describe('displayed fit of a stored row', () => {
     ['a sample conflict', { sampleConflict: { evidenceRefs: [] } }, 'sample_conflict'],
     ['a contradicted additional requirement', { sourceAssessment: { additionalRequirements: [requirement('supports'), requirement('contradicts')] } }, 'additional_requirement_contradicts'],
     ['counter evidence', { counterEvidenceRefs: ['pe_1'] }, 'counter_evidence'],
-    ['an author source conflict', { sourceConflicts: [{ memberId: 'm' }] }, 'author_source_conflict']
+    ['an author source conflict', { sourceConflicts: [{ memberId: 'm' }] }, 'author_source_conflict'],
+    ['a source note without evidence refs', { sourceNotes: [{ text: 'Order differs.', sourceRefs: ['sr_1'], evidenceRefs: [] }] }, 'source_note'],
+    ['a source note with evidence refs', { sourceNotes: [{ text: 'Order differs.', sourceRefs: ['sr_1'], evidenceRefs: ['pe_1'] }] }, 'source_note']
   ])('does not promote a row with %s', (_name, extra, blocker) => {
     const clause = withExtra(extra);
     const shown = purposeDisplayedFit(clause);
@@ -39,6 +41,10 @@ describe('displayed fit of a stored row', () => {
     expect(shown.blockers).toEqual([blocker]);
     expect(purposeVerdict(clause, reportCopy('en'))[0]).toBe('partial');
     expect(purposeVerdict(clause, reportCopy('en'))[1]).toBe(blocker === 'author_source_conflict' ? reportCopy('en').intentConflict : 'Core aligned · 2 left to confirm');
+  });
+
+  it('does not block on an empty sourceNotes list', () => {
+    expect(purposeDisplayedFit(withExtra({ sourceNotes: [] })).promoted).toBe(true);
   });
 
   it('keeps an empty counterEvidenceRefs and supporting requirements from blocking', () => {
