@@ -113,6 +113,9 @@ export interface PurposeCheckFocus { text: string; kind: 'condition' | 'exceptio
 /** One sample's finding that the code does not meet the request: that sample's own sentence (or the original condition it contradicted) and its refs.
  * Without text (it could not be stored safely) the reader sees a fixed sentence and the links. */
 export interface PurposeSampleConflict { text?: string; evidenceRefs: string[] }
+/** E87: the final text-only comparison found that this row's text differs in meaning from the author's text. Display only lowers the
+ * row to needs confirmation; the stored verdict is unchanged. sourceRefs are author span IDs, each also in the review's authorReferences. */
+export interface PurposeDescriptionCheck { version: 1; status: 'differs'; text: string; sourceRefs: string[] }
 export interface PurposeIntentMember { clauseId: string; purpose: string; conditions: string[]; exceptions: string[]; }
 export interface PurposeUnitProposal {
     units: Array<Omit<PurposeFinalProposal['clauses'][number], 'clauseId'> & {candidateClauseIds: string[]; purpose: string; readerPointMemberRefs?: PurposeMemberRef[][]; qualifierVerdicts?: PurposeQualifierVerdict[]; intentRelations?: PurposeIntentRelation[]}>;
@@ -188,7 +191,7 @@ export interface PurposeReview {
     clauses: {
  /** One short reader row for this existing purpose: the confirmed change and the notes needed to read it; refs derive from its own statements. */
  readerRow?:{version:1;change:PurposeReaderBlock;notes:PurposeReaderBlock[]};
- readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus; claimFit?: PurposeClaimFit; unmodifiedConditions?: PurposeUnmodifiedConditions; sampleConflict?: PurposeSampleConflict}[];
+ readerPresentation?:{version:1;title:PurposeReaderBlock|null;changes:PurposeReaderBlock[];essentials:PurposeReaderBlock[]};intentMembers?: PurposeIntentMember[]; changeSummary?: PurposeCitedDescription; scopeNotes?: PurposeCitedDescription[]; clauseId: string; goalId: string; purpose: string; conditions?: string[]; exceptions?: string[]; evidenceRefs?: string[]; counterEvidenceRefs?: string[]; implementation: PurposeClauseResult['implementation']; changeDescriptions: {text: string; evidenceRefs: string[]}[]; testDescriptions: {text: string; evidenceRefs: string[]}[]; sourceNotes?:PurposeSourceNote[]; sourceConflicts?:PurposeIntentPair[]; evidenceNotes?: PurposeEvidenceNote[]; sourceAssessment?: PurposeSourceAssessment; unconfirmed?: PurposeUnconfirmed[]; checkFocus?: PurposeCheckFocus; claimFit?: PurposeClaimFit; unmodifiedConditions?: PurposeUnmodifiedConditions; sampleConflict?: PurposeSampleConflict; descriptionCheck?: PurposeDescriptionCheck}[];
     references: Pick<PurposeEvidence, 'id' | 'path' | 'side' | 'revision' | 'startLine' | 'endLine'>[];
 }
 export interface PurposeUnreadChange {

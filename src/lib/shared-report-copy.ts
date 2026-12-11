@@ -53,10 +53,13 @@ export type PurposeVerdictState='fit'|'core'|'conflict'|'check';
 export type CorePromotionBlocker='sample_conflict'|'additional_requirement_contradicts'|'counter_evidence'|'author_source_conflict'|'source_note';
 /** The one place that decides how a stored row's verdict is displayed (screen, counts, exports, feedback). Stored values are never changed.
  * A row whose core change both judgments confirmed (implementation unknown + claimFit core_supported) is shown as fit with its open
- * condition count, unless a contrary signal is present: then it keeps the weaker core display and `blockers` names why. */
-export function purposeDisplayedFit(clause:PurposeReview['clauses'][number]):{state:PurposeVerdictState;promoted:boolean;openConditions:number;blockers:CorePromotionBlocker[]} {
+ * condition count, unless a contrary signal is present: then it keeps the weaker core display and `blockers` names why.
+ * E87: a row whose description check found that it differs from the author's text is shown as needs confirmation, whatever its stored
+ * verdict; `descriptionCheck` is then set. Rows without that stored field display exactly as before. */
+export function purposeDisplayedFit(clause:PurposeReview['clauses'][number]):{state:PurposeVerdictState;promoted:boolean;openConditions:number;blockers:CorePromotionBlocker[];descriptionCheck?:true} {
   const none={promoted:false,openConditions:0,blockers:[] as CorePromotionBlocker[]};
   if(!purposeClauseHasInterpretation(clause))return {state:'check',...none};
+  if(clause.descriptionCheck?.status==='differs')return {state:'check',...none,descriptionCheck:true};
   const implementation=sourceFitImplementation(clause);
   if(implementation==='contradicts'&&!clause.sourceConflicts?.length)return {state:'conflict',...none};
   const candidate=clause.implementation==='unknown'&&clause.claimFit?.status==='core_supported';
@@ -94,6 +97,7 @@ export function purposeVerdict(clause:PurposeReview['clauses'][number],t:ReturnT
   if(clause.sourceConflicts?.length)return ['partial',t.intentConflict];
   if(!purposeClauseHasInterpretation(clause))return ['partial',t.fit.unknown];
   const shown=purposeDisplayedFit(clause);
+  if(shown.descriptionCheck)return ['partial',t.descriptionDiffers];
   if(shown.promoted)return ['fit',shown.openConditions?promotedLabel(clause,t,shown.openConditions):t.fit.supports];
   if(shown.state==='core')return ['partial',t.coreSupported.replace('{n}',String(shown.openConditions))];
   return shown.state==='fit'?['fit',t.fit.supports]:shown.state==='conflict'?['conflict',t.fit.contradicts]:['partial',t.fit.unknown];
@@ -150,7 +154,7 @@ export function purposeTableRows(review:PurposeReview) {
     return {clause,number:i+1,purpose:clause.purpose,members:clause.intentMembers?.length??0,change,changeRest:parts?.rest??'',more:(parts?.rest?1:0)+(clause.readerRow?.notes.length??0),verdict,verdictNotes,detailId:'purpose-row-'+clause.clauseId};});
 }
 
-export type PurposeRowNote={kind:'sample_conflict'|'condition'|'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
+export type PurposeRowNote={kind:'description'|'sample_conflict'|'condition'|'focus'|'source'|'unconfirmed'|'ancillary';index:number;label:string;text:string;complete:boolean};
 /** One sample's conflict finding as the reader sees it: its stored sentence, or the fixed line when none could be stored. */
 export function purposeSampleConflictText(clause:PurposeReview['clauses'][number],t:ReturnType<typeof reportCopy>) {return clause.sampleConflict?clause.sampleConflict.text??t.sampleConflictDefault:null;}
 /** At most one short line under a row: what is left to check. Priority for an unconfirmed row: the stored open
@@ -161,6 +165,8 @@ export function purposeRowNote(clause:PurposeReview['clauses'][number],verdict:'
   const short=(kind:PurposeRowNote['kind'],label:string,text:string,index=0):PurposeRowNote=>{const lead=verdict==='conflict'?text:purposeChangeParts(text).lead;return {kind,index,label,text:lead,complete:lead===text};};
   // A core row shown as fit keeps its stored open-condition line under the label, like the core display did.
   const promoted=verdict==='fit'&&purposeDisplayedFit(clause).promoted;
+  // E87: the difference from the author's text comes first and in full on a row it lowered.
+  if(clause.descriptionCheck&&purposeDisplayedFit(clause).descriptionCheck)return {kind:'description',index:0,label:t.descriptionCheck,text:clause.descriptionCheck.text,complete:true};
   if(verdict==='fit'&&!promoted){const n=unconfirmedAncillaryRequests(clause).length;return n?{kind:'ancillary',index:0,label:t.ancillaryRequests,text:t.ancillaryUnconfirmed.replace('{n}',String(n)),complete:false}:null;}
   // A conflict one of the two samples found comes first and in full; the row's verdict stays as merged.
   const conflict=verdict!=='conflict'?purposeSampleConflictText(clause,t):null;
@@ -218,6 +224,8 @@ export function formatPurposeReview(review: PurposeReview, options: {
   const description = (d: {text: string; evidenceRefs: string[]}) => {
     lines.push((markdown ? '- ' : '') + escape(d.text), ...cite(d.evidenceRefs), '');
   };
+  // Author span excerpts with their GitHub links, as the source notes list them.
+  const authorExcerpts=(ids:string[])=>{for(const id of ids){const r=review.authorReferences!.find(r=>r.id===id)!;lines.push(escape(t.sourceKind[r.kind])+': '+escape(r.excerpt),...(r.url?[markdown?`[${escape(t.openOnGitHub)}](${r.url})`:r.url]:[]),'');}};
   // Row details: everything stored for one assessed purpose, in the same order as the expanded UI row.
   const rowBody=(clause:PurposeReview['clauses'][number])=>{
     const d=purposeClauseDisplay(clause);
@@ -248,6 +256,7 @@ export function formatPurposeReview(review: PurposeReview, options: {
     const unbound=purposeUnboundReferences(clause);if(unbound.length)lines.push(heading(t.selectedLocations,4),'',...cite(unbound),'');
     if(clause.counterEvidenceRefs?.length)lines.push(heading(t.counterEvidence,4),'',...cite(clause.counterEvidenceRefs),'');
     if(clause.sampleConflict){const text=purposeSampleConflictText(clause,t)!;lines.push(heading(t.sampleConflict,4),'');if(contextInMain&&purposeRowNote(clause,purposeVerdict(clause,t)[0],t)?.kind==='sample_conflict')lines.push(...cite(clause.sampleConflict.evidenceRefs),'');else description({text,evidenceRefs:clause.sampleConflict.evidenceRefs});}
+    if(clause.descriptionCheck){lines.push(heading(t.descriptionCheck,4),'');if(!(contextInMain&&purposeRowNote(clause,purposeVerdict(clause,t)[0],t)?.kind==='description'))lines.push((markdown?'- ':'')+escape(clause.descriptionCheck.text),'');authorExcerpts(clause.descriptionCheck.sourceRefs);}
     if(clause.sourceAssessment){
       if(clause.sourceAssessment.excludedClaims.length){lines.push(heading(t.outsideScope,4),'',...clause.sourceAssessment.excludedClaims.map(claim=>(markdown?'- ':'')+escape(claim.text)),'');}
     }

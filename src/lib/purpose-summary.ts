@@ -53,7 +53,9 @@ const claimFit=object({version:{const:1},status:{const:'core_supported'},conditi
 const unmodifiedConditions={...array(checkFocus,128),minItems:1};
 /** One sample's finding that the code does not meet the request; text is optional (a fixed line is shown without it). */
 const sampleConflict={...object({text:prose,evidenceRefs:{...array(id('pe'),16),minItems:1}}),required:['evidenceRefs']};
-const clauseShape=object({sampleConflict,unmodifiedConditions,claimFit,checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
+/** E87: a differing description check; its span IDs are author references of the review (checked below). */
+const descriptionCheck=object({version:{const:1},status:{const:'differs'},text:prose,sourceRefs:{...array(str,4),minItems:1}});
+const clauseShape=object({descriptionCheck,sampleConflict,unmodifiedConditions,claimFit,checkFocus,sourceConflicts,sourceNotes:array(purposeSourceNoteSchema,3),readerRow,sourceAssessment:sourceAssessmentSchema,unconfirmed:array(unconfirmed,8),readerPresentation,intentMembers:array(intentMember,32),evidenceNotes:array(evidenceNote,12),changeSummary:description,scopeNotes:array(description,8),clauseId:id('pc'),goalId:id('pg'),purpose:prose,implementation,changeDescriptions:array(description,8),testDescriptions:array(description,8),conditions:array(prose,32),exceptions:array(prose,32),evidenceRefs:array(id('pe'),16),counterEvidenceRefs:array(id('pe'),16)});
 const authorReference=object({id:str,sourceUnitId:str,kind:enumeration('provided_requirement','pr_body','linked_issue','pr_title'),start:{type:'integer',minimum:0},end:{type:'integer',minimum:1},textHash:{type:'string',pattern:'^[a-f0-9]{64}$'},excerpt:{type:'string',minLength:1,maxLength:160},url:{type:'string',maxLength:600}});
 const authorReferenceRead={...authorReference,required:Object.keys(authorReference.properties).filter(k=>k!=='url')};
 const unreadRange = {anyOf:[object({startLine:{type:'integer',minimum:1,maximum:1000000},endLine:{type:'integer',minimum:1,maximum:1000000}}),{type:'null'}]};
@@ -87,7 +89,7 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
  }
  const ids=new Set(value.references.map(e=>e.id));
  const authorRefs=value.authorReferences??[];
- const noteIds=value.clauses.flatMap(c=>[...(c.sourceNotes??[]).flatMap(n=>n.sourceRefs),...(c.sourceConflicts??[]).flatMap(intentPairRefIds)]);
+ const noteIds=value.clauses.flatMap(c=>[...(c.sourceNotes??[]).flatMap(n=>n.sourceRefs),...(c.sourceConflicts??[]).flatMap(intentPairRefIds),...(c.descriptionCheck?.sourceRefs??[])]);
  if(new Set(authorRefs.map(r=>r.id)).size!==authorRefs.length||noteIds.some(id=>!authorRefs.some(r=>r.id===id))||authorRefs.some(r=>!noteIds.includes(r.id)))return 'purpose_projection_refs';
  for(const r of authorRefs){
   if(r.end<=r.start||r.excerpt.length>r.end-r.start||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(r.excerpt))return 'purpose_projection_source';
@@ -158,6 +160,11 @@ export function purposeReviewFailure(value:unknown):'purpose_projection_shape'|'
   // A sample's conflict finding explains a row the merge did not call a conflict; never on a contradicts row.
   if(c.sampleConflict&&(c.implementation==='contradicts'||new Set(c.sampleConflict.evidenceRefs).size!==c.sampleConflict.evidenceRefs.length))return 'purpose_projection_shape';
   if(c.sampleConflict?.text!==undefined&&!safePurposeReviewText(c.sampleConflict.text))return 'purpose_projection_text';
+  // E87: only on an interpreted row, with distinct author span IDs (their presence in authorReferences is checked above).
+  if(c.descriptionCheck){
+   if(!purposeClauseHasInterpretation(c)||new Set(c.descriptionCheck.sourceRefs).size!==c.descriptionCheck.sourceRefs.length)return 'purpose_projection_shape';
+   if(!safePurposeReviewText(c.descriptionCheck.text))return 'purpose_projection_text';
+  }
   if(c.claimFit){
    // Only an unconfirmed, interpreted row may say so, and its conditions are exactly the stored original ones, optionally followed (E86)
    // by open additional_request entries naming distinct stored ancillary requests whose implementation is unknown.
