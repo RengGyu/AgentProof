@@ -54,6 +54,9 @@ Android FCM은 env가 아니라 `mobile/android/app/google-services.json` 파일
 | ★`AGENTPROOF_CLAUDE_WRITER_MODEL` | `sonnet`이면 Sonnet 작성 | Haiku |
 | ★`AGENTPROOF_CLAUDE_WRITER_EFFORT` | `medium`·`low` | high |
 | `AGENTPROOF_PURPOSE_DUAL_JUDGMENT` | `0`이면 판정 표본 1개 | 2개 |
+| ★`AGENTPROOF_CLAUDE_CORE_TIEBREAK` | `0`이면 갈린 핵심 재판정 끔(E86) | 켬 |
+| ★`AGENTPROOF_CLAUDE_CONDITION_FOLLOWUP` | `1`이면 열린 조건 추가 읽기(E86, 효과 없어 끔) | 끔 |
+| ★`AGENTPROOF_CLAUDE_DESCRIPTION_CHECK` | `0`이면 본문 대조 검사 끔(E87) | 켬 |
 | `AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED` | GPT 경로 허용 | 꺼짐 |
 | `AGENTPROOF_FCM_*`(3개) | Android push | 미발송 |
 | `AGENTPROOF_APNS_*`(4개) | iOS push. `ENVIRONMENT=sandbox` | 미발송, 기본 production |
@@ -259,3 +262,16 @@ Claude 목적 경로는 실패해도 OpenAI로 자동 전환하지 않는다(`an
 **테스터**
 12. 15~18명을 초대하고 12명 이상 연속 14일 유지를 기록한다.
 13. 충족 후 Production 접근을 신청한다.
+
+## 2026-12-11 운영 반영 기록
+
+소유자 승인(환경 변수·운영 DB 마이그레이션·새 스위치)에 따라 이 컴퓨터에서 반영했다. 코드 배포는 하지 않았다. 기록: `~/.codex/artifacts/agentproof-ops/2026-12-11-*.json`.
+
+| 항목 | 결과 |
+|---|---|
+| Vercel Production에서 `AI_GATEWAY_API_KEY`·`OPENAI_API_KEY`·`OPENAI_MODEL`·`AGENTPROOF_LLM_TOKEN` 제거 | 완료(Preview는 그대로) |
+| `ANTHROPIC_API_KEY`·계약 확인·삭제·큐 스위치 | 이미 있음, 값은 확인 못 함 |
+| 새 스위치 3개 | 설정하지 않음(코드 기본값) |
+| 마이그레이션 1120·1204, 예산 단가 | 못 함: 운영 DB 로그인 실패. SQL은 `~/.codex/artifacts/agentproof-ops/2026-12-11-owner-sql.md` |
+
+주의: 지금 운영 중인 11/17 배포를 다시 배포하면 지운 키 때문에 분석이 깨질 수 있다. 다음 배포는 Claude 경로 코드여야 하고, 그 전에 1120·1204·예산 단가가 먼저 들어가야 한다.
