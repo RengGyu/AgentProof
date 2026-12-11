@@ -61,7 +61,7 @@ export interface PurposeAssessmentOptions {
      * judgment (sample C); a supported, conflict-free C replaces the abstaining sample. Any failure keeps the pair. */
     coreTiebreak?: boolean;
     /** E87 (Claude route, explore-final reports with a review): one text-only request, beside the writer, comparing every row the report
-     * shows as aligned, core-aligned or conflicting with the author's text. A row answered differs gains a stored descriptionCheck and is
+     * shows as aligned or core-aligned with the author's text. A row answered differs gains a stored descriptionCheck and is
      * displayed as needs confirmation. Any failure, same or unclear changes nothing. */
     descriptionCheck?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; pairSelectedHunkBases?: boolean; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
