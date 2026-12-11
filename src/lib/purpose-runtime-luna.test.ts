@@ -254,3 +254,27 @@ it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed',
   }
  }finally{deadline.dispose();}
 });
+
+// E87: the description check is Claude-only. With its switch set either way the GPT route sends the same requests, byte for byte.
+it('sends the same GPT requests whatever the description check switch says',async()=>{
+ const run=async(value:string|undefined)=>{
+  const head='a'.repeat(40),base='b'.repeat(40),path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()';
+  const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:'2026-12-11T00:00:00.000Z',inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
+  capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
+  const actions=remoteBudget(),budget=fetch,requests:any[]=[];
+  vi.stubGlobal('fetch',purposeRuntimeFetch(budget,'owner/repo',path,{onRequest:(body,count)=>requests.push({body,count}),onBudget:b=>actions.push(b)}));
+  const options=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:value},readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+  expect(options.descriptionCheck).toBe(false);
+  const out=await withPaidAnalysis('runtime-luna-descheck',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
+  vi.unstubAllGlobals();vi.unstubAllEnvs();
+  return {requests,calls:out.metrics!.calls,settles:actions.filter(a=>a.p_action==='settle').length,clauses:out.report.purposeReview!.clauses};
+ };
+ const unset=await run(undefined),on=await run('1'),off=await run('0');
+ for(const other of [on,off]){
+  expect(other.requests.map(r=>r.body)).toEqual(unset.requests.map(r=>r.body));
+  expect([other.calls,other.settles]).toEqual([unset.calls,unset.settles]);
+  expect(other.clauses).toEqual(unset.clauses);
+ }
+ expect(unset.requests.some(r=>JSON.stringify(r.body).includes('descheck'))).toBe(false);
+ expect(unset.clauses.every(c=>c.descriptionCheck===undefined)).toBe(true);
+});

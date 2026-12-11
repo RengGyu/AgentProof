@@ -15,6 +15,7 @@ import { normalizePaidUsage, PaidBudgetError, assertPaidAnalysisScope } from './
 import { localizationRequestSchema } from './purpose-localization';
 import {directReportInput,directReportSchema,directReportNextSchema,parseDirectReportNext,projectDirectReport,type DirectReportPacket,type DirectReadProtocol,type DirectReportExamples} from './purpose-direct-report';
 import {conditionFollowupSchema,type conditionFollowupPacket} from './purpose-condition-followup';
+import {DESCRIPTION_CHECK_MAX_OUTPUT_TOKENS,descriptionCheckInstruction,descriptionCheckSchema,type DescriptionCheckPacket} from './purpose-description-check';
 import { purposeProposalSchema, purposeExploreRequestSchema, assessmentProposalSchema, checkerSchema, purposeHash, purposeFinalRequestSchema, parsePurposeFinalWire, parsePurposeUnitsWire, normalizePurposeExploreWire, purposeMemberQualifiers, purposeQualifierEvidenceForMember, type PurposeEvidence } from './purpose-contract';
 export interface PurposeProviderRequest {
     stage: 'purpose' | 'assess' | 'check' | 'locate';
@@ -46,6 +47,9 @@ export interface PurposeProviderRequest {
     conditionFollowup?: ReturnType<typeof conditionFollowupPacket>;
     /** E86 S2c: a member judgment repeated after that read; only its transmitted stage changes, to followup, so call logs can tell it apart. */
     followup?: true;
+    /** E87, Claude route: the final text-only comparison of the report rows with the author's text (stage locate, its own fixed schema).
+     * Its user JSON says stage descheck, so call logs can tell it apart. */
+    descriptionCheck?: DescriptionCheckPacket;
 }
 export type PurposeProvider = (request: PurposeProviderRequest, signal: AbortSignal) => Promise<unknown>;
 /** Process-private proof for this exact invocation, never a response/request JSON field. */
@@ -85,6 +89,7 @@ export function purposeRequestSchema(request: PurposeProviderRequest): object {
     if(request.directRead&&!request.directReport)throw new Error('purpose_direct_stage');
     if(request.directReport){if(request.stage!=='assess'||request.flow!=='explore_final_v1'||request.finalFormat)throw new Error('purpose_direct_stage');return request.directRead?directReportNextSchema(request.directReport,request.directRead):directReportSchema(request.directReport);}
     if(request.conditionFollowup){if(request.stage!=='locate'||request.flow!=='explore_final_v1')throw new Error('purpose_followup_unsupported');return conditionFollowupSchema();}
+    if(request.descriptionCheck){if(request.stage!=='locate'||request.flow!=='explore_final_v1')throw new Error('purpose_description_check_unsupported');return descriptionCheckSchema();}
     return request.flow === 'explore_final_v1' && request.stage === 'assess'
         ? purposeFinalRequestSchema(request.spec, request.evidence, request.finalFormat, request.sources as {spans:PurposeAuthorSpan[]}|undefined, request.qualifierAssessment)
         : request.stage === 'locate'
@@ -229,6 +234,10 @@ export function purposeProviderInput(request: PurposeProviderRequest, options?: 
         if(!options?.claude||request.stage!=='locate'||request.flow!=='explore_final_v1'||request.focus||request.locateCache||request.cacheWarmup)throw new Error('purpose_followup_unsupported');
         return [{role:'developer',content:CLAUDE_CONDITION_FOLLOWUP_TEXT},{role:'user',content:JSON.stringify({stage:'followup',...request.conditionFollowup})}];
     }
+    if(request.descriptionCheck){
+        if(!options?.claude||request.stage!=='locate'||request.flow!=='explore_final_v1'||request.focus||request.locateCache||request.cacheWarmup||request.conditionFollowup)throw new Error('purpose_description_check_unsupported');
+        return [{role:'developer',content:descriptionCheckInstruction(resolveReportLanguage(request.reportLanguage))},{role:'user',content:JSON.stringify(request.descriptionCheck)}];
+    }
     if(request.locateCache&&options?.claude){
         if(request.stage!=='locate'||request.flow!=='explore_final_v1'||request.focus)throw new Error('purpose_focus_unsupported');
         const [developer,user]=purposeProviderInput({...request,locateCache:undefined,cacheWarmup:undefined},options);
@@ -331,7 +340,7 @@ export function createPurposeProvider(options: {
         // Claude (E85) keeps the same schema and, except the S1 purpose edits, the same prompt text; only the transport, limits and usage fields differ.
         const fullProfile = options.model === LUNA_PURPOSE_PROFILE.model || options.model === 'gpt-6.1-terra' || Boolean(claude);
         const strictGeneration=options.generationRetry&&(options.model===LUNA_PURPOSE_PROFILE.model||Boolean(claude));
-        const maxOutputTokens = claude ? request.cacheWarmup ? 1 : member || request.conditionFollowup ? CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS : CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
+        const maxOutputTokens = claude ? request.cacheWarmup ? 1 : request.descriptionCheck ? DESCRIPTION_CHECK_MAX_OUTPUT_TOKENS : member || request.conditionFollowup ? CLAUDE_ASSESS_MEMBER_MAX_OUTPUT_TOKENS : CLAUDE_ANALYSIS_PROFILE.maxOutputTokens : fullProfile ? LUNA_PURPOSE_PROFILE.maxOutputTokens : 6000;
         const maxInputTokens = claude ? CLAUDE_ANALYSIS_PROFILE.maxInputTokens : LUNA_PURPOSE_PROFILE.maxInputTokens;
         const common = { model: options.model, input, text, reasoning: { effort: fullProfile ? LUNA_PURPOSE_PROFILE.effort : request.stage === 'purpose' ? 'medium' : 'high' } };
         const claudeBodies = claude ? anthropicBodies({model:claude,effort:CLAUDE_ANALYSIS_PROFILE.effort,input,wireSchema:sentSchema,maxOutputTokens,cachePrefix:member||locateSplit}) : null;

@@ -9,10 +9,17 @@ import {purposeRuntimeFetch,joinClaudeUserBlocks} from './test-support/purpose-r
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
 import {isPurposeReview} from './purpose-summary';
+import {withPurposeMeasurement} from './purpose-measurement';
+import {purposeVerdict,purposeVerdictState} from './shared-report-copy';
+import {reportCopy} from '@/components/report-copy';
+import {CLAUDE_DESCRIPTION_CHECK_TEXT,descriptionCheckSchema} from './purpose-description-check';
+import {purposeWireSchema} from './purpose-provider';
 import {ANTHROPIC_COUNT_URL,ANTHROPIC_MESSAGES_URL,ANTHROPIC_VERSION,CLAUDE_ANALYSIS_PROFILE,CLAUDE_WRITER_PROFILE,collapseAnthropicRowAlternatives,restoreAnthropicLimits,anthropicBodies,anthropicMessages,anthropicResponseText,anthropicWireSchema,closedAnthropicFailure,purposeProviderFamily,readAnthropicCount,readAnthropicUsage} from './anthropic-purpose-wire';
 
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers();});
-const env={ANTHROPIC_API_KEY:'ANTHROPIC_CANARY',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1'};
+// E87: these runtime tests pin the request sequence and bytes with the description check switched off; with it off they are today's.
+// The description check tests below switch it on (the runtime default).
+const env={ANTHROPIC_API_KEY:'ANTHROPIC_CANARY',AGENTPROOF_ANTHROPIC_PURPOSE_CONTRACT_CONFIRMED:'1',AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:'0'};
 const req={stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one'}]}} as const;
 const signal=()=>new AbortController().signal;
 const prices={
@@ -43,7 +50,7 @@ function pullRequestInput(){
 /** The writer is told from analysis calls by its request (only it carries draftAnalysis), not by model: both run on Haiku by default. */
 const isWriter=(body:any)=>JSON.stringify(body.messages).includes('draftAnalysis');
 /** Speaks the Claude wire to the runtime and the existing OpenAI-shaped fixture underneath, so the same fixture proposals drive both routes. */
-function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={},mutateWriter?:(rows:any[])=>void):typeof fetch {
+function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<typeof message>[0]={},mutateWriter?:(rows:any[])=>void,descheck?:(packet:any)=>Response):typeof fetch {
  return async(target,init)=>{
   const u=String(target);
   if(/^https:\/\/budget\.fixture\//.test(u)){
@@ -55,6 +62,11 @@ function claudeRuntimeFetch(inner:typeof fetch,requests:any[],writer:Parameters<
   const body=JSON.parse(String(init?.body)),count=u===ANTHROPIC_COUNT_URL;requests.push({url:u,body,count,headers:init?.headers});
   // The cache warm-up stops at its one output token; its content is never read.
   if(body.max_tokens===1)return Response.json(message({model:body.model,tokens:1,stop:'max_tokens',text:''}));
+  // E87: the description check request (user JSON stage descheck) is answered by the test.
+  if(typeof body.messages[0].content==='string'&&JSON.parse(body.messages[0].content).stage==='descheck'){
+   if(count)return Response.json({input_tokens:100});
+   return descheck?descheck(JSON.parse(body.messages[0].content)):new Response('{}',{status:500});
+  }
   // A member request's shared and focus blocks read as one user JSON object for the OpenAI-shaped fixture.
   const turns=body.messages.map((m:any)=>typeof m.content==='string'?m:{...m,content:JSON.stringify(joinClaudeUserBlocks(m.content))});
   const openai={model:body.model,input:[{role:'developer',content:body.system},...turns],text:{format:{type:'json_schema',strict:true,schema:body.output_config.format.schema}}};
@@ -396,4 +408,104 @@ it('does not replay a refused Claude writer',async()=>{
  const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
  const out=await withPaidAnalysis('claude-writer-no-replay',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options));
  expect(writerCalls(requests)).toHaveLength(1);expect(out.report.purposeReview!.completionFallbacks).toEqual([{origin:'writer_cannot_write',reason:'provider_refusal'}]);
+});
+
+// E87: the description check, on by default on the Claude route, beside the writer.
+async function runDescriptionCheck(locale:'ko'|'en',descheck?:(packet:any)=>Response,switchValue?:string){
+ const {input,path}=pullRequestInput();
+ const actions=remoteBudget(),budget=fetch,requests:any[]=[],events:any[]=[],packets:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:b=>actions.push(b)}),requests,{},undefined,packet=>{packets.push(packet);return descheck?descheck(packet):new Response('{}',{status:500});}));
+ const options=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:switchValue},readCurrentInput:async()=>input,reportLanguage:locale});options.dualJudgment=false;
+ const direct=vi.spyOn(console,'info').mockImplementation(()=>{});
+ const out=await withPurposeMeasurement(e=>events.push(e),()=>withPaidAnalysis('claude-descheck',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
+ direct.mockRestore();
+ const generation=requests.filter(r=>!r.count),stage=(r:any)=>{const c=r.body.messages[0].content;return isWriter(r.body)?'write':JSON.parse(typeof c==='string'?c:c[0].text).stage;};
+ return {out,options,requests,generation,stages:generation.map(stage),settled:actions.filter(a=>a.p_action==='settle'),events:events.filter(e=>e.kind==='descriptionCheck'),packets};
+}
+const checkAnswer=(rows:any[])=>Response.json(message({text:JSON.stringify({rows})}));
+const bodySpan=(packet:any)=>packet.sources.documents.find((d:any)=>d.kind==='pr_body').spans[0].id;
+/** The stored review without the writer's timing, which differs between runs. */
+const stable=(r:any)=>{const {readerWriting,...rest}=r;return {...rest,readerWriting:readerWriting&&{...readerWriting,wallMs:0,totalMs:0}};};
+
+it('is on by default on the Claude route, off with AGENTPROOF_CLAUDE_DESCRIPTION_CHECK=0, and never on the GPT route',()=>{
+ const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'},make=(e:Record<string,string|undefined>)=>createRuntimePurposeOptions(input,{env:e,readCurrentInput:async()=>input});
+ const on={...env,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:undefined};
+ expect(make(on).descriptionCheck).toBe(true);
+ expect(make({...on,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:'1'}).descriptionCheck).toBe(true);
+ expect(make({...on,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:'0'}).descriptionCheck).toBe(false);
+ for(const value of [undefined,'1'])expect(make({OPENAI_API_KEY:'OPENAI_CANARY',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1',AGENTPROOF_PURPOSE_PROVIDER:'openai',AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:value}).descriptionCheck).toBe(false);
+});
+
+it('sends one Haiku request beside the writer, and a differs answer lowers the row without changing its stored verdict',async()=>{
+ const off=await runDescriptionCheck('ko',undefined,'0');
+ const on=await runDescriptionCheck('ko',packet=>checkAnswer([{rowId:'r1',status:'differs',reason:'본문은 작업을 유지하라고 하지만 이 행은 다른 범위를 적었습니다.',sourceRefs:[bodySpan(packet)]}]));
+ expect(off.stages).not.toContain('descheck');
+ expect(on.stages.filter(s=>s!=='descheck')).toEqual(off.stages);
+ expect(on.stages.filter(s=>s==='descheck')).toHaveLength(1);
+ // Every other request, the writer's included, is byte-identical with the check on and off.
+ expect(on.generation.filter((_r,i)=>on.stages[i]!=='descheck').map(r=>r.body)).toEqual(off.generation.map(r=>r.body));
+ const check=on.generation[on.stages.indexOf('descheck')].body;
+ expect(check).toMatchObject({model:CLAUDE_ANALYSIS_PROFILE.model,max_tokens:8192,thinking:{type:'adaptive'},output_config:{effort:'medium',format:{type:'json_schema',schema:anthropicWireSchema(purposeWireSchema(descriptionCheckSchema()))}}});
+ expect(check.system.startsWith(CLAUDE_DESCRIPTION_CHECK_TEXT)).toBe(true);expect(check.system).toContain('Write reason in Korean');
+ expect(JSON.stringify(check)).not.toContain('cache_control');
+ expect(on.packets).toHaveLength(1);expect(on.packets[0].rows.map((r:any)=>[r.rowId,r.verdict])).toEqual([['r1','fits']]);
+ // One more reservation, settled at the exact Haiku price; one more call within the raised cap.
+ expect(on.settled).toHaveLength(off.settled.length+1);expect(on.settled.every(a=>typeof a.p_charge==='number')).toBe(true);
+ expect(on.out.metrics!.calls).toBe(off.out.metrics!.calls+1);
+ expect(on.out.metrics!.stageTimes.filter((t:any)=>t.stage==='descheck')).toHaveLength(1);
+ const before=off.out.report.purposeReview!,after=on.out.report.purposeReview!;
+ expect(isPurposeReview(after)).toBe(true);
+ expect(after.clauses[0]).toMatchObject({implementation:'supports',descriptionCheck:{version:1,status:'differs',text:'본문은 작업을 유지하라고 하지만 이 행은 다른 범위를 적었습니다.',sourceRefs:[bodySpan(on.packets[0])]}});
+ expect(after.authorReferences?.map(a=>a.id)).toEqual([bodySpan(on.packets[0])]);
+ const {descriptionCheck:_d,...rest}=after.clauses[0];expect(rest).toEqual(before.clauses[0]);
+ expect(on.out.report.purposeAssessment).toEqual(off.out.report.purposeAssessment);
+ expect(on.out.report.purposeAssessmentSummary).toEqual(off.out.report.purposeAssessmentSummary);
+ expect(purposeVerdictState(before.clauses[0])).toBe('fit');expect(purposeVerdictState(after.clauses[0])).toBe('check');
+ expect(purposeVerdict(after.clauses[0],reportCopy('ko'))).toEqual(['partial','확인 필요 · 본문과 다른 점']);
+ expect(on.events).toEqual([expect.objectContaining({kind:'descriptionCheck',rows:1,outcome:'applied',statuses:[{rowId:'r1',clauseId:after.clauses[0].clauseId,status:'differs',applied:true}],elapsedMs:expect.any(Number)})]);
+});
+
+it.each([
+ ['same',()=>checkAnswer([{rowId:'r1',status:'same',reason:'',sourceRefs:[]}]),'none',undefined],
+ ['unclear',()=>checkAnswer([{rowId:'r1',status:'unclear',reason:'',sourceRefs:[]}]),'none',undefined],
+ ['no answer for the row',()=>checkAnswer([]),'none',undefined],
+ ['a differs answer citing an unknown span',()=>checkAnswer([{rowId:'r1',status:'differs',reason:'The body keeps work.',sourceRefs:['gpsp_unknown']}]),'none',undefined],
+ ['a differs answer without a reason',(p:any)=>checkAnswer([{rowId:'r1',status:'differs',reason:'',sourceRefs:[bodySpan(p)]}]),'none',undefined],
+ ['an answer outside the schema',()=>checkAnswer([{rowId:'r1',status:'maybe',reason:'',sourceRefs:[]}]),'failed','request'],
+ ['an answer that is not JSON',()=>Response.json(message({text:'not json'})),'failed','request'],
+ ['a refusal',()=>Response.json(message({stop:'refusal'})),'failed','request'],
+ ['an answer cut at max_tokens',()=>Response.json(message({stop:'max_tokens',tokens:8192})),'failed','request'],
+ ['an HTTP 500',()=>new Response('{}',{status:500}),'failed','request'],
+ ['an HTTP 400',()=>Response.json({type:'error',error:{type:'invalid_request_error',message:'x'}},{status:400}),'failed','request'],
+] as const)('changes nothing on %s',async(_name,answer,outcome,failure)=>{
+ const off=await runDescriptionCheck('en',undefined,'0');
+ const on=await runDescriptionCheck('en',answer as (p:any)=>Response);
+ expect(stable(on.out.report.purposeReview)).toEqual(stable(off.out.report.purposeReview));
+ expect(on.out.report.purposeAssessmentSummary).toEqual(off.out.report.purposeAssessmentSummary);
+ expect(on.events).toHaveLength(1);expect(on.events[0]).toMatchObject({outcome,...(failure?{failure}:{})});
+ if(failure)expect(on.events[0].detail).toMatch(/^[A-Za-z:_<]+$/);
+});
+
+it('skips the request when no row is shown as aligned, core-aligned or conflicting',async()=>{
+ const {input,path}=pullRequestInput();
+ remoteBudget();const budget=fetch,requests:any[]=[],events:any[]=[];
+ // The fixture's single row has no interpretation: it already needs confirmation.
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:()=>{},variant:'ref_only'}),requests));
+ const options=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:undefined},readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const direct=vi.spyOn(console,'info').mockImplementation(()=>{});
+ const out=await withPurposeMeasurement(e=>events.push(e),()=>withPaidAnalysis('claude-descheck-skip',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)));
+ direct.mockRestore();
+ expect(out.report.purposeReview!.clauses.map(c=>purposeVerdictState(c))).toEqual(['check']);
+ expect(requests.some(r=>JSON.stringify(r.body).includes('descheck'))).toBe(false);
+ expect(events.filter(e=>e.kind==='descriptionCheck')).toEqual([expect.objectContaining({rows:0,outcome:'skipped',statuses:[]})]);
+});
+
+it('leaves a writer failure reported as the writer stage while the description check runs beside it',async()=>{
+ const {input,path}=pullRequestInput();
+ remoteBudget();const budget=fetch,requests:any[]=[];
+ vi.stubGlobal('fetch',claudeRuntimeFetch(purposeRuntimeFetch(budget,'owner/repo',path,{onBudget:()=>{}}),requests,{model:'claude-sonnet-5-5'},undefined,packet=>checkAnswer([{rowId:'r1',status:'differs',reason:'The body keeps work.',sourceRefs:[bodySpan(packet)]}])));
+ const options=createRuntimePurposeOptions(input,{env:{...env,AGENTPROOF_CLAUDE_DESCRIPTION_CHECK:undefined},readCurrentInput:async()=>input,reportLanguage:'en'});options.dualJudgment=false;
+ const error=await withPaidAnalysis('claude-descheck-writer-failure',()=>assessPurpose(input,generateVerificationReportV2FromInput(input),options)).then(()=>null,e=>e);
+ expect(purposeFailureDiagnostic(error)).toMatchObject({code:'purpose_model_mismatch',stage:'write'});
+ expect(requests.some(r=>!r.count&&JSON.stringify(r.body).includes('descheck'))).toBe(true);
 });

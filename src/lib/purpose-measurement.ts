@@ -27,6 +27,7 @@ type MeasurementEvent =
        reads?:{requested:number;accepted:number;associated:number;added:number;outsideDiff:number;baseReads:number;rejected:{reason:string;count:number}[]};
        rejudged?:string[];samples?:{sample:'A'|'B';adopted:string[];kept:string[]}[];elapsedMs:number}
     | {kind:'tiebreak';members:{memberId:string;abstained:'A'|'B';core:Implementation|null;contradicts:boolean|null;outcome:'replaced'|'kept'|'failed';conflictShown?:boolean;failure?:string;detail?:string}[];elapsedMs:number}
+    | {kind:'descriptionCheck';rows:number;outcome:'applied'|'none'|'skipped'|'failed';statuses:{rowId:string;clauseId:string;status:'same'|'differs'|'unclear'|'missing'|'invalid';invalid?:string;applied:boolean}[];failure?:string;detail?:string;elapsedMs:number}
     | {kind:'overflow'};
 /** C is the core tie-break judgment of one member (E86); it is never a third sample of the report. */
 export type PurposeMeasurementEvent = MeasurementEvent & {version:1;sample?:'A'|'B'|'C'};

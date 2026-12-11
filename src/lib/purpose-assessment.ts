@@ -16,6 +16,7 @@ import {adoptConditionRejudgment,conditionFollowupFailureDetail,ConditionFollowu
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
+import {descriptionCheckOutcome,descriptionCheckPacket,withDescriptionChecks,type DescriptionCheckAnswer} from './purpose-description-check';
 import { buildPurposeSources, compilePurposeSpec, compilePurposeUnitSpec, purposeAuthorReferences, purposeProseShapeFailure } from './purpose-spec';
 import { createPurposeCollector, purposeBatches, type PurposeSourceReader } from './purpose-evidence';
 import { collectPurposeTestEvidence } from './purpose-test-evidence';
@@ -59,6 +60,10 @@ export interface PurposeAssessmentOptions {
     /** E86 (Claude route, with dual fan-out member judgment): a member whose two cores are supports and unknown gets one more
      * judgment (sample C); a supported, conflict-free C replaces the abstaining sample. Any failure keeps the pair. */
     coreTiebreak?: boolean;
+    /** E87 (Claude route, explore-final reports with a review): one text-only request, beside the writer, comparing every row the report
+     * shows as aligned, core-aligned or conflicting with the author's text. A row answered differs gains a stored descriptionCheck and is
+     * displayed as needs confirmation. Any failure, same or unclear changes nothing. */
+    descriptionCheck?: boolean;
     localization?: { mode: LocalizationMode; timingAnchor?:LocateTimingAnchor; backend: PurposeRepositoryBackend; pairSelectedHunkBases?: boolean; onInvalid?: (event: {reason: string; proposal: string; hash: string}) => void };
 }
 const contexts = new WeakMap<object, {
@@ -88,6 +93,8 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         throw new Error('purpose_snapshot_required');
     const deadline=purposeDeadline(300000,'analysis_deadline',options.signal),signal=deadline.signal;
     let disposeLocalization = () => {};
+    // Ends a description check still running when the report has ended another way (for example a failed writer).
+    const descriptionCheckAbort = new AbortController();
     let failureStage:PurposeFailureStage='purpose', failurePhase:PurposeFailurePhase='validation';
     const authorizePrivate = async (active=signal) => {active.throwIfAborted();if(input.repositoryPrivate===true&&!await options.authorizePrivate!(active))throw new Error('purpose_private_consent_required');active.throwIfAborted();};
     try {
@@ -98,15 +105,17 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     const dual = options.dualJudgment === true && options.flow === 'explore_final_v1' && options.finalFormat === 'purpose_units_v2' && Boolean(options.localization);
     let fanout = options.assessFanout === true && finalOnly && options.finalFormat === 'purpose_units_v2';
     let locateCache = options.locateCache === true && finalOnly && options.localization?.mode === 'ai', locateCacheUnavailable = false;
-    // One more call for the locate cache warm-up.
-    let callCap = (dual ? 18 : 9) + (locateCache ? 1 : 0);
+    const descriptionCheck = options.descriptionCheck === true && finalOnly && options.mode !== 'shadow' && options.finalFormat !== 'purpose_units_v3';
+    // One more call for the locate cache warm-up, and one for the description check.
+    let callCap = (dual ? 18 : 9) + (locateCache ? 1 : 0) + (descriptionCheck ? 1 : 0);
     const stageTimes: {
         stage: string;
         elapsedMs: number;
     }[] = [];
     const started = performance.now();
     type Completion=PurposeProviderCompletion;
-    const invoke = async (q: Parameters<PurposeProvider>[0], stageSignal=signal, completed?:(receipt:Completion)=>void, expectedPayloadHash?:string) => { failureStage=q.stage; const active=AbortSignal.any([signal,stageSignal]); await authorizePrivate(active); if (++calls > callCap)
+    // The description check runs beside the writer: it must not relabel the stage a writer failure is reported under.
+    const invoke = async (q: Parameters<PurposeProvider>[0], stageSignal=signal, completed?:(receipt:Completion)=>void, expectedPayloadHash?:string) => { if(!q.descriptionCheck)failureStage=q.stage; const active=AbortSignal.any([signal,stageSignal]); await authorizePrivate(active); if (++calls > callCap)
         throw new Error('purpose_call_budget');
         // Purpose and final assess run within the remaining absolute analysis deadline; locate and other calls keep their own 60s.
         const callDeadline=options.flow==='explore_final_v1'&&(q.stage==='purpose'||q.stage==='assess')?{signal:active,dispose:()=>{}}:purposeDeadline(60000,'provider_timeout',active),start = performance.now();
@@ -133,7 +142,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         }catch{/* Unverifiable proof cannot authorize retry or replace the original outcome. */}
         finally{
             callDeadline.dispose();
-            stageTimes.push({ stage: q.stage, elapsedMs: performance.now() - start });
+            stageTimes.push({ stage: q.descriptionCheck ? 'descheck' : q.stage, elapsedMs: performance.now() - start });
         }
     } };
     const retried=new Set<string>(),attemptFailures:Array<ReturnType<typeof logPurposeAttemptFailure>|ReturnType<typeof logWriterAttemptFailure>>=[];
@@ -205,7 +214,7 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     if(finalOnly&&!clauses.length){const error=new Error('purpose_no_core_goal');annotatePurposeFailure(error,{stage:'purpose',phase:'validation',counts:{clauses:0,evidence:0}});throw error;}
     const followup=options.conditionFollowup===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
     const tiebreak=options.coreTiebreak===true&&dual&&options.qualifierAssessment==='member_comparison_v2';
-    if(fanout)callCap=purposeFanoutCallCap(clauses.length,locateCache,followup,tiebreak);
+    if(fanout)callCap=purposeFanoutCallCap(clauses.length,locateCache,followup,tiebreak,descriptionCheck);
     const readSource:PurposeSourceReader|undefined=options.readSource?async (request,readSignal)=>{await authorizePrivate();const source=await options.readSource!(request,readSignal);await authorizePrivate();return source;}:undefined;
     let collector = createPurposeCollector(input, readSource, signal);
     let localization: Awaited<ReturnType<typeof localizePurpose>> | undefined;
@@ -603,10 +612,61 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     signal.throwIfAborted();
     if (options.mode === 'shadow')
         return { report, assessment, spec, metrics: { calls, attemptFailures, ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
+    // E87: author references cover the description check spans as they cover source note and conflict spans.
+    const withDescriptionCheckReferences=(review:import('./purpose-contract').PurposeReview)=>{
+      try{
+        const ids=review.clauses.flatMap(c=>[...(c.sourceNotes??[]).flatMap(n=>n.sourceRefs),...(c.sourceConflicts??[]).flatMap(intentPairRefIds),...(c.descriptionCheck?.sourceRefs??[])]);
+        return {...review,authorReferences:purposeAuthorReferences(input,sources,ids)};
+      }catch{return null;}
+    };
+    const runDescriptionCheck=async(review:import('./purpose-contract').PurposeReview)=>{
+      const began=performance.now();
+      type Event=Extract<PurposeMeasurementEvent,{kind:'descriptionCheck'}>;
+      const record=(event:Omit<Event,'kind'|'elapsedMs'|'version'|'sample'>)=>observePurposeMeasurement(()=>({kind:'descriptionCheck',...event,elapsedMs:Math.round(performance.now()-began)}));
+      let step='packet',rows=0;
+      try{
+        const packet=descriptionCheckPacket(review,sources);
+        if(!packet){record({rows:0,outcome:'skipped',statuses:[]});return undefined;}
+        rows=packet.rows.length;
+        // Its own short clock inside the absolute analysis deadline, so a slow answer cannot hold the finished report long.
+        const remaining=300000-(began-started);
+        if(remaining<15000){record({rows,outcome:'failed',statuses:[],failure:'analysis_time'});return undefined;}
+        const deadline=purposeDeadline(Math.min(45000,remaining-10000),'provider_timeout',AbortSignal.any([signal,descriptionCheckAbort.signal]));
+        try{
+          step='request';
+          const answer=await invoke({stage:'locate',flow:'explore_final_v1',descriptionCheck:packet},deadline.signal) as DescriptionCheckAnswer;
+          step='apply';
+          const outcome=descriptionCheckOutcome(review,answer,sources,reportLanguage,packet);
+          const checked=outcome.fields.size?withDescriptionCheckReferences(withDescriptionChecks(review,outcome.fields)):review;
+          if(!checked||purposeReviewFailure(checked)){record({rows,outcome:'failed',statuses:outcome.rows,failure:'validation'});return undefined;}
+          record({rows,outcome:outcome.fields.size?'applied':'none',statuses:outcome.rows});
+          return outcome.fields;
+        }finally{deadline.dispose();}
+      }catch(error){
+        if(signal.aborted||error instanceof Error&&error.message==='purpose_private_consent_required')throw error;
+        const detail=conditionFollowupFailureDetail(error);
+        record({rows,outcome:'failed',statuses:[],failure:step,...(detail?{detail}:{})});
+        return undefined;
+      }
+    };
     failurePhase='projection';
     let summary = projectPurposeSummary(assessment); let purposeReview = finalOnly ? projectReview(assessment, reportSpec, collector.evidence, getPurposeDiffIndex(input).comparison?.diffBaseSha ?? spec.baseSha, reportLanguage, input) : undefined;
     const completionFallbacks:import('./purpose-contract').PurposeCompletionFallback[]=[];
     if(localization?.timeBudgetLimited)completionFallbacks.push({origin:'localization_time_budget'});
+    // E87: the description check starts now, from the projected rows, and runs while the writer writes. It never fails or limits the report;
+    // only a cancelled analysis or a withdrawn private grant ends it with an error, which the report then takes.
+    let descriptionCheckPending=purposeReview&&descriptionCheck?runDescriptionCheck(purposeReview).then(fields=>({fields}),(error:unknown)=>({error})):undefined;
+    const settleDescriptionCheck=async()=>{
+      const pending=descriptionCheckPending;descriptionCheckPending=undefined;
+      if(!pending)return;
+      const settled=await pending;
+      if('error' in settled)throw settled.error;
+      if(!settled.fields?.size||!purposeReview)return;
+      const next=withDescriptionCheckReferences(withDescriptionChecks(purposeReview,settled.fields));
+      // The written review takes the same fields; should it not validate with them, it is kept as written.
+      if(next&&!purposeReviewFailure(next))purposeReview=next;
+      else observePurposeMeasurement(()=>({kind:'descriptionCheck',rows:settled.fields!.size,outcome:'failed',statuses:[],failure:'assembly',elapsedMs:0}));
+    };
     // v3 finals write the reader report themselves; no separate writer call.
     if(purposeReview&&options.readerWriter&&options.finalFormat!=='purpose_units_v3'){
       failureStage='write';failurePhase='validation';await authorizePrivate();signal.throwIfAborted();
@@ -669,11 +729,14 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
         assessment.state='limited';summary=projectPurposeSummary(assessment);
       }
       stageTimes.push({stage:'write',elapsedMs:performance.now()-writeStarted});
+      // Before the current-input check, so that check also covers the description check call.
+      await settleDescriptionCheck();
       // The only current-input check on the writer path: it covers the analysis and the additional reader call.
       failurePhase='freshness';const current=await readFreshInput(options.readCurrentInput!,signal,finalOnly);signal.throwIfAborted();
       requireFreshPurposeInput(input,current,finalOnly);
       await authorizePrivate();signal.throwIfAborted();failurePhase='projection';
     }
+    await settleDescriptionCheck();
     if (purposeReview) {
         if(completionFallbacks.length)purposeReview={...purposeReview,completionFallbacks};
         const unreadChanges = deriveUnreadChanges(input.changedFiles, getPurposeDiffIndex(input), purposeReview.headSha, purposeReview.baseSha, assessment.facts?.coverage.collection, assessment.evidenceIndex);
@@ -688,13 +751,13 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     contexts.set(assessment, { inputHash, reportHash: purposeHash(report), assessmentHash: purposeHash(assessment), summaryHash: purposeHash(summary), reviewHash: purposeHash(purposeReview ?? null) });
     registerPurposeValidationContext(assessment, (currentInput, currentReport) => hasPurposeContext(assessment, currentInput, currentReport));
     return { report: next, assessment, spec, metrics: { calls, attemptFailures, ...(dualRows ? {dual: {rows: dualRows, evidence: dualEvidenceCounts}} : {}), ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
-    } catch(error) {annotatePurposeFailure(error,{stage:failureStage,phase:failurePhase});analysisDiagnostic(failureStage==='locate'?'selection':failureStage==='purpose'?'purpose':'final','failure',()=>({failure:purposeFailureDiagnostic(error)}));throw error;} finally { deadline.dispose(); disposeLocalization(); }
+    } catch(error) {annotatePurposeFailure(error,{stage:failureStage,phase:failurePhase});analysisDiagnostic(failureStage==='locate'?'selection':failureStage==='purpose'?'purpose':'final','failure',()=>({failure:purposeFailureDiagnostic(error)}));throw error;} finally { deadline.dispose(); disposeLocalization(); descriptionCheckAbort.abort(); }
 }
 /** Fan-out call cap: per member one request and at most one replay per sample, plus purpose, locate, the cache warm-ups and the writer.
  * E86 S2c adds one read request, one warm-up, and one request plus one replay per re-judged member (at most 6) and sample.
- * The E86 core tie-break adds one request plus one replay per tie-broken member (at most 4). */
-export function purposeFanoutCallCap(members:number,locateCache:boolean,followup:boolean,tiebreak=false){
-    return 12+4*members+(locateCache?1:0)+(followup?2+4*Math.min(CONDITION_FOLLOWUP_MAX_TARGETS,members):0)+(tiebreak?2*Math.min(CORE_TIEBREAK_MAX_MEMBERS,members):0);
+ * The E86 core tie-break adds one request plus one replay per tie-broken member (at most 4). The E87 description check adds one request. */
+export function purposeFanoutCallCap(members:number,locateCache:boolean,followup:boolean,tiebreak=false,descriptionCheck=false){
+    return 12+4*members+(locateCache?1:0)+(followup?2+4*Math.min(CONDITION_FOLLOWUP_MAX_TARGETS,members):0)+(tiebreak?2*Math.min(CORE_TIEBREAK_MAX_MEMBERS,members):0)+(descriptionCheck?1:0);
 }
 /** Request-local changed-path metadata already collected for this PR; complete only for an exact-head reconciled, unredacted list. Never citable code. */
 export function finalChangeInventory(input: PullRequestInput) {
