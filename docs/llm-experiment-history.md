@@ -696,3 +696,4 @@ diffevidence-writer-contract-live-claude-20261104
 - 고정 시점 검사: 전체 5,453 통과·타입 검사·mobile 35/35·mobile 타입 검사·`next build`·mobile build 통과.
 - 새 봉인 시험지 E87(`~/.codex/artifacts/agentproof-e87-holdout/`, 15건, 반례 5건, 병합일 2026-11-25~12-10, E86과 같은 방법). cases.json sha256 `6e67d744bc3dde8270eab5aa786f5bd1c65de23a99faf6326cde1a54634bea5f`.
 - 2026-12-11 E87 봉인 시험지 고정: 제품 고정 커밋 `16bc8713aabb700f65ed88ac5f402105c72852d6`(브랜치 `claude/e87-description-check`). 규약과 합격 기준 A2는 `docs/e87-holdout-protocol.md`.
+- 2026-12-11 정정(고정 뒤 채점 완료분, 코드 변경 없음): 수정 후 재생에서 새로 내린 8행은 독립 채점 결과 전부 오탐(다른 행이 이미 다룬 요구 5, 원문 오독 3)이었다. 수정 후 오탐은 회차별 15·12행(6.7%·5.4%), 합집합 18행(8.1%)으로, 규약 한계 절의 "약 4%"보다 높다. 기준(10% 이하)은 그대로 통과. "다른 행이 다룬 요구는 빠진 것이 아님" 문장을 넣은 뒤에도 같은 유형의 오탐이 남았다.
