@@ -22,6 +22,8 @@ const StatusIcon=({state}:{state:PurposeVerdictState})=>{const props={size:22,st
 const CONDITIONS_SHOWN=3;
 /** Screen label of a row note: one term for what is left to check, its own for a conflict. Exports keep the stored label. */
 function rowNoteLabel(note:PurposeRowNote,state:PurposeVerdictState,t:ReportCopy){
+  // E88: a contradicted request is what conflicts, not why; the description check keeps its own label beside it.
+  if(note.kind==='request_conflict'||note.kind==='description')return note.label;
   if(state==='conflict')return t.rowNoteConflict;
   return note.kind==='condition'||note.kind==='focus'||note.kind==='unconfirmed'?t.rowNoteLeft:note.label;
 }
@@ -89,7 +91,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   const conditionList=(items:{state:'confirmed'|'open';text:string}[],start=0)=><ul>{items.map((x,i)=><li key={start+i}>{x.state==='open'?t.conditionOpenShort:t.conditionState.confirmed}: {x.text}</li>)}</ul>;
   const rowBody=(row:ReturnType<typeof purposeTableRows>[number])=>{const c=row.clause,d=purposeClauseDisplay(c),unbound=purposeUnboundReferences(c),state=purposeVerdictState(c);
     // The opened row already shows the change and at most one note; the panel adds what they leave out.
-    const leftLabel=state==='conflict'?t.rowNoteConflict:t.rowNoteLeft,rowNote=row.verdictNotes[0];
+    const leftLabel=state==='conflict'&&!d.conflictingRequests.length?t.rowNoteConflict:t.rowNoteLeft,rowNote=row.verdictNotes[0];
     const primary=d.primaryDescriptions.map((item,i)=>({item,i,repeated:d.primaryKind==='change'&&sameSentence(item.text,row.change)})).filter(({item,i,repeated})=>!repeated||item.evidenceRefs.length>0||d.pointNotes(i).length>0||d.pointNoteLinks(i).length>0);
     const unconfirmed=d.unconfirmed.map((item,i)=>{const link=shownInRow(c,'unconfirmed',i);
       // A complete note needs only its evidence here; a shortened one continues with the rest of its stored text.
@@ -123,12 +125,14 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     </section>:null}
     {c.unmodifiedConditions?<section className="report-primary-changes" aria-label={t.unmodifiedLines}><h4>{t.unmodifiedLines}</h4><ul>{c.unmodifiedConditions.map((x,i)=><li key={i}>{x.text}</li>)}</ul></section>:null}
     {c.sourceNotes?.length?<PointNotes id={'source-notes-'+c.clauseId} keepOpen={false} label={t.sourceNotes}>{c.sourceNotes.map((note,i)=><div className="report-claim" key={i}>{shownInRow(c,'source',i)?null:<p>{note.text}</p>}{refs(note.evidenceRefs)}<ul>{note.sourceRefs.map(id=>{const a=saved.authorReferences!.find(a=>a.id===id)!;return <li key={id}>{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{t.sourceKind[a.kind]}</a>:<span>{t.sourceKind[a.kind]}</span>}<blockquote>{a.excerpt}</blockquote></li>;})}</ul></div>)}</PointNotes>:null}
+    {/* E88: the author requests the analysis judged as contradicted; a request shown in full above keeps only its evidence here. */}
+    {d.conflictingRequests.length?<section className="report-primary-changes report-request-conflict" aria-label={t.requestConflict}><h4>{t.requestConflict}</h4>{d.conflictingRequests.map((item,i)=><div className="report-claim" data-claim="request_conflict" key={i}>{purposeNoteShownInRow(c,t,'request_conflict',i)?null:<p>{item.text}</p>}{refs(item.evidenceRefs)}</div>)}</section>:null}
     {unconfirmed.length?<section className="report-primary-changes report-unconfirmed"><h4>{leftLabel}</h4>{unconfirmed.map(({item,i,link,context})=>i<(c.unconfirmed?.length??0)?description(c,item,'unconfirmed',i,context,link):<div className="report-claim" key={'requirement-'+i}>{link?null:<p>{context??item.text}</p>}{refs(item.evidenceRefs)}</div>)}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.summaryRefs.length?<div className="report-summary-evidence" aria-label={t.summaryEvidence}>{refs(d.summaryRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {unbound.length?<section className="report-primary-changes"><h4>{t.selectedLocations}</h4>{refs(unbound,{clauseId:c.clauseId,kind:'unbound',index:0})}</section>:null}
     {c.counterEvidenceRefs?.length?<section className="report-primary-changes"><h4>{t.counterEvidence}</h4>{refs(c.counterEvidenceRefs,{clauseId:c.clauseId,kind:'counter',index:0})}</section>:null}
     {/* E87: the author's text this row differs from; the reason itself is the row note above, shown again only when it is not. */}
-    {c.descriptionCheck?<section className="report-primary-changes report-description-check" aria-label={t.descriptionCheck}><h4>{t.descriptionCheck}</h4>{rowNote?.kind==='description'?null:<p>{c.descriptionCheck.text}</p>}<ul>{c.descriptionCheck.sourceRefs.map(id=>{const a=saved.authorReferences!.find(a=>a.id===id)!;return <li key={id}>{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{t.sourceKind[a.kind]}</a>:<span>{t.sourceKind[a.kind]}</span>}<blockquote>{a.excerpt}</blockquote></li>;})}</ul></section>:null}
+    {c.descriptionCheck?<section className="report-primary-changes report-description-check" aria-label={t.descriptionCheck}><h4>{t.descriptionCheck}</h4>{row.verdictNotes.some(n=>n.kind==='description')?null:<p>{c.descriptionCheck.text}</p>}<ul>{c.descriptionCheck.sourceRefs.map(id=>{const a=saved.authorReferences!.find(a=>a.id===id)!;return <li key={id}>{a.url?<a href={a.url} target="_blank" rel="noopener noreferrer">{t.sourceKind[a.kind]}</a>:<span>{t.sourceKind[a.kind]}</span>}<blockquote>{a.excerpt}</blockquote></li>;})}</ul></section>:null}
     {c.sampleConflict?<section className="report-primary-changes report-sample-conflict" aria-label={t.sampleConflict}><h4>{t.sampleConflict}</h4>{rowNote?.kind==='sample_conflict'?null:<p>{purposeSampleConflictText(c,t)}</p>}{refs(c.sampleConflict.evidenceRefs,{clauseId:c.clauseId,kind:'sample_conflict',index:0})}</section>:null}
     {!d.readerRow&&d.readerPresentation?<section className="report-primary-changes"><h4>{t.analysisDetails}</h4>{d.changeDescriptions.map((item,i)=>description(c,item,'change',i))}{d.testDescriptions.map((item,i)=>description(c,item,'test',i))}</section>:null}
     {c.sourceAssessment?.excludedClaims.length?<section className="report-primary-changes"><h4>{t.outsideScope}</h4><ul>{c.sourceAssessment.excludedClaims.map((item,i)=><li key={i}>{item.text}</li>)}</ul></section>:null}

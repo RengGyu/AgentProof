@@ -12,6 +12,8 @@ import {purposeAuthorReferences,type buildPurposeSources} from './purpose-spec';
 import type {PurposeDescriptionCheck,PurposeReview} from './purpose-contract';
 import type {ReportLanguage} from './tenant-report-language';
 import type {PullRequestInput} from './types';
+/** Model input stays as before the E88 display rule. */
+const BEFORE_E88 = {beforeRequestConflict: true} as const;
 
 type Row = PurposeReview['clauses'][number];
 type Span = {id: string; kind: string; text: string};
@@ -56,13 +58,14 @@ export function descriptionCheckSchema(): object {
 export type DescriptionCheckAnswer = {rows: {rowId: string; status: typeof DESCRIPTION_CHECK_STATUSES[number]; reason: string; sourceRefs: string[]}[]};
 
 /** Rows the check may lower: interpreted rows shown as aligned (stored or promoted) or core-aligned. Conflict rows are never sent:
- * a conflict already says the code differs from the request (E87 S2 revision). Stored order. */
+ * a conflict already says the code differs from the request (E87 S2 revision). Stored order. Selection and the verdict sent use the
+ * display before E88 (a contradicted additional request), so the model packet is unchanged by that display rule. */
 export function descriptionCheckTargets(review: Pick<PurposeReview, 'clauses'>): {rowId: string; clause: Row}[] {
- return review.clauses.filter(c => {const state = purposeDisplayedFit(c).state; return state === 'fit' || state === 'core';}).slice(0, DESCRIPTION_CHECK_MAX_ROWS)
+ return review.clauses.filter(c => {const state = purposeDisplayedFit(c, BEFORE_E88).state; return state === 'fit' || state === 'core';}).slice(0, DESCRIPTION_CHECK_MAX_ROWS)
   .map((clause, i) => ({rowId: DESCRIPTION_CHECK_ROW_IDS[i], clause}));
 }
 const verdictOf = (c: Row): 'fits' | 'core_fits' => {
- const shown = purposeDisplayedFit(c);
+ const shown = purposeDisplayedFit(c, BEFORE_E88);
  return shown.state === 'core' || shown.promoted ? 'core_fits' : 'fits';
 };
 /** The model-facing packet. Built only from the report rows as projected before the writer (a stored report carries the same fields)

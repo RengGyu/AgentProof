@@ -36,11 +36,14 @@ describe('displayed fit of a stored row', () => {
     ['a source note with evidence refs', { sourceNotes: [{ text: 'Order differs.', sourceRefs: ['sr_1'], evidenceRefs: ['pe_1'] }] }, 'source_note']
   ])('does not promote a row with %s', (_name, extra, blocker) => {
     const clause = withExtra(extra);
-    const shown = purposeDisplayedFit(clause);
+    // E88: a contradicted additional request now shows as a conflict; the blocker list is the display before that rule.
+    const e88 = blocker === 'additional_requirement_contradicts';
+    const shown = purposeDisplayedFit(clause, { beforeRequestConflict: true });
     expect(shown.promoted).toBe(false);
     expect(shown.blockers).toEqual([blocker]);
-    expect(purposeVerdict(clause, reportCopy('en'))[0]).toBe('partial');
-    expect(purposeVerdict(clause, reportCopy('en'))[1]).toBe(blocker === 'author_source_conflict' ? reportCopy('en').intentConflict : 'Core aligned · 2 left to confirm');
+    expect(purposeDisplayedFit(clause).promoted).toBe(false);
+    expect(purposeVerdict(clause, reportCopy('en'))[0]).toBe(e88 ? 'conflict' : 'partial');
+    expect(purposeVerdict(clause, reportCopy('en'))[1]).toBe(blocker === 'author_source_conflict' ? reportCopy('en').intentConflict : e88 ? 'Conflicts · additional request' : 'Core aligned · 2 left to confirm');
   });
 
   it('does not block on an empty sourceNotes list', () => {

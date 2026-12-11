@@ -14,12 +14,15 @@ export type ReportFeedbackInput = { reportId: string; rowId: string; shownVerdic
 
 /** Names the verdict the row displays; the display rule itself stays in purposeVerdict. A core row shown as fit (with open conditions
  * stated) still reports the stored value "core_supported", so feedback can tell it from a row that is plainly supported. A row lowered
- * by the E87 description check sends the value it would show without that check. */
+ * by the E87 description check sends the value it would show without that check. A row shown as a conflict for a contradicted additional
+ * request (E88) likewise sends the value it showed before that display ("core_supported" or "unknown"); the row id lets triage
+ * recompute the current display from the stored row. */
 export function shownReportVerdict(row: PurposeReview["clauses"][number]): ReportFeedbackVerdict {
   // E87: a row the description check lowered still reports the value it showed before the check; the form's choices stay the same.
   const { descriptionCheck: _descriptionCheck, ...clause } = row;
-  if (purposeDisplayedFit(clause).promoted) return "core_supported";
-  const [tone] = purposeVerdict(clause, reportCopy("en"));
+  const before = { beforeRequestConflict: true } as const;
+  if (purposeDisplayedFit(clause, before).promoted) return "core_supported";
+  const [tone] = purposeVerdict(clause, reportCopy("en"), before);
   if (tone === "fit") return "supports";
   if (tone === "conflict") return "contradicts";
   if (clause.sourceConflicts?.length) return "intent_conflict";
