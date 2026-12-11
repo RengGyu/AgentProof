@@ -5,10 +5,13 @@
  * runs in purpose-assessment, beside the writer.
  */
 import {assertPurposeLanguage} from './purpose-language';
-import {safePurposeReviewText} from './purpose-summary';
+import {purposeReviewFailure,safePurposeReviewText} from './purpose-summary';
 import {purposeDisplayedFit} from './shared-report-copy';
+import {intentPairRefIds} from './purpose-intent-comparison';
+import {purposeAuthorReferences,type buildPurposeSources} from './purpose-spec';
 import type {PurposeDescriptionCheck,PurposeReview} from './purpose-contract';
 import type {ReportLanguage} from './tenant-report-language';
+import type {PullRequestInput} from './types';
 
 type Row = PurposeReview['clauses'][number];
 type Span = {id: string; kind: string; text: string};
@@ -110,4 +113,35 @@ export function descriptionCheckOutcome(review: Pick<PurposeReview, 'clauses'>, 
 export function withDescriptionChecks<T extends Pick<PurposeReview, 'clauses'>>(review: T, fields: ReadonlyMap<string, PurposeDescriptionCheck>): T {
  if (!fields.size) return review;
  return {...review, clauses: review.clauses.map(c => fields.has(c.clauseId) ? {...c, descriptionCheck: structuredClone(fields.get(c.clauseId)!)} : c)};
+}
+
+/** The review with the checks added and its author references covering their spans (as they cover source note and conflict spans),
+ * or null when it would not validate as a stored review. */
+export function descriptionCheckedReview(review: PurposeReview, fields: ReadonlyMap<string, PurposeDescriptionCheck>, input: PullRequestInput, sources: ReturnType<typeof buildPurposeSources>): PurposeReview | null {
+ try {
+  const next = withDescriptionChecks(review, fields);
+  const ids = next.clauses.flatMap(c => [...(c.sourceNotes ?? []).flatMap(n => n.sourceRefs), ...(c.sourceConflicts ?? []).flatMap(intentPairRefIds), ...(c.descriptionCheck?.sourceRefs ?? [])]);
+  const checked = {...next, authorReferences: purposeAuthorReferences(input, sources, ids)};
+  return purposeReviewFailure(checked) ? null : checked;
+ } catch { return null; }
+}
+/** The request the product sends for a packet (stage locate on the wire; its user JSON says descheck). */
+export function descriptionCheckRequest(packet: DescriptionCheckPacket, locale: ReportLanguage) {
+ return {stage: 'locate' as const, flow: 'explore_final_v1' as const, reportLanguage: locale, descriptionCheck: packet};
+}
+export type DescriptionCheckStep = 'packet' | 'request' | 'apply' | 'validation';
+/** The whole check for one review, shared by the analysis (beside the writer) and the offline replay of stored reports: packet, one call,
+ * per-row outcome, and the stored-review validation of the result. `step` names where a thrown error came from. */
+export async function performDescriptionCheck(review: PurposeReview, input: PullRequestInput, sources: ReturnType<typeof buildPurposeSources>, locale: ReportLanguage,
+ call: (request: ReturnType<typeof descriptionCheckRequest>) => Promise<unknown>, onStep: (step: DescriptionCheckStep) => void = () => {}) {
+ onStep('packet');
+ const packet = descriptionCheckPacket(review, sources);
+ if (!packet) return {packet: null, answer: null, fields: new Map<string, PurposeDescriptionCheck>(), rows: [] as DescriptionCheckRowOutcome[], valid: true};
+ onStep('request');
+ const answer = await call(descriptionCheckRequest(packet, locale)) as DescriptionCheckAnswer;
+ onStep('apply');
+ const outcome = descriptionCheckOutcome(review, answer, sources, locale, packet);
+ onStep('validation');
+ const valid = !outcome.fields.size || descriptionCheckedReview(review, outcome.fields, input, sources) !== null;
+ return {packet, answer, ...outcome, valid};
 }

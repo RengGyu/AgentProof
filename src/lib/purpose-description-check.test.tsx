@@ -7,7 +7,7 @@ import { shownReportVerdict } from './report-feedback';
 import { reportCopy } from '@/components/report-copy';
 import { ReportTopSummary } from '@/components/ReportTopSummary';
 import type { DashboardReportDetail } from './github-dashboard-view-model';
-import { CLAUDE_DESCRIPTION_CHECK_TEXT, DESCRIPTION_CHECK_MAX_OUTPUT_TOKENS, descriptionCheckInstruction, descriptionCheckOutcome, descriptionCheckPacket, descriptionCheckSchema, descriptionCheckTargets, withDescriptionChecks, type DescriptionCheckAnswer } from './purpose-description-check';
+import { performDescriptionCheck, descriptionCheckRequest, CLAUDE_DESCRIPTION_CHECK_TEXT, DESCRIPTION_CHECK_MAX_OUTPUT_TOKENS, descriptionCheckInstruction, descriptionCheckOutcome, descriptionCheckPacket, descriptionCheckSchema, descriptionCheckTargets, withDescriptionChecks, type DescriptionCheckAnswer } from './purpose-description-check';
 import { purposeProviderInput, purposeRequestSchema, purposeWireSchema } from './purpose-provider';
 import { anthropicWireSchema } from './anthropic-purpose-wire';
 import { purposeFanoutCallCap } from './purpose-assessment';
@@ -118,6 +118,19 @@ describe('E87 description check: rows, packet and answers', () => {
     expect(() => purposeProviderInput(request)).toThrow('purpose_description_check_unsupported');
     expect(() => purposeProviderInput({ ...request, cacheWarmup: true }, { claude: true })).toThrow('purpose_description_check_unsupported');
     expect(() => purposeRequestSchema({ ...request, stage: 'assess' })).toThrow('purpose_description_check_unsupported');
+  });
+
+  it('runs packet, one call, outcome and validation in order, the same function the replay harness calls', async () => {
+    const steps: string[] = [], requests: unknown[] = [];
+    const input = { url: 'https://github.com/owner/repo/pull/7', title: 'Retain pending work', description: '', taskText: '' } as never;
+    const sources = { spans: spans.map(s => ({ ...s, sourceUnitId: 'gpsu_body', authority: 'author_claim', start: 0, end: 40, textHash: 'c'.repeat(64), canonicalAliases: [] })) } as never;
+    const result = await performDescriptionCheck(review(), input, sources, 'en', async request => { requests.push(request); return { rows: [{ rowId: 'r3', status: 'differs', reason: 'The body keeps work; this row says the opposite.', sourceRefs: ['gpsp_body2'] }] }; }, step => steps.push(step));
+    expect(steps).toEqual(['packet', 'request', 'apply', 'validation']);
+    expect(requests).toEqual([descriptionCheckRequest(descriptionCheckPacket(review(), sources)!, 'en')]);
+    expect(result.valid).toBe(true);
+    expect([...result.fields.keys()]).toEqual([id('pc', 3)]);
+    const none = await performDescriptionCheck({ ...review(), clauses: [review().clauses[3]] }, input, sources, 'en', async () => { throw new Error('not called'); }, step => steps.push(step));
+    expect(none).toMatchObject({ packet: null, valid: true });
   });
 
   it('adds exactly one call to the fan-out call cap', () => {

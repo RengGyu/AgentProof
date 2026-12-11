@@ -16,7 +16,7 @@ import {adoptConditionRejudgment,conditionFollowupFailureDetail,ConditionFollowu
 import { localizePurpose, locateWarmupRequest, type LocalizationMode } from './purpose-localization';
 import { getPurposeDiffIndex } from "./purpose-github";
 import {GitHubFetchError,GitHubPullRequestHeadChangedError,GitHubPullRequestSourceChangedError,GitHubPullRequestSourceUnavailableError} from './github';
-import {descriptionCheckOutcome,descriptionCheckPacket,withDescriptionChecks,type DescriptionCheckAnswer} from './purpose-description-check';
+import {descriptionCheckedReview,performDescriptionCheck,type DescriptionCheckStep} from './purpose-description-check';
 import { buildPurposeSources, compilePurposeSpec, compilePurposeUnitSpec, purposeAuthorReferences, purposeProseShapeFailure } from './purpose-spec';
 import { createPurposeCollector, purposeBatches, type PurposeSourceReader } from './purpose-evidence';
 import { collectPurposeTestEvidence } from './purpose-test-evidence';
@@ -612,42 +612,31 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
     signal.throwIfAborted();
     if (options.mode === 'shadow')
         return { report, assessment, spec, metrics: { calls, attemptFailures, ...collector.metrics(), stageTimes, totalMs: performance.now() - started, ...(localization ? { localization: { clauses: localization.clauses, trace: localization.trace, calls: localization.calls, elapsedMs: localization.elapsedMs, sourceSpecHash: localization.sourceSpecHash } } : {}) } };
-    // E87: author references cover the description check spans as they cover source note and conflict spans.
-    const withDescriptionCheckReferences=(review:import('./purpose-contract').PurposeReview)=>{
-      try{
-        const ids=review.clauses.flatMap(c=>[...(c.sourceNotes??[]).flatMap(n=>n.sourceRefs),...(c.sourceConflicts??[]).flatMap(intentPairRefIds),...(c.descriptionCheck?.sourceRefs??[])]);
-        return {...review,authorReferences:purposeAuthorReferences(input,sources,ids)};
-      }catch{return null;}
-    };
+    // E87: the check itself is shared with the offline replay of stored reports (performDescriptionCheck).
     const runDescriptionCheck=async(review:import('./purpose-contract').PurposeReview)=>{
       const began=performance.now();
       type Event=Extract<PurposeMeasurementEvent,{kind:'descriptionCheck'}>;
       const record=(event:Omit<Event,'kind'|'elapsedMs'|'version'|'sample'>)=>observePurposeMeasurement(()=>({kind:'descriptionCheck',...event,elapsedMs:Math.round(performance.now()-began)}));
-      let step='packet',rows=0;
+      let step:DescriptionCheckStep|'analysis_time'='packet',rows=0;
+      // Its own short clock inside the absolute analysis deadline, so a slow answer cannot hold the finished report long.
+      const remaining=300000-(began-started);
+      const deadline=purposeDeadline(Math.max(1,Math.min(45000,remaining-10000)),'provider_timeout',AbortSignal.any([signal,descriptionCheckAbort.signal]));
       try{
-        const packet=descriptionCheckPacket(review,sources);
-        if(!packet){record({rows:0,outcome:'skipped',statuses:[]});return undefined;}
-        rows=packet.rows.length;
-        // Its own short clock inside the absolute analysis deadline, so a slow answer cannot hold the finished report long.
-        const remaining=300000-(began-started);
-        if(remaining<15000){record({rows,outcome:'failed',statuses:[],failure:'analysis_time'});return undefined;}
-        const deadline=purposeDeadline(Math.min(45000,remaining-10000),'provider_timeout',AbortSignal.any([signal,descriptionCheckAbort.signal]));
-        try{
-          step='request';
-          const answer=await invoke({stage:'locate',flow:'explore_final_v1',descriptionCheck:packet},deadline.signal) as DescriptionCheckAnswer;
-          step='apply';
-          const outcome=descriptionCheckOutcome(review,answer,sources,reportLanguage,packet);
-          const checked=outcome.fields.size?withDescriptionCheckReferences(withDescriptionChecks(review,outcome.fields)):review;
-          if(!checked||purposeReviewFailure(checked)){record({rows,outcome:'failed',statuses:outcome.rows,failure:'validation'});return undefined;}
-          record({rows,outcome:outcome.fields.size?'applied':'none',statuses:outcome.rows});
-          return outcome.fields;
-        }finally{deadline.dispose();}
+        const result=await performDescriptionCheck(review,input,sources,reportLanguage,request=>{
+          rows=request.descriptionCheck.rows.length;
+          if(remaining<15000){step='analysis_time';throw new Error('purpose_description_check_time');}
+          return invoke(request,deadline.signal);
+        },next=>{step=next;});
+        if(!result.packet){record({rows:0,outcome:'skipped',statuses:[]});return undefined;}
+        if(!result.valid){record({rows,outcome:'failed',statuses:result.rows,failure:'validation'});return undefined;}
+        record({rows,outcome:result.fields.size?'applied':'none',statuses:result.rows});
+        return result.fields;
       }catch(error){
         if(signal.aborted||error instanceof Error&&error.message==='purpose_private_consent_required')throw error;
-        const detail=conditionFollowupFailureDetail(error);
+        const detail=(step as string)==='analysis_time'?undefined:conditionFollowupFailureDetail(error);
         record({rows,outcome:'failed',statuses:[],failure:step,...(detail?{detail}:{})});
         return undefined;
-      }
+      }finally{deadline.dispose();}
     };
     failurePhase='projection';
     let summary = projectPurposeSummary(assessment); let purposeReview = finalOnly ? projectReview(assessment, reportSpec, collector.evidence, getPurposeDiffIndex(input).comparison?.diffBaseSha ?? spec.baseSha, reportLanguage, input) : undefined;
@@ -662,9 +651,9 @@ export async function assessPurpose(input: PullRequestInput, report: Verificatio
       const settled=await pending;
       if('error' in settled)throw settled.error;
       if(!settled.fields?.size||!purposeReview)return;
-      const next=withDescriptionCheckReferences(withDescriptionChecks(purposeReview,settled.fields));
       // The written review takes the same fields; should it not validate with them, it is kept as written.
-      if(next&&!purposeReviewFailure(next))purposeReview=next;
+      const next=descriptionCheckedReview(purposeReview,settled.fields,input,sources);
+      if(next)purposeReview=next;
       else observePurposeMeasurement(()=>({kind:'descriptionCheck',rows:settled.fields!.size,outcome:'failed',statuses:[],failure:'assembly',elapsedMs:0}));
     };
     // v3 finals write the reader report themselves; no separate writer call.
