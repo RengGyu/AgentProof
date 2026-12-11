@@ -695,3 +695,4 @@ diffevidence-writer-contract-live-claude-20261104
 - 1회 수정(설계 허용분): 불일치 행은 검사 대상에서 뺌, 지시문에 일반 규칙 3문장(다른 행이 다룬 요구는 빠진 것이 아님, 변경 전 동작 설명은 요구가 아님, 같은 결과를 다른 방식으로 낸 것은 차이가 아님). 재측정: 내림 29·27, 이미 채점된 행 기준 오탐 9·8(4.0%·3.6%, 합집합 4.5%, 새로 내린 8행은 별도 채점), 2회 일치 94%, 0.8원·2.9초. E86 봉인의 부합 쪽 문제 4행 중 회차마다 2행을 잡음(traefik symlink 행은 글에 단서가 없어 못 잡음).
 - 고정 시점 검사: 전체 5,453 통과·타입 검사·mobile 35/35·mobile 타입 검사·`next build`·mobile build 통과.
 - 새 봉인 시험지 E87(`~/.codex/artifacts/agentproof-e87-holdout/`, 15건, 반례 5건, 병합일 2026-11-25~12-10, E86과 같은 방법). cases.json sha256 `6e67d744bc3dde8270eab5aa786f5bd1c65de23a99faf6326cde1a54634bea5f`.
+- 2026-12-11 E87 봉인 시험지 고정: 제품 고정 커밋 `16bc8713aabb700f65ed88ac5f402105c72852d6`(브랜치 `claude/e87-description-check`). 규약과 합격 기준 A2는 `docs/e87-holdout-protocol.md`.
