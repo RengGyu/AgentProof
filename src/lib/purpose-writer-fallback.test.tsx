@@ -86,7 +86,7 @@ it.each([
  const title=scenario.locale==='ko'?'작성 단계 제한':'Writing stage limited',note=scenario.locale==='ko'?'확인하지 않은 변경':'Unread changes';
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));
  const visible=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'').replace(/<details[\s\S]*?<\/details>/g,'');
- expect(visible).toContain(title);expect(visible).toContain(note);expect(visible).toContain('unread.py');expect(html).toContain('aria-expanded="false"');
+ expect(visible).toContain(title);expect(html).toContain(`aria-label="${note}"`);expect(html).toContain('unread.py');expect(html).toContain('aria-expanded="false"');
  if(scenario.unknown){expect(purposeTableRows(r)[0].verdict).toEqual(['partial','Needs confirmation']);expect(visible).toContain('Needs confirmation');}
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy).toContain(title);expect(copy).toContain(note);expect(copy).toContain(r.clauses[0].changeDescriptions[0].text);}
 });
