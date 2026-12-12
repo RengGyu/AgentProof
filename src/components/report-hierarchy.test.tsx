@@ -15,10 +15,10 @@ it.each(['en','ko'] as const)('shows the purpose table first and keeps each clai
  const claims=html.split('data-claim="change"');expect(claims[1]).toContain('Independent claim A');expect(claims[1]).toContain(`${head}/src/one/file.ts#L1-L3`);expect(claims[1]).not.toContain('tests/two/file.ts');expect(claims[2]).toContain('Independent claim B');expect(claims[2]).toContain(`${base}/tests/two/file.ts#L5-L9`);
  // First glance: purpose, change title and verdict; claims, scope and qualifiers sit in that row's details.
  const first=top(html);expect(first).toContain('Short change title');expect(first).toContain('report-purpose-table');for(const text of ['Important bounded scope','Necessary condition','Necessary exception','Independent claim A']){expect(first).not.toContain(text);expect(html).toContain(text);}
- expect(html).toContain(locale==='ko'?'>소스 부합</span>':'>Source aligned</span>');expect(html).toContain(locale==='ko'?'CI 통과':'CI passed');expect(html).not.toContain('Conclusion');
+ expect(html).toContain(locale==='ko'?'>코드 일치</span>':'>Source aligned</span>');expect(html).toContain(locale==='ko'?'CI 통과':'CI passed');expect(html).not.toContain('Conclusion');
  // Removed at the user's request: repeated disclaimers, freshness explainer, receipt sentence, revision dump and footer.
- expect(html).not.toMatch(/개별 테스트 실행 목록|Individual test execution lists|최신 리비전 보장|latest-revision guarantee|이 상태의 의미|What this status means|Evidence only|human review required|전체 리비전|Show full revisions|작성자 의도 상세|Stated intent details|model interpretations, not verified|모델 해석이며 실행이나/);
- expect(html).not.toContain(locale==='ko'?'모델 해석':'Model interpretation');
+ expect(html).not.toMatch(/개별 테스트 실행 목록|Individual test execution lists|최신 커밋|latest-revision guarantee|이 상태의 의미|What this status means|Evidence only|human review required|전체 리비전|Show full revisions|작성자 의도 상세|Stated intent details|model interpretations, not verified|AI 해석이며 실행이나/);
+ expect(html).not.toContain(locale==='ko'?'AI 해석':'Model interpretation');
 });
 it('renders the purpose content once in ReportView and never invents saved receipt absence for actual check names',()=>{
  const data=fixture(),report:any=generateVerificationReportV2FromInput(demoScenarios.clean);report.purposeReview=data.report.purposeReview;report.purposeAssessmentSummary=data.report.purposeAssessmentSummary;

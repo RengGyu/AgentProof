@@ -77,5 +77,5 @@ it('marks only the clicked description when several descriptions cite the same l
 });
 it('labels the reader in the report locale',()=>{
  const html=renderToStaticMarkup(<PurposeCodeEvidence review={review(detail(undefined,'ko'))} reportId="saved"/>);
- expect(html).toContain('인용된 코드');expect(html).toContain('lang="ko"');expect(html).toContain('변경 후');
+ expect(html).toContain('근거 코드');expect(html).toContain('lang="ko"');expect(html).toContain('변경 후');
 });

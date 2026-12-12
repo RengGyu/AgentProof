@@ -88,7 +88,7 @@ it('renders unconfirmed under the points, labelled 남은 확인 on screen and �
  const r=await runV3(),html=renderToStaticMarkup(createElement(ReportTopSummary,{report:r.report} as any));
  // In the row details: points, then the screen label for what is left and its item; E89 moves what the PR asks for (qualifiers) behind the More details fold.
  const row=html.match(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/)![0],p0=row.indexOf(POINT0),p1=row.indexOf(POINT1),label=row.indexOf('남은 확인'),open=row.indexOf(OPEN),qualifier=row.indexOf('unless cancelled');
- expect(p0).toBeGreaterThan(-1);expect(p1).toBeGreaterThan(p0);expect(label).toBeGreaterThan(p1);expect(open).toBeGreaterThan(label);expect(row.indexOf('report-row-more')).toBeGreaterThan(open);expect(qualifier).toBeGreaterThan(row.indexOf('report-row-more'));
+ expect(p0).toBeGreaterThan(-1);expect(p1).toBeGreaterThan(p0);expect(label).toBeGreaterThan(p1);expect(open).toBeGreaterThan(label);expect(row.indexOf('report-row-details-fold')).toBeGreaterThan(open);expect(qualifier).toBeGreaterThan(row.indexOf('report-row-details-fold'));
  expect(html).toMatch(/data-claim="unconfirmed"[^>]*><p>[^<]+<\/p><\/div>/);
  expect(html.replace(row,'')).not.toContain('unless cancelled');
  for(const format of ['text','markdown'] as const){const out=formatPurposeReview(r.report.purposeReview!,{format});const a=out.indexOf(POINT1),b=out.indexOf('확인되지 않음'),c=out.indexOf(OPEN.replace(/\./g,''));expect(a).toBeGreaterThan(-1);expect(b).toBeGreaterThan(a);expect(c).toBeGreaterThan(b);}

@@ -98,7 +98,7 @@ it('shows the purpose table first, then the labeled report-level summary; per-pu
   const saved=summarized(locale),html=renderToStaticMarkup(createElement(ReportTopSummary,{report:{purposeReview:saved}} as any)),t=reportCopy(locale);
   const rowOf=(id:string)=>html.match(new RegExp('<tr class="report-purpose-row-detail" id="purpose-row-'+id+'"[\\s\\S]*?</tr>'))![0],top=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'');
   expect(top.indexOf('report-purpose-table')).toBeLessThan(top.indexOf(SUMMARY));expect(top).toContain(t.reportSummary);expect(top).toContain('data-claim="reader_summary"');expect(top).toContain('after.js:1-7');expect(top).toContain('body.js:3-9');
-  for(const purpose of ['Reject unsupported formats','Keep body validation'])expect(top).toContain(purpose);expect(top).toContain(locale==='ko'?'>소스 부합</span>':'>Source aligned</span>');
+  for(const purpose of ['Reject unsupported formats','Keep body validation'])expect(top).toContain(purpose);expect(top).toContain(locale==='ko'?'>코드 일치</span>':'>Source aligned</span>');
   for(const original of [GATE,KEEP,SCOPE,'Unless attachValidation is set.'])expect(top).not.toContain(original);
   expect(rowOf(A)).toContain(GATE);expect(rowOf(A)).not.toContain(KEEP);for(const original of [KEEP,SCOPE,'Unless attachValidation is set.'])expect(rowOf(B)).toContain(original);
   expect(rowOf(B)).toContain(locale==='ko'?'반대 근거':'Counterevidence');

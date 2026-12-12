@@ -65,11 +65,11 @@ it('keeps every notice in persisted JSON and only the bounded first five files i
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:{purposeReview:r} as any}));
  const visible=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'').replace(/<details[\s\S]*?<\/details>/g,'');
  // E89: the screen folds the notice to one line with the file count; opened, it lists paths only (ranges and context stay in the exports).
- expect(visible).not.toContain('src/unread-0.rs');expect(html).toContain('<summary>확인하지 않은 파일 8개</summary>');expect(html).toContain('외 3개');expect(html).not.toContain('20-21');expect(html).not.toContain('fn start_worker()');
+ expect(visible).not.toContain('src/unread-0.rs');expect(html).toContain('<summary>읽지 않은 파일 8개</summary>');expect(html).toContain('외 3개');expect(html).not.toContain('20-21');expect(html).not.toContain('fn start_worker()');
  for(let i=0;i<5;i++)expect(html).toContain(`src/unread-${i}.rs`);
  for(let i=5;i<8;i++)expect(html).not.toContain(`src/unread-${i}.rs`);
  expect(html).toContain('aria-expanded="false"');expect(JSON.stringify(r)).toBe(before);
- for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format,part:'main'});expect(copy).toContain('확인하지 않은 변경');for(let i=0;i<8;i++)expect(copy).toContain(`src/unread-${i}.rs`);}
+ for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format,part:'main'});expect(copy).toContain('읽지 않은 변경');for(let i=0;i<8;i++)expect(copy).toContain(`src/unread-${i}.rs`);}
  const restored=JSON.parse(before);expect(isPurposeReview(restored)).toBe(true);expect(restored.unreadChanges).toHaveLength(8);
 });
 it('accepts legacy reports and validates new notice boundaries without weakening the old contract',()=>{

@@ -33,7 +33,7 @@ describe("E85 fix 1: a closed phone card keeps its stored row note", () => {
     expect(html26).toContain("One of the two checks found that this does not match the code");
     expect(html01).toMatch(/report-purpose-row-context note-condition state-fit/);
     // E86 S1: b-01 is a confirmed core without a contrary signal, so its closed card reads fit with the count and keeps the stored line.
-    expect(html01).toContain("소스 부합 · 조건 1개 미확인");
+    expect(html01).toContain("코드 일치 · 조건 1개 미확인");
     expect(html01).toContain("남은 확인: </span>included, remote, stdin Taskfile에서는 override를 로드하지 않음");
   });
 });
@@ -66,7 +66,7 @@ describe("E85 fix 3: a row with nothing specific to check says so plainly", () =
     const stored = fixture("b-03");
     delete stored.purposeReview.clauses[0].sampleConflict;
     expect(isPurposeReview(stored.purposeReview)).toBe(true);
-    const plain = "저장된 분석에 따로 확인할 부분이 적혀 있지 않습니다. 인용된 코드를 목적과 직접 비교하세요.";
+    const plain = "따로 확인할 부분이 적혀 있지 않습니다. 근거 코드를 목적과 직접 비교하세요.";
     expect(purposeTableRows(stored.purposeReview)[0].verdictNotes[0].text).toBe(plain);
     expect(render(stored)).toContain(plain);
     expect(formatPurposeReview(stored.purposeReview, { format: "markdown", part: "main" })).toContain(plain);

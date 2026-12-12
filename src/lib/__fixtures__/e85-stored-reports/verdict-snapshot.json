@@ -143,14 +143,14 @@
         "clauseId": "pc_98232a9a6df611ca51ec07c7",
         "verdict": [
           "partial",
-          "핵심 부합 · 남은 확인 1건"
+          "핵심 일치 · 남은 확인 1건"
         ],
         "purposeVerdict": [
           "partial",
-          "핵심 부합 · 남은 확인 1건"
+          "핵심 일치 · 남은 확인 1건"
         ],
         "state": "core",
-        "shownLabel": "핵심 부합 · 남은 확인 1건"
+        "shownLabel": "핵심 일치 · 남은 확인 1건"
       }
     ],
     "b-03": [

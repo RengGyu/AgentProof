@@ -143,14 +143,14 @@
         "clauseId": "pc_98232a9a6df611ca51ec07c7",
         "verdict": [
           "fit",
-          "소스 부합 · 조건 1개 미확인"
+          "코드 일치 · 조건 1개 미확인"
         ],
         "purposeVerdict": [
           "fit",
-          "소스 부합 · 조건 1개 미확인"
+          "코드 일치 · 조건 1개 미확인"
         ],
         "state": "fit",
-        "shownLabel": "소스 부합 · 조건 1개 미확인"
+        "shownLabel": "코드 일치 · 조건 1개 미확인"
       }
     ],
     "b-03": [

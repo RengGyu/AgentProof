@@ -55,7 +55,7 @@ describe("stored reports keep their verdicts through display changes", () => {
       expect(row.state).toBe("core");
       expect(shown[i]).toMatchObject({ number: row.number, clauseId: row.clauseId, state: "fit" });
       expect(shown[i].verdict[0]).toBe("fit");
-      expect(shown[i].verdict[1]).toMatch(review.locale === "ko" ? /^소스 부합 · 조건 \d+개 미확인$/ : /^Source aligned · \d+ conditions? not confirmed$/);
+      expect(shown[i].verdict[1]).toMatch(review.locale === "ko" ? /^코드 일치 · 조건 \d+개 미확인$/ : /^Source aligned · \d+ conditions? not confirmed$/);
       expect(shown[i].purposeVerdict).toEqual(shown[i].verdict);
     });
     expect(shownLabels(html)).toEqual(expected.map((row, i) => promoted[i] ? shown[i].verdict[1] : row.shownLabel));

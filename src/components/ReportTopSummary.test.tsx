@@ -84,8 +84,8 @@ it("keeps the full path on the location itself while per-claim links stay exact,
 });
 it("uses Korean saved labels without changing model text, and legacy without locale stays English",()=>{
  const ko=summary(purposeReport([{...clauses[0],purpose:'대기 중인 작업 유지',changeDescriptions:[{text:'변경된 소스는 대기 중인 작업을 유지합니다.',evidenceRefs:['pe_h']}]}],refs,'ko'));
- for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>수정 근거</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>소스 부합</span>'])expect(ko).toContain(text);
- expect(ko).not.toMatch(/전체 리비전 보기|작성자 의도 기준|판정과 설명은 모델 해석이며|이 해석은 인용된 변경 소스만/);
+ for(const text of ['lang="ko"','PR 목적과 실제 수정 비교','<h4>수정 근거</h4>','대기 중인 작업 유지','변경된 소스는 대기 중인 작업을 유지합니다.','CI 통과','>코드 일치</span>'])expect(ko).toContain(text);
+ expect(ko).not.toMatch(/전체 커밋 보기|작성자 의도 기준|판정과 설명은 AI 해석이며,|이 해석은 인용된 변경 소스만/);
  expect(ko).not.toContain('Conclusion');expect(summary(purposeReport(clauses,refs))).toContain('PR purposes vs. actual changes');
 });
 it('puts the short change title in the table, keeps conflicts visible there, and leaves cited behavior, scope and conditions in the row without editing prose',()=>{
@@ -111,13 +111,13 @@ const blockedCore:Review['clauses'][number]={...coreClause,clauseId:'pc_blocked'
 const disputed:Review['clauses'][number]={...clauses[2],clauseId:'pc_disputed',sourceConflicts:[{memberId:'pc_disputed',prBodySpanId:'a_body',linkedIssueSpanId:'a_issue',prBodyMeaning:'Keep it on disk.',linkedIssueMeaning:'Keep it in memory.'}] as never};
 const stateReport=(locale?:'en'|'ko')=>{const report=purposeReport([clauses[0],coreClause,blockedCore,clauses[1],clauses[2],disputed],refs,locale);(report!.purposeReview as any).authorReferences=[['a_body','pr_body'],['a_issue','linked_issue']].map(([id,kind])=>({id,sourceUnitId:id,kind,start:0,end:9,textHash:'a'.repeat(64),excerpt:kind}));return report;};
 const rowHtml=(html:string,id:string)=>html.match(new RegExp('<tr class="report-purpose-row"[^>]*data-purpose-clause="'+id+'"[\\s\\S]*?</tr>'))![0];
-it.each([['en',['Source aligned','Source aligned · 1 condition not confirmed','Core aligned · 1 left to confirm','Conflicts','Needs confirmation','PR body and linked issue conflict']],['ko',['소스 부합','소스 부합 · 조건 1개 미확인','핵심 부합 · 남은 확인 1건','불일치','확인 필요','PR 본문과 연결 이슈 충돌']]] as const)('tells the four states apart by icon, visible text and accessible name, not only by colour (%s)',(locale,labels)=>{
+it.each([['en',['Source aligned','Source aligned · 1 condition not confirmed','Core aligned · 1 left to confirm','Conflicts','Needs confirmation','PR body and linked issue conflict']],['ko',['코드 일치','코드 일치 · 조건 1개 미확인','핵심 일치 · 남은 확인 1건','불일치','확인 필요','PR 본문과 연결 이슈 충돌']]] as const)('tells the four states apart by icon, visible text and accessible name, not only by colour (%s)',(locale,labels)=>{
  const html=summary(stateReport(locale)),rows=['pc_1','pc_core','pc_blocked','pc_2','pc_3','pc_disputed'].map(id=>rowHtml(html,id));
  const state=(row:string)=>row.match(/state-(\w+)/)![1],icon=(row:string)=>row.match(/<svg[\s\S]*?<\/svg>/)![0].replace(/^<svg[^>]*>/,'');
  expect(rows.map(state)).toEqual(['fit','fit','core','conflict','check','check']);
  expect(new Set([rows[0],rows[2],rows[3],rows[4]].map(icon)).size).toBe(4);expect(icon(rows[1])).toBe(icon(rows[0]));
  // Conflicting purposes never borrow the core-aligned icon or label.
- expect(icon(rows[5])).toBe(icon(rows[4]));expect(rows[5]).not.toMatch(/state-core|Core aligned|핵심 부합/);
+ expect(icon(rows[5])).toBe(icon(rows[4]));expect(rows[5]).not.toMatch(/state-core|Core aligned|핵심 일치/);
  rows.forEach((row,i)=>{expect(row).toContain(`<span class="report-status-text">${labels[i]}</span>`);expect(row).toMatch(new RegExp('aria-label="[^"]*'+labels[i]+'"'));});
  expect(new Set(rows.map(row=>row.match(/aria-label="[^"]*?· ([^"]*)"/)![1])).size).toBe(6);
 });
@@ -136,7 +136,7 @@ it('shows what is left to check on its own line after the verdict, with one scre
  expect(note('pc_2')).toMatch(/note-unconfirmed state-conflict/);expect(note('pc_2')).toContain('Why it conflicts: </span>The cited retry branch was removed.');
  expect(rowHtml(html,'pc_blocked')).not.toContain('Left to confirm:');
 });
-it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned']],['ko',['불일치','확인 필요','핵심 부합','소스 부합']]] as const)('counts the verdicts above the table, most urgent first (%s)',(locale,names)=>{
+it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned']],['ko',['불일치','확인 필요','핵심 일치','코드 일치']]] as const)('counts the verdicts above the table, most urgent first (%s)',(locale,names)=>{
  const html=summary(stateReport(locale)),counts=html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0];
  expect(html.indexOf(counts)).toBeGreaterThan(html.indexOf('<caption'));expect(html.indexOf(counts)).toBeLessThan(html.indexOf('</caption>'));
  expect([...counts.matchAll(/class="state-(\w+)"><i aria-hidden="true"><\/i>([^<]*) <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2],m[3]])).toEqual([['conflict',names[0],'1'],['check',names[1],'2'],['core',names[2],'1'],['fit',names[3],'2']]);
@@ -167,8 +167,8 @@ it('says each stored sentence once in an opened row: the change, a shortened not
 });
 it('opens the evidence under one scope caption, and keeps the verdict itself in the row',()=>{
  const html=summary(stateReport('ko'));
- for(const id of ['pc_1','pc_core','pc_blocked','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id).split('수집한 소스 기준')).toHaveLength(2);expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
- expect(top(html)).not.toContain('수집한 소스 기준');
+ for(const id of ['pc_1','pc_core','pc_blocked','pc_2','pc_3','pc_disputed']){expect(rowOf(html,id)).toContain('<div class="report-row-panel">');expect(rowOf(html,id).split('읽은 코드 기준')).toHaveLength(2);expect(rowOf(html,id)).not.toMatch(/report-status-text|report-detail-fit/);}
+ expect(top(html)).not.toContain('읽은 코드 기준');
 });
 it('offers the problem report form once per opened row only for a stored report of the member\'s workspace',()=>{
  const report=stateReport('ko'),ids=['pc_1','pc_core','pc_2','pc_3','pc_disputed'];

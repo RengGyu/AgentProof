@@ -22,7 +22,7 @@ describe('displayed fit of a stored row', () => {
     expect(purposeDisplayedFit(core)).toEqual({ state: 'fit', promoted: true, openConditions: 2, blockers: [] });
     expect(purposeVerdictState(core)).toBe('fit');
     expect(purposeVerdict(core, reportCopy('en'))).toEqual(['fit', 'Source aligned · 2 conditions not confirmed']);
-    expect(purposeVerdict(core, reportCopy('ko'))).toEqual(['fit', '소스 부합 · 조건 2개 미확인']);
+    expect(purposeVerdict(core, reportCopy('ko'))).toEqual(['fit', '코드 일치 · 조건 2개 미확인']);
     expect(purposeVerdict(withExtra({ claimFit: { version: 1, status: 'core_supported', conditions: [conditions[0]] } }), reportCopy('en'))[1])
       .toBe('Source aligned · 1 condition not confirmed');
   });

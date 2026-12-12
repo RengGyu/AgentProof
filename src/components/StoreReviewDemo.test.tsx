@@ -18,7 +18,7 @@ it('reuses the saved report renderer without auth, network, mutation or storage 
   expect(network).not.toHaveBeenCalled();
 });
 it.each([['en', ['Sample evidence report', 'Fictional sample · Read only', 'Source aligned', 'Source aligned · 1 condition not confirmed', 'Needs confirmation', 'Conflicts', 'Where options.maxRetries gets its default']],
-  ['ko', ['샘플 근거 보고서', '가상 샘플 · 읽기 전용', '소스 부합', '소스 부합 · 조건 1개 미확인', '확인 필요', '불일치', 'options.maxRetries의 기본값이 어디서 정해지고 3인지']]] as const)('renders the %s sample on the saved-report renderer with every verdict kind', (locale, texts) => {
+  ['ko', ['샘플 근거 보고서', '가상 샘플 · 읽기 전용', '코드 일치', '코드 일치 · 조건 1개 미확인', '확인 필요', '불일치', 'options.maxRetries의 기본값이 어디서 정해지고 3인지']]] as const)('renders the %s sample on the saved-report renderer with every verdict kind', (locale, texts) => {
   const html = renderToStaticMarkup(<StoreReviewDemo locale={locale} />);
   for (const text of texts) expect(html).toContain(text);
   expect(html.match(/class="report-row-toggle [^"]*state-(fit|core|check|conflict)"/g)?.map(m => m.match(/state-(\w+)/)![1])).toEqual(['fit', 'fit', 'check', 'conflict']);

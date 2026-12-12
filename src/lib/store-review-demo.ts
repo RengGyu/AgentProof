@@ -70,7 +70,7 @@ function sampleReview(locale: SampleLocale): SampleReview {
     notes: [{ en: 'The limit is read from options.maxRetries; its default value is set outside the cited lines.', ko: '횟수 제한은 options.maxRetries에서 읽으며, 기본값은 인용 범위 밖에서 정해진다.' }],
     implementation: 'unknown', refs: [RETRY],
     changes: [{ text: { en: 'retryUpload loops while attempt < options.maxRetries and the error is a network or 5xx error.', ko: 'retryUpload는 attempt < options.maxRetries이고 오류가 네트워크·5xx일 때 반복한다.' }, refs: [RETRY] },
-      { text: { en: 'The default of options.maxRetries is not in the selected source.', ko: 'options.maxRetries의 기본값은 선택한 소스에 없다.' }, refs: [RETRY] }]
+      { text: { en: 'The default of options.maxRetries is not in the selected source.', ko: 'options.maxRetries의 기본값은 읽은 코드에 없다.' }, refs: [RETRY] }]
   });
   check.checkFocus = { text: t(locale, { en: 'Where options.maxRetries gets its default, and whether that default is 3', ko: 'options.maxRetries의 기본값이 어디서 정해지고 3인지' }), kind: 'condition' } as SampleClause['checkFocus'];
   const conflict = clause(locale, 4, {

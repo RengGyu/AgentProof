@@ -45,12 +45,12 @@ it.each(['en','ko'] as const)('exports the same concise hierarchy as the UI in %
  const text=formatPurposeReview(review,{referenceUrl:url}),md=formatPurposeReview(review,{format:'markdown',referenceUrl:url});
  for(const body of [text,md]){
   expect(body).not.toMatch(/Changed material fits|do not verify behavior|quotations were not retained|Stated intent:|작성자 의도:|소스 읽기와|소스 인용문은 보관/);
-  expect(body.match(locale==='ko'?/모델 해석/g:/Model interpretation/g)).toHaveLength(1);
-  expect(body).toContain(locale==='ko'?'수집한 소스 기준':'Compared with collected source');
+  expect(body.match(locale==='ko'?/AI 해석/g:/Model interpretation/g)).toHaveLength(1);
+  expect(body).toContain(locale==='ko'?'읽은 코드 기준':'Compared with collected source');
   for(const value of ['Retain pending work','Unless cancelled','Covers the cited queue change only.','The changed path retains pending work.','The earlier path discarded pending work.'])expect(body).toContain(value);
   expect(body).toContain(locale==='ko'?'반대 근거':'Counterevidence');
   expect(body).not.toContain(`(head, ${head})`);
-  expect(body).not.toContain(locale==='ko'?'참조한 소스':'Referenced source');
+  expect(body).not.toContain(locale==='ko'?'참조한 코드':'Referenced source');
   expect(body).toContain(`/blob/${head}/`);expect(body).toContain(`/blob/${base}/`);
  }
  expect(text).toContain('큐.ts:4-8');expect(md).toContain('[큐.ts:4-8](');

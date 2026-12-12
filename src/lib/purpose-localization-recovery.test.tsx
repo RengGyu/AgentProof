@@ -65,7 +65,7 @@ it.each(reasons)('finishes with acquired evidence after recoverable %s, without 
 });
 
 it.each(['en','ko'] as const)('keeps the %s limitation visible in collapsed UI and report exports, without the rejected body',async locale=>{
- const f=setup({locale}),out=await f.run(),title=locale==='ko'?'위치 찾기 응답 제한':'Source location response limited';
+ const f=setup({locale}),out=await f.run(),title=locale==='ko'?'위치 찾기 일부 실패':'Source location response limited';
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));const visible=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'').replace(/<details[\s\S]*?<\/details>/g,'');expect(visible).toContain(title);
  const detail:any={report:out.report,repositoryFullName:'owner/repo',freshness:'current',copyEligible:true};
  for(const text of [selectedReportToText(detail),dashboardReportToMarkdown(detail),reportToMarkdown(out.report)]){expect(text).toContain(title);expect(text).not.toContain('PRIVATE_REJECTED_RESPONSE');}
@@ -81,7 +81,7 @@ it.each(['invalid','provider_timeout'] as const)('completes a zero-source first 
 });
 
 it.each(['en','ko'] as const)('preserves the seeded limitation in %s collapsed top and exports',async locale=>{
- const f=setup({zero:true,locale}),out=await f.run(),title=locale==='ko'?'변경 hunk 근거 보완':'Changed hunk source fallback';
+ const f=setup({zero:true,locale}),out=await f.run(),title=locale==='ko'?'바뀐 부분만 읽고 판단':'Changed hunk source fallback';
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));const visible=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'').replace(/<details[\s\S]*?<\/details>/g,'');expect(visible).toContain(title);
  const detail:any={report:out.report,repositoryFullName:'owner/repo',freshness:'current',copyEligible:true};
  for(const text of [selectedReportToText(detail),dashboardReportToMarkdown(detail),reportToMarkdown(out.report)]){expect(text).toContain(title);expect(text).not.toContain('PRIVATE_REJECTED_RESPONSE');}

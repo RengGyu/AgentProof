@@ -967,7 +967,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
   const workspaceActions = <div className="summary-actions report-toolbar">{firstReadable ? <button ref={codeButtonRef} className="dashboard-primary-action" aria-controls="report-code-pane" aria-expanded={codeOpen} onClick={() => { if (codeOpen) paneRef.current?.focus(); else openCode(firstReadable, undefined, codeButtonRef.current); }} aria-label={t.viewCode} title={t.viewCode}><Code2 size={18} aria-hidden="true" /><span>{t.viewCode}</span></button> : null}<button className="dashboard-secondary-action" aria-label={t.copySelected} disabled={copying} onClick={copySelectedReport}><Clipboard size={18} aria-hidden="true" /><span>{t.copyReport}</span></button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub"><Github size={18} aria-hidden="true" /><span>GitHub</span></a> : null}</div>;
   const statusSummary = <div className="summary-status-grid">{detail.createdAt ? <SummaryState label="Analyzed" value={formatCreatedAt(detail.createdAt)} /> : null}{quickSummary.aiEvidenceState !== "Not requested" ? <SummaryState label="Analysis" value={quickSummary.aiEvidenceState} /> : null}</div>;
   return <article className={`quick-summary compact-report${workspace ? " report-workspace" : ""}${codeOpen ? " is-code-open" : ""}`} aria-label={`${formatPrNumber(detail.pullRequestNumber)} evidence report`}>
-    <header className="quick-summary-header report-context"><h2>{formatPrNumber(detail.pullRequestNumber)}</h2>{versionContext ?? null}<div className="summary-badges"><StatusToken label={quickSummary.freshness} /></div></header>
+    <header className="quick-summary-header report-context"><h2>{formatPrNumber(detail.pullRequestNumber)}</h2>{versionContext ?? null}<div className="summary-badges"><StatusToken label={quickSummary.freshness} text={detail.report?.purposeReview?.locale === "ko" ? KO_FRESHNESS[quickSummary.freshness] : undefined} /></div></header>
     {detail.freshness === "refresh_failed" ? <p className="dashboard-boundary dashboard-notice" role="status">Analysis refresh failed. {dashboardAnalysisFailureMessage(detail.failure)}</p> : null}
     <div className="report-workspace-main" ref={workspace ? mainRef : undefined}>
       <div ref={summaryRef}><ReportTopSummary report={report} review={ordinaryPrReview} stored actions={report?.purposeReview ? (workspace ? workspaceActions : reportActions) : undefined} readCode={readCode} feedback={workspace && detail.id ? { reportId: detail.id, runtime } : undefined} /></div>
@@ -1114,14 +1114,16 @@ function SummaryState({ label, value, mono = false }: { label: string; value: st
   return <div><p>{label}</p><strong className={mono ? "mono" : undefined}>{value}</strong></div>;
 }
 
-function StatusToken({ label, title }: { label: string; title?: string }) {
+/** Korean reports show the saved-report status in Korean; the English label still picks the icon and tone. */
+const KO_FRESHNESS: Record<ReturnType<typeof toQuickSummary>["freshness"], string> = { CURRENT: "최신", REFRESHING: "갱신 중", "REFRESH FAILED": "갱신 실패", SUPERSEDED: "이전 버전", STALE: "오래됨", SAVED: "저장됨" };
+function StatusToken({ label, title, text }: { label: string; title?: string; text?: string }) {
   const failed = /failed|attention/i.test(label);
   const pending = /pending|updating|refresh/i.test(label);
   const stale = /stale/i.test(label);
   const unknown = /unknown|unavailable/i.test(label);
   const Icon = failed ? XCircle : pending || stale ? Clock3 : unknown ? Info : CheckCircle2;
   const tone = failed ? "failed" : pending || stale ? "pending" : unknown ? "unknown" : "success";
-  return <span className={`status-token ${tone}`} title={title}><Icon size={13} /> {label}</span>;
+  return <span className={`status-token ${tone}`} title={title}><Icon size={13} /> {text ?? label}</span>;
 }
 
 function isExistingInstallation(value: unknown): value is ExistingInstallation {

@@ -52,7 +52,7 @@ it('opens only the row that holds the selected code origin and marks only that c
  expect(b).not.toContain('hidden=""');for(const id of [A,C,D])expect(rowOf(html,id)).toContain('hidden=""');
 });
 it('uses Korean labels and keeps the same table-first order in text and Markdown, with numbered row details and refs',()=>{
- const ko=render(review('ko'));for(const t of ['>목적</th>','>수정</th>','>소스 부합</th>','펼치기','>소스 부합</span>','>불일치</span>'])expect(ko).toContain(t);
+ const ko=render(review('ko'));for(const t of ['>목적</th>','>수정</th>','>코드 일치</th>','펼치기','>코드 일치</span>','>불일치</span>'])expect(ko).toContain(t);
  const r=review();for(const format of ['text','markdown'] as const){
   const main=formatPurposeReview(r,{format,part:'main'}),details=formatPurposeReview(r,{format,part:'details'});
   const rows=purposeTableRows(r);expect(rows.map(x=>x.number)).toEqual([1,2,3,4]);
@@ -108,8 +108,8 @@ it('uses stored source-only status, including core success with outstanding requ
  r.clauses[0].sourceAssessment.excludedClaims=[{text:'Faster in production.',reason:'execution'}];
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),html=render(r),rows=purposeTableRows(r);
  expect(rows.map(x=>x.verdict[0])).toEqual(['fit','fit','partial','fit']); // E82 W3: an unconfirmed ancillary request no longer lowers a supported core
- expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('수집한 소스 기준');expect(rowOf(html,A)).toContain('수집한 소스 기준');
- expect(rows[1].verdictNotes).toEqual([{kind:'ancillary',index:0,label:'부가 요청',text:'1건 확인되지 않음',complete:false}]);expect(top(html)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('소스 판단 범위 밖');
+ expect(top(html)).toContain('tone-partial');expect(top(html)).toContain('확인 필요');expect(top(html)).not.toContain('읽은 코드 기준');expect(rowOf(html,A)).toContain('읽은 코드 기준');
+ expect(rows[1].verdictNotes).toEqual([{kind:'ancillary',index:0,label:'부가 요청',text:'1건 확인되지 않음',complete:false}]);expect(top(html)).not.toContain('Keep the cancellation notice.');expect(rowOf(html,B)).toContain('Keep the cancellation notice.');expect(rowOf(html,B)).not.toContain(`href="#purpose-context-${B}-unconfirmed-0"`);expect(rowOf(html,A)).toContain('코드로 알 수 없음');
  expect(formatPurposeReview(r,{part:'details'})).toContain('Keep the cancellation notice.');expect(formatPurposeReview(r,{part:'details'})).toContain('Faster in production.');
  expect(JSON.stringify(r)).toBe(before);
  delete r.clauses[2].sourceAssessment;expect(purposeTableRows(r)[2].verdict).toEqual(['partial','확인 필요']);
@@ -214,8 +214,8 @@ it.each(['ko','en'] as const)('uses three distinct source-fit labels/tones, with
  c.sourceNotes=[{text:'The body states a wider scope than the title.',sourceRefs:['author_body','author_title'],evidenceRefs:[r1]}];
  r.authorReferences=['pr_body','pr_title'].map((kind,i)=>({id:i?'author_title':'author_body',sourceUnitId:'doc_'+i,kind,start:0,end:40,textHash:'a'.repeat(64),excerpt:i?'Title scope':'Body scope',url:'https://github.com/example/work/pull/9'}));
  expect(isPurposeReview(r)).toBe(true);const before=JSON.stringify(r),rows=purposeTableRows(r);
- expect(rows[0].verdict).toEqual(['fit',locale==='ko'?'소스 부합':'Source aligned']);expect(rows[0].verdictNotes.map(n=>n.kind)).toEqual(['ancillary']);expect(rows[1].verdict).toEqual(['conflict',locale==='ko'?'불일치':'Conflicts']);expect(rows[2].verdict).toEqual(['partial',locale==='ko'?'확인 필요':'Needs confirmation']);
- delete c.sourceAssessment;expect(purposeTableRows(r)[0].verdict).toEqual(['fit',locale==='ko'?'소스 부합':'Source aligned']);
+ expect(rows[0].verdict).toEqual(['fit',locale==='ko'?'코드 일치':'Source aligned']);expect(rows[0].verdictNotes.map(n=>n.kind)).toEqual(['ancillary']);expect(rows[1].verdict).toEqual(['conflict',locale==='ko'?'불일치':'Conflicts']);expect(rows[2].verdict).toEqual(['partial',locale==='ko'?'확인 필요':'Needs confirmation']);
+ delete c.sourceAssessment;expect(purposeTableRows(r)[0].verdict).toEqual(['fit',locale==='ko'?'코드 일치':'Source aligned']);
  c.sourceAssessment=JSON.parse(before).clauses[0].sourceAssessment;
  const html=renderToStaticMarkup(<ReportTopSummary report={{testing:{ciStatus:'unknown',lintStatus:'unknown',typecheckStatus:'unknown'},purposeReview:r} as any}/>);
  for(const text of [html,formatPurposeReview(r),formatPurposeReview(r,{format:'markdown'})]){expect(text).toContain(c.sourceNotes[0].text);expect(text).toContain('Body scope');expect(text).toContain('Title scope');expect(text).toContain('A requested condition remains unconfirmed.');expect(text).not.toMatch(/Core reflected|Request reflected|핵심 반영|요청 반영|report-requirement-status/);expect(text).toContain('https://github.com/example/work/pull/9');}

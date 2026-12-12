@@ -78,7 +78,7 @@ it("opens on mount for the cited-code reader and marks only the cited range, say
 
 it('localizes report code controls without changing reference identity or requesting code on language selection',()=>{
  hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 보기');expect(nodes().find(n=>n.type==='button')?.props['aria-label']).toBe('src/reset.ts 코드 보기');expect(request).not.toHaveBeenCalled();
- nodes().find(n=>n.type==='button')!.props.onClick();hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 닫기');expect(text()).toContain('참조 코드를 읽는 중');
+ nodes().find(n=>n.type==='button')!.props.onClick();hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 닫기');expect(text()).toContain('코드를 불러오는 중');
 });
 it("lets a parent code pane own closing: no viewer toggle, one read when mounted", async () => {
   hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime, paneOwned: true }); hooks.effects.splice(0).forEach(work => work());

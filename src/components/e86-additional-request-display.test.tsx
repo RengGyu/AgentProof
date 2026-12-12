@@ -40,7 +40,7 @@ describe("E86 additional requests in a promoted row", () => {
   });
 
   const labels = {
-    ko: { requests: "소스 부합 · 추가 요청 2개 미확인", one: "소스 부합 · 추가 요청 1개 미확인", mixed: "소스 부합 · 미확인 3개", conditions: "소스 부합 · 조건 1개 미확인", heading: "미확인 추가 요청" },
+    ko: { requests: "코드 일치 · 추가 요청 2개 미확인", one: "코드 일치 · 추가 요청 1개 미확인", mixed: "코드 일치 · 미확인 3개", conditions: "코드 일치 · 조건 1개 미확인", heading: "미확인 추가 요청" },
     en: { requests: "Source aligned · 2 additional requests not confirmed", one: "Source aligned · 1 additional request not confirmed", mixed: "Source aligned · 3 not confirmed", conditions: "Source aligned · 1 condition not confirmed", heading: "Additional requests not confirmed" }
   };
 

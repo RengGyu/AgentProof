@@ -83,7 +83,7 @@ it.each([
  roundTrip.purposeReview.completionFallbacks[0].reason=scenario.reason==='analysis_ambiguous'?'insufficient_description':'analysis_ambiguous';
  expect(validateTenantPersistedReport(roundTrip,secret).valid).toBe(false);
  expect(JSON.stringify(stored)).not.toMatch(/synthetic-key|synthetic-service|pending = retain|readOutcomes/);
- const title=scenario.locale==='ko'?'작성 단계 제한':'Writing stage limited',note=scenario.locale==='ko'?'확인하지 않은 변경':'Unread changes';
+ const title=scenario.locale==='ko'?'설명 작성 실패':'Writing stage limited',note=scenario.locale==='ko'?'읽지 않은 변경':'Unread changes';
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));
  const visible=html.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'').replace(/<details[\s\S]*?<\/details>/g,'');
  expect(visible).toContain(title);expect(html).toContain(`aria-label="${note}"`);expect(html).toContain('unread.py');expect(html).toContain('aria-expanded="false"');
@@ -249,7 +249,7 @@ it.each(['en','ko'] as const)('shows plain provider-refusal copy on screen and i
  r.completionFallbacks=[{origin:'writer_cannot_write',reason:'provider_refusal'}];
  const stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(out.report,'verified_agentproof',secret),secret);
  expect(validateTenantPersistedReport(JSON.parse(JSON.stringify(stored)),secret).valid).toBe(true);
- const note=locale==='ko'?'AI 제공자가 이 변경에 대한 설명 작성을 거절해':'The AI provider declined to write the explanation for this change';
+ const note=locale==='ko'?'AI가 이 변경의 설명 작성을 거절해':'The AI provider declined to write the explanation for this change';
  const html=renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}));
  expect(html).toContain(note);expect(html).not.toMatch(/refusal|provider_refusal/);
  for(const format of ['text','markdown'] as const){const copy=formatPurposeReview(r,{format});expect(copy).toContain(note);expect(copy).not.toMatch(/provider_refusal/);}
@@ -260,7 +260,7 @@ it.each(['en','ko'] as const)('shows the generic writer-limited note for writer_
  r.completionFallbacks=[{origin:'writer_cannot_write',reason:'writer_invalid'}];
  const stored=projectTenantPersistedReport(prepareTenantDetailReportForStorage(out.report,'verified_agentproof',secret),secret);
  expect(validateTenantPersistedReport(JSON.parse(JSON.stringify(stored)),secret).valid).toBe(true);
- const note=locale==='ko'?'독자용 문장을 완성하지 못해':'reader wording could not be completed';
+ const note=locale==='ko'?'설명 문장을 완성하지 못해':'reader wording could not be completed';
  expect(renderToStaticMarkup(createElement(ReportTopSummary,{report:out.report}))).toContain(note);
  for(const format of ['text','markdown'] as const)expect(formatPurposeReview(r,{format})).toContain(note);
 });
