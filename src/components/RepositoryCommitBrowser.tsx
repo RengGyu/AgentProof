@@ -16,6 +16,38 @@ type Generation = {
   requestKey: string; startedAt: number; headSha: string; knownReportIds: string[]; historyRecoveryAllowed: boolean; transportFailure?: boolean; job?: DashboardAnalysisJob; jobChecking?: boolean; selectionVersion?: number;
 };
 type Commit = { sha: string; message: string; url: string };
+
+/* Test-only (E93): how long the last Generate/Regenerate of a PR took, from the button press on this device to the
+ * saved report's server time. Kept in this browser so it survives a reload or leaving the screen. Remove before release. */
+const GENERATION_TIMER_KEY = "agentproof:generation-timer";
+type GenerationTimerRecord = { startedAt: number; finishedAt?: number };
+function readGenerationTimers(): Record<string, GenerationTimerRecord> {
+  try { const value = JSON.parse(window.localStorage.getItem(GENERATION_TIMER_KEY) ?? "{}"); return value && typeof value === "object" ? value : {}; } catch { return {}; }
+}
+function writeGenerationTimer(key: string, value: GenerationTimerRecord) {
+  try { window.localStorage.setItem(GENERATION_TIMER_KEY, JSON.stringify({ ...readGenerationTimers(), [key]: value })); } catch { /* storage unavailable: the timer is not shown */ }
+}
+function formatElapsed(ms: number, ko: boolean) {
+  const seconds = Math.max(0, Math.round(ms / 1000)), m = Math.floor(seconds / 60), s = seconds % 60;
+  return ko ? (m ? `${m}분 ${s}초` : `${s}초`) : (m ? `${m}m ${s}s` : `${s}s`);
+}
+function GenerationTimer({ timerKey, running, savedAt, ko }: { timerKey: string; running: boolean; savedAt: number[]; ko: boolean }) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [running, timerKey]);
+  const timer = now ? readGenerationTimers()[timerKey] : undefined;
+  // The first report saved after the press ends the measurement (5 s allowed for clock difference).
+  const finishedAt = timer?.finishedAt ?? (timer && !running ? savedAt.filter(time => time >= timer.startedAt - 5000).sort((a, b) => a - b)[0] : undefined);
+  useEffect(() => { if (timer && finishedAt && !timer.finishedAt) writeGenerationTimer(timerKey, { ...timer, finishedAt }); }, [timer, finishedAt, timerKey]);
+  if (!timer || !finishedAt && !running) return null;
+  return <p className="dashboard-shelf-note dashboard-generation-timer">{finishedAt
+    ? `${ko ? "걸린 시간(테스트)" : "Took (test)"} ${formatElapsed(finishedAt - timer.startedAt, ko)}`
+    : `${ko ? "경과(테스트)" : "Elapsed (test)"} ${formatElapsed(now - timer.startedAt, ko)}`}</p>;
+}
 /** Last loaded list per repository for this signed-in page, so returning to a
  * repository or from Settings shows it at once while a quiet refresh runs. */
 export type PullRequestWorkspaceCache = Map<number, { pullRequests: PullRequest[]; history?: DashboardSavedReport[]; selected: number; extra?: PullRequest[] }>;
@@ -256,6 +288,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       selectionVersion:version,
       historyRecoveryAllowed: generations[key]?.historyRecoveryAllowed !== false && !generations[key]?.transportFailure,
       knownReportIds: history?.repositoryId === repositoryId ? history.items.filter(r => r.pullRequestNumber === pr.number).map(r => r.id) : [] };
+    writeGenerationTimer(key, { startedAt: attempt.startedAt });
     let diagnostic:ReturnType<typeof startAnalysisClientDiagnostic>;
     const recordAbort=()=>diagnostic?.record('abort');
     running.current.set(key, controller);
@@ -358,6 +391,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   const shelfLatest = shelfVersions.find(item=>item.availability === "available");
   const shelfProgress = shelfPr ? generations[generationKey(shelfPr.number)] : undefined;
   const shelfBusy = ['busy','checking','queued','running'].includes(shelfProgress?.status??'');
+  const shelfTimer = shelfPr ? <GenerationTimer timerKey={generationKey(shelfPr.number)} running={shelfBusy} savedAt={shelfVersions.map(item => Date.parse(item.createdAt)).filter(Number.isFinite)} ko={reportLanguage === "ko"} /> : null;
   const versionLabel = (index: number) => `v${shelfVersions.length - index}`;
 
   function openPr(pr: PullRequest) {
@@ -452,7 +486,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             {shelfVersions.length ? <details className="dashboard-pr-versions" open={versionsOpenFor === pr.number} onToggle={event => { const open = event.currentTarget.open; setVersionsOpenFor(current => open ? pr.number : current === pr.number ? 0 : current); }}>
               <summary>Saved versions · {(() => { const viewing = shelfVersions.findIndex(item => item.id === activeReportId); return viewing >= 0 ? `${versionLabel(viewing)} / ${shelfVersions.length}` : shelfVersions.length; })()}</summary>
           <div className="dashboard-shelf-heading"><p><span className="dashboard-pr-number">PR #{shelfPr.number}</span> · {shelfVersions.length} saved</p><h4>{shelfPr.title}</h4></div>
-          <button ref={regenerateButton} className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>
+          <button ref={regenerateButton} className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>{shelfTimer}
           {confirmRegenerate === shelfPr.number && shelfLatest ? <div className="dashboard-shelf-confirm" role="status"><p>Already saved for this commit ({shelfLatest.headSha?.slice(0,7)}). Regenerate only if checks or settings changed.</p><div><button className="dashboard-primary-action" aria-label={`Regenerate anyway for PR #${shelfPr.number}`} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest, true)}>Regenerate anyway</button><button className="dashboard-text-action" onClick={()=>{setConfirmRegenerate(0);regenerateButton.current?.focus({preventScroll:true});}}>Cancel</button></div></div> : null}
               <ol className="dashboard-version-list">{shelfVersions.map((item, index)=>{
           const viewing = item.id === activeReportId;
@@ -465,7 +499,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             </button>
           </li>;
         })}</ol>
-            </details> : <><button className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>{historyPending ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> Loading versions…</p> : <p className="dashboard-empty">No saved report yet.</p>}</>}
+            </details> : <><button className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>{shelfTimer}{historyPending ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> Loading versions…</p> : <p className="dashboard-empty">No saved report yet.</p>}</>}
           </div> : null}
         </li>;
       })}</ul>

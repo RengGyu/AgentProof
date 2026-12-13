@@ -970,7 +970,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
     <header className="quick-summary-header report-context"><h2>{formatPrNumber(detail.pullRequestNumber)}</h2>{versionContext ?? null}<div className="summary-badges"><StatusToken label={quickSummary.freshness} text={detail.report?.purposeReview?.locale === "ko" ? KO_FRESHNESS[quickSummary.freshness] : undefined} /></div></header>
     {detail.freshness === "refresh_failed" ? <p className="dashboard-boundary dashboard-notice" role="status">Analysis refresh failed. {dashboardAnalysisFailureMessage(detail.failure)}</p> : null}
     <div className="report-workspace-main" ref={workspace ? mainRef : undefined}>
-      <div ref={summaryRef}><ReportTopSummary report={report} review={ordinaryPrReview} stored actions={report?.purposeReview ? (workspace ? workspaceActions : reportActions) : undefined} readCode={readCode} feedback={workspace && detail.id ? { reportId: detail.id, runtime } : undefined} /></div>
+      <div ref={summaryRef}><ReportTopSummary report={report} review={ordinaryPrReview} stored omitVerdictNotice actions={report?.purposeReview ? (workspace ? workspaceActions : reportActions) : undefined} readCode={readCode} feedback={workspace && detail.id ? { reportId: detail.id, runtime } : undefined} /></div>
       {!report?.purposeReview ? reportActions : null}
       {copyFeedback?.detail === detail ? <p role={copyFeedback.state === "failed" ? "alert" : "status"}>{copyFeedback.state === "copied" ? t.reportCopied : t.copyFailed}</p> : null}
       {workspace
@@ -978,6 +978,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
         : <div id="report-evidence-detail" hidden={!showDetailedEvidence}>{showDetailedEvidence ? <><DetailedEvidence runtime={runtime} detail={detail} demoMode={demoMode} leadInSummary codeSelection={codeSelection} /><button className="dashboard-text-action dashboard-close-evidence" onClick={onShowDetail}>{t.hideEvidence}</button></> : null}</div>}
       <details className="dashboard-supporting-details"><summary>{t.reportStatus}</summary>{statusSummary}</details>
       {report?.semanticAnalysis?.status === "unavailable" ? <p className="dashboard-boundary"><Info size={15} /> Some evidence is unavailable.</p> : null}
+      {report?.purposeReview ? <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p> : null}
     </div>
     {codeOpen && ordinaryPrReview ? <section id="report-code-pane" className="report-code-pane" ref={paneRef} tabIndex={-1} aria-label={t.citedCode} lang={report?.purposeReview?.locale === "ko" ? "ko" : undefined}>
       <div className="report-code-pane-bar">

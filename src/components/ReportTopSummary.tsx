@@ -60,7 +60,7 @@ function PointNotes({id,keepOpen,label,children,className='report-point-notes'}:
 }
 /** One renderer owns overview, every claim with its refs, and optional source details. */
 /** feedback: a stored report opened by its own workspace member; each opened row then offers the problem report form. */
-export function ReportTopSummary({report,review,executionItems=[],actions,readCode,feedback}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode;feedback?:{reportId:string;runtime:Pick<WorkspaceClient,'request'>}}) {
+export function ReportTopSummary({report,review,executionItems=[],actions,readCode,feedback,omitVerdictNotice}: {omitVerdictNotice?:boolean;report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode;feedback?:{reportId:string;runtime:Pick<WorkspaceClient,'request'>}}) {
   const saved=report?.purposeReview;
   // Row disclosure state; a row holding the selected code origin is opened and stays open so its trigger remains focusable.
   const [openRows,setOpenRows]=useState<ReadonlySet<string>>(()=>new Set());
@@ -154,7 +154,6 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {report?.purposeAssessmentSummary?.limitations.includes('localization_invalid')?<section className="report-localization-limitation" aria-label={t.localizationInvalid}><h3>{t.localizationInvalid}</h3><p>{t.localizationInvalidNote}</p></section>:null}
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{saved.completionFallbacks.some(f=>f.origin==='writer_cannot_write'&&f.reason==='provider_refusal')?t.writerRefusedNote:t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
-      <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>
       {/* Explicit table roles: the narrow layout stacks cells with display, which would otherwise drop the table semantics. */}
       <table className="report-purpose-table" role="table">
         <caption className="report-purpose-table-caption"><h3>{t.purposeTable}</h3>{counts.length>0&&rows.length>1?<p className="report-verdict-counts" aria-label={t.verdictCounts}>{counts.map(([state,n])=><span className={`state-${state}`} key={state}><i aria-hidden="true"/>{t.stateName[state]} <b>{n}</b></span>)}</p>:null}</caption>
@@ -182,6 +181,8 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
         {!recorded.length?<p>{t.noChecks}</p>:null}
         {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}>{e.label}: {e.status} — {e.displaySummary}</li>)}</ul>:null}
       </details>
+      {/* Said once, after everything else; a host that has more below the summary says it at its own end instead. */}
+      {omitVerdictNotice?null:<p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>}
     </div>
   </section>;
 }
