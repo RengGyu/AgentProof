@@ -158,7 +158,6 @@
 .github-dashboard .report-row.active { border-color: var(--workspace-line); background: var(--workspace-sunken); }
 .github-dashboard .status-token { min-height: 28px; padding: 5px 9px; gap: 6px; border-color: transparent; font-size: 12px; font-weight: 550; line-height: 1.4; white-space: normal; }
 .github-dashboard .status-token svg { flex: 0 0 auto; }
-.github-dashboard .summary-priority { font-size: 13px; line-height: 1.6; }
 .github-dashboard .dashboard-selected-report { min-width: 0; scroll-margin-top: 24px; }
 .github-dashboard .quick-summary { min-width: 0; margin: 0; padding: 24px 32px 32px; border-radius: 14px; }
 .github-dashboard .quick-summary-header { gap: 12px; align-items: center; margin-bottom: 16px; }
@@ -169,9 +168,6 @@
 .github-dashboard .summary-status-grid p { margin-bottom: 6px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .github-dashboard .summary-status-grid strong { font-size: 14px; font-weight: 550; line-height: 1.7; }
 .github-dashboard .summary-status-grid strong.mono { font-size: 13px; }
-.github-dashboard .summary-callout { margin-top: 28px; padding: 22px; gap: 14px; border-color: #e6d8b7; border-radius: 10px; }
-.github-dashboard .summary-callout strong { font-size: 17px; font-weight: 600; line-height: 1.5; }
-.github-dashboard .summary-callout p:not(.dashboard-eyebrow) { font-size: 15px; line-height: 1.75; margin-top: 10px; }
 .github-dashboard .summary-actions { gap: 12px; margin-top: 24px; }
 .github-dashboard .dashboard-boundary { align-items: flex-start; gap: 10px; margin-top: 24px; color: var(--workspace-muted); font-size: 13px; font-weight: 400; line-height: 1.75; }
 .github-dashboard .dashboard-boundary svg { flex: 0 0 auto; margin-top: 3px; }
@@ -253,7 +249,6 @@
   .github-dashboard .dashboard-top-actions { width: auto; flex: 0 0 auto; gap: 0; margin-left: auto; }
   .github-dashboard .dashboard-settings-action { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
   .github-dashboard .dashboard-settings-action svg { display: block; }
-  .github-dashboard .dashboard-settings-label { display: none; }
   .github-dashboard .dashboard-section-heading,
   .github-dashboard .dashboard-workspace > .dashboard-section-heading { flex-wrap: wrap; align-items: flex-start; gap: 16px; }
   .github-dashboard .dashboard-section-heading h3,
@@ -277,8 +272,6 @@
   .github-dashboard .summary-badges { justify-content: flex-start; gap: 12px; }
   .github-dashboard .summary-status-grid > div { padding: 18px 0; }
   .github-dashboard .summary-status-grid strong { font-size: 15px; line-height: 1.75; }
-  .github-dashboard .summary-callout { padding: 20px; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .github-dashboard .summary-callout p:not(.dashboard-eyebrow) { font-size: 16px; line-height: 1.8; }
   .github-dashboard .summary-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .github-dashboard .summary-actions > * { min-height: 44px; justify-content: center; }
   .github-dashboard .detailed-evidence > .dashboard-section-heading { display: block; }
@@ -309,7 +302,6 @@
 .github-dashboard .quick-summary > * { order: 5; }
 .github-dashboard .quick-summary > .quick-summary-header { order: 0; }
 .github-dashboard .quick-summary > .dashboard-notice { order: 1; }
-.github-dashboard .quick-summary > .summary-callout { order: 2; }
 .github-dashboard .quick-summary > .summary-actions { order: 3; }
 .github-dashboard .quick-summary > .summary-status-grid { order: 4; }
 .github-dashboard .quick-summary > .evidence-overview { order: 2; }
@@ -384,11 +376,6 @@
 .github-dashboard .report-row > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .github-dashboard .report-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
 /* Cited ranges: file name leads, directory is quiet metadata, the line range stays whole */
-.github-dashboard .report-purpose-ref { font-weight: 600; }
-.github-dashboard .report-purpose-ref-dir { color: var(--workspace-muted); font-weight: 400; overflow-wrap: anywhere; }
-.github-dashboard .report-purpose-ref-file { overflow-wrap: anywhere; }
-.github-dashboard .report-purpose-ref-range { white-space: nowrap; }
-@media (max-width: 720px) { .github-dashboard .report-purpose-ref-dir { display: block; font-size: 12px; line-height: 1.5; } }
 /* The report: one bordered surface without shadow */
 .github-dashboard .quick-summary.compact-report { border: 1px solid var(--ui-line); border-radius: 12px; box-shadow: none; }
 /* Inbox: one panel with divided rows instead of cards inside a card */
@@ -429,19 +416,13 @@
 .report-hierarchy h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; line-height: 1.5; }
 .report-hierarchy p, .report-hierarchy li { max-width: 70ch; font-size: 16px; font-weight: 400; line-height: 1.6; overflow-wrap: anywhere; }
 .report-hierarchy .report-section-label { margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); }
-.report-hierarchy .report-overview-purpose + .report-overview-purpose { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--workspace-line, #e2e1de); }
-.report-hierarchy .report-overview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .report-hierarchy .report-summary-evidence { margin-top: 4px; }
 .report-hierarchy :is(.report-scope-notes, .report-execution-records) { margin-top: 24px; }
-.report-hierarchy .report-claims { background: var(--workspace-panel, #fff); }
-.report-hierarchy .report-purpose-body { padding: 28px 0; border-bottom: 1px solid var(--workspace-line, #e2e1de); }
-.report-hierarchy .report-purpose-body > section + section, .report-hierarchy .report-purpose-body > h3 + section { margin-top: 24px; }
 .report-hierarchy .report-intent-scope { display: grid; gap: 4px; margin: 0; }
 .report-hierarchy .report-intent-scope > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 12px; }
 .report-hierarchy .report-intent-scope dt { color: var(--workspace-muted, #5c5a56); font-size: 13px; font-weight: 600; line-height: 1.65; }
 .report-hierarchy .report-intent-scope dd { margin: 0; }
 .report-hierarchy .report-intent-scope ul { margin: 0; padding-left: 18px; }
-.report-hierarchy .report-purpose-body > .report-intent-scope + section { margin-top: 24px; }
 .report-hierarchy .report-claim + .report-claim { margin-top: 20px; }
 .report-hierarchy .report-cited-refs { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 2px; }
 .report-hierarchy .report-cited-refs > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-width: 0; }
@@ -467,8 +448,6 @@
 .report-hierarchy .report-ref-full[open] { flex-basis: 100%; }
 .report-hierarchy .report-ref-full[open] > code { display: block; padding-bottom: 12px; overflow-wrap: anywhere; }
 .report-hierarchy :is(a, summary, button):focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
-.report-hierarchy .report-ref-code { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--workspace-muted); cursor: pointer; }
-.report-hierarchy .report-ref-code:hover { background: var(--workspace-sunken); color: var(--workspace-ink); }
 /* Cited code reader (Evidence & code): location list, then the selected exact-revision excerpt with the cited lines marked. */
 .github-dashboard .report-code-evidence { margin: 4px 0 16px; }
 .github-dashboard .report-code-evidence > h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
@@ -493,7 +472,6 @@
 .github-dashboard .report-hierarchy .summary-actions > *, .github-dashboard .summary-actions > * { min-height: 44px; }
 @media (max-width: 720px) {
   .report-hierarchy.report-top-summary h3 { font-size: 20px; }
-  .report-hierarchy .report-purpose-body { padding: 24px 0; }
 }
 /* Owner report exports keep the same touch target as the saved dashboard reader. */
 .report .report-actions .button { min-width: 44px; min-height: 44px; }
@@ -501,9 +479,6 @@
 /* Core behavior leads; preserved scope and supporting material remain available in details. */
 .report-hierarchy .report-primary-changes { margin-top: 16px; }
 .report-hierarchy .report-primary-changes .report-claim + .report-claim { margin-top: 16px; }
-.report-hierarchy .report-purpose-details { margin-top: 16px; }
-.report-hierarchy .report-purpose-details > summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; padding: 10px 0; }
-.report-hierarchy .report-purpose-details .report-intent-scope { margin-top: 20px; }
 
 /* 2026-10-20 reading workspace: light lists, one white report surface, one code reading area. */
 @media (max-width: 700px) {
@@ -579,7 +554,6 @@
 .github-dashboard .report-context { flex-wrap: wrap; justify-content: flex-start; gap: 6px 10px; margin-bottom: 14px; color: var(--workspace-muted); font-size: 13px; line-height: 20px; }
 .github-dashboard .report-context h2 { font-size: 13px; line-height: 20px; }
 .github-dashboard .report-context .dashboard-version-tag { background: var(--ws-nav); color: var(--workspace-ink); }
-.github-dashboard .report-context .report-context-time { font-variant-numeric: tabular-nums; }
 .github-dashboard .report-context .summary-badges { margin-left: auto; }
 .github-dashboard .report-context .dashboard-version-banner { display: inline-flex; margin: 0; padding: 0 0 0 6px; background: transparent; color: var(--st-wait); font-size: 13px; }
 .github-dashboard .report-context .dashboard-version-banner .dashboard-text-action { min-height: 44px; color: var(--workspace-accent); }
@@ -881,7 +855,6 @@
 .report-hierarchy .report-cited-refs > li > :first-child { min-width: 0; }
 .report-hierarchy .report-ref-full[open] { grid-column: 1 / -1; }
 /* A purpose heading sits directly on its first section; the lead purpose keeps its toolbar spacing. */
-.report-hierarchy .report-overview-head + .report-primary-changes { margin-top: 4px; }
 /* Short side labels ("after change", "변경 후") never break inside a cited-code chip. */
 .github-dashboard .report-code-ref span { white-space: nowrap; }
 @media (max-width: 700px) {
@@ -1054,7 +1027,6 @@
 .github-dashboard .dashboard-report-reader .dashboard-report-layout { margin-top: 16px; }
 .github-dashboard .report-context { align-items: center; gap: 6px 8px; margin-bottom: 14px; }
 .github-dashboard .report-context .dashboard-status { padding: 4px 8px; font-size: 12px; border-radius: 4px; }
-.github-dashboard .report-context .report-context-time { font-family: inherit; font-size: 12px; }
 .github-dashboard .report-toolbar { justify-content: flex-end; gap: 4px; padding-top: 12px; border-top: 1px solid var(--workspace-line); }
 .github-dashboard .report-hierarchy .report-toolbar > :is(button,a) { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 6px 10px; border: 0; background: transparent; color: var(--workspace-muted); font-size: 12px; box-shadow: none; }
 .github-dashboard .report-hierarchy .report-toolbar > :is(button,a):hover { background: var(--workspace-sunken); color: var(--workspace-ink); }
@@ -1067,7 +1039,6 @@
   .github-dashboard .quick-summary.compact-report { border: 0; margin-inline: 0; width: 100%; padding: 12px 0; border-radius: 0; box-shadow: none; background: transparent; }
   .github-dashboard .report-context { margin-bottom: 12px; }
   .github-dashboard .report-context .summary-badges { margin-left: auto; }
-  .github-dashboard .report-context .report-context-time { order: 4; flex-basis: 100%; }
   .github-dashboard .compact-report .report-hierarchy .report-toolbar > :is(.dashboard-primary-action,.dashboard-secondary-action) { flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0; }
   .github-dashboard .report-toolbar > :is(button,a) > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .github-dashboard .dashboard-supporting-details { margin-top: 12px; }

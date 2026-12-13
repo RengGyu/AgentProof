@@ -11,7 +11,6 @@ import {ReportRowFeedback} from './ReportRowFeedback';
 import type {WorkspaceClient} from '@/lib/workspace-client';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
 type PurposeClause = PurposeReview['clauses'][number];
-type PurposeReference = PurposeReview['references'][number];
 export function purposeFitLabel(clause: PurposeClause, t: ReportCopy): ['fit'|'partial'|'conflict'|'none',string] {
   return purposeVerdict(clause,t);
 }
