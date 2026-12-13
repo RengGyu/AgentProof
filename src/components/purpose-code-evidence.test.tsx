@@ -54,7 +54,7 @@ it('a readable location label opens the code pane; GitHub stays a separate exact
  // One code pane with one reader; the materials disclosure does not mount a second one.
  expect(open.match(/id="report-code-pane"/g)).toHaveLength(1);
  expect(open.match(/class="report-code-evidence"/g)).toHaveLength(1);
- expect(open).toContain('class="report-materials"');expect(open).toContain('Close code');expect(open).toContain('Back to report');
+ expect(open).toContain('class="report-materials"');expect(open).toContain('class="report-code-close" aria-label="Back to report"');expect(open).not.toContain('Close code');expect(open).not.toContain('report-code-prlist');
  expect(open.split('Independent claim A').length-1).toBe(1);
  // Demo/sample reports have no code API: no read-code entry and no pane.
  const demo=renderToStaticMarkup(<QuickSummaryPanel detail={d} quickSummary={q} onShowDetail={()=>{}} showDetailedEvidence demoMode/>);

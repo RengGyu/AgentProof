@@ -604,7 +604,7 @@
 
 /* Code pane: one pane; location bar, then the exact-revision excerpt. */
 .github-dashboard .report-code-pane { min-width: 0; outline-offset: -2px; }
-.github-dashboard .report-code-pane-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.github-dashboard .report-code-pane-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .github-dashboard .report-code-origin { margin: 0 0 16px; padding: 12px 16px; border-left: 3px solid var(--workspace-accent); border-radius: 4px; background: var(--ws-selected); }
 .github-dashboard .report-code-origin p { margin: 0; font-size: 15px; line-height: 24px; }
 .github-dashboard .report-code-origin .report-code-origin-label { margin-bottom: 4px; color: var(--workspace-muted); font-size: 12px; font-weight: 600; line-height: 18px; }
@@ -616,8 +616,10 @@
 
 /* Narrow (default): the code view replaces the description; the description stays mounted and keeps its scroll. */
 .github-dashboard .report-workspace.is-code-open > .report-workspace-main { display: none; }
-.github-dashboard .report-workspace .report-when-narrow { display: inline-flex; align-items: center; gap: 6px; }
-.github-dashboard .report-workspace .report-when-wide, .github-dashboard .report-workspace .report-code-prlist { display: none; }
+/* One way back from the code: a chevron, the same at every width. */
+.github-dashboard .report-code-close { display: inline-flex; align-items: center; justify-content: flex-start; width: 44px; height: 44px; margin-left: -8px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--workspace-ink); cursor: pointer; }
+.github-dashboard .report-code-close:hover { background: var(--ws-nav, #eef0f2); }
+.github-dashboard .report-code-close:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: -2px; }
 /* Wide: description and code side by side inside the report area, measured on the report itself. */
 .github-dashboard .dashboard-report-reader { container: report-reader / inline-size; }
 @container report-reader (min-width: 1160px) {
@@ -625,8 +627,7 @@
   .github-dashboard .report-workspace.is-code-open > :is(.quick-summary-header, .dashboard-notice) { grid-column: 1 / -1; }
   .github-dashboard .report-workspace.is-code-open > .report-workspace-main { display: block; min-width: 0; }
   .github-dashboard .report-workspace.is-code-open > .report-code-pane { position: sticky; top: 0; max-height: calc(var(--pane-height) - 2px); overflow: auto; padding: 0 0 16px 24px; border-left: 1px solid var(--workspace-line); }
-  .github-dashboard .report-workspace .report-when-narrow, .github-dashboard .report-workspace .report-code-origin { display: none; }
-  .github-dashboard .report-workspace .report-when-wide, .github-dashboard .report-workspace .report-code-prlist { display: inline-flex; }
+  .github-dashboard .report-workspace .report-code-origin { display: none; }
 }
 @media (max-width: 700px) {
   .github-dashboard .dashboard-topbar { flex-wrap: wrap; }
