@@ -275,6 +275,13 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   function selectPr(number: number) {
     selection.current = { repositoryId, number, version: selection.current.version + 1 };
     setSelected(number);
+    // A pending same-head confirmation belongs to the moment it was asked; any new selection or opened version drops it.
+    setConfirmRegenerate(0);
+  }
+
+  function cancelRegenerate() {
+    setConfirmRegenerate(0);
+    regenerateButton.current?.focus({ preventScroll: true });
   }
 
   async function generate(pr: PullRequest) {
@@ -476,18 +483,18 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             <span className="dashboard-pr-line"><span className="dashboard-pr-number">#{pr.number}</span><strong>{pr.title}</strong></span>
             <span className="dashboard-pr-meta"><span className={`dashboard-status tone-${tone}`}>{generating ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <i aria-hidden="true" />}{status}</span>{versions.length > 1 ? <span>{versions.length} versions</span> : null}<span className={`dashboard-pr-state state-${pr.state}`}>{pr.state}</span></span>
           </button>
-          {shelfPr?.number === pr.number ? <div className="dashboard-pr-shelf">
+          {shelfPr?.number === pr.number ? <div className="dashboard-pr-shelf" onKeyDown={event => { if (event.key === "Escape" && confirmRegenerate === pr.number) cancelRegenerate(); }}>
             {/* Kept visible in the selected PR area: no-report generation, same-head confirmation, progress and errors. */}
           {!canGenerate ? <p className="dashboard-shelf-note">Analysis is off for this repository (Settings).</p> : null}
           {shelfProgress && shelfProgress.status !== "busy" ? <p role={(shelfProgress.status === "error" && !shelfProgress.transportFailure) || shelfProgress.status === "unsaved" ? "alert" : "status"} className={`dashboard-shelf-note${shelfProgress.status === "saved" ? " tone-ok" : shelfProgress.status === "error" && !shelfProgress.transportFailure || shelfProgress.status === "unsaved" ? " tone-fail" : ""}`} aria-busy={shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading || undefined}>{shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading ? <><Loader2 size={14} className="spin" aria-hidden={true} />{reportLanguage === "ko" ? "결과 확인 중…" : "Checking results…"}</> : shelfProgress.message}</p> : null}
           {/* How long to expect while the report is being made: the 39-run E85 measurement took 53-171 s (median 92 s). */}
           {shelfProgress && ['busy','queued','running'].includes(shelfProgress.status) ? <p className="dashboard-shelf-note dashboard-duration-hint">{reportLanguage === "ko" ? "분석은 보통 1~3분 걸립니다." : "Analysis usually takes 1–3 minutes."}</p> : null}
           {shelfProgress && (shelfProgress.status === "error" && shelfProgress.transportFailure || shelfProgress.job && (['queued','running','checking'].includes(shelfProgress.status)||shelfProgress.job.status==='unknown')) ? <button className="dashboard-text-action" aria-label={`Check saved reports for PR #${shelfPr.number}`} disabled={shelfProgress.job ? shelfProgress.jobChecking : savedHistory?.loading} onClick={() => checkSavedReports(shelfPr.number)}>{reportLanguage === "ko" ? "저장된 보고서 확인" : "Check saved reports"}</button> : null}
-            {shelfVersions.length ? <details className="dashboard-pr-versions" open={versionsOpenFor === pr.number} onToggle={event => { const open = event.currentTarget.open; setVersionsOpenFor(current => open ? pr.number : current === pr.number ? 0 : current); }}>
+            {shelfVersions.length ? <details className="dashboard-pr-versions" open={versionsOpenFor === pr.number} onToggle={event => { const open = event.currentTarget.open; setVersionsOpenFor(current => open ? pr.number : current === pr.number ? 0 : current); if (!open) setConfirmRegenerate(current => current === pr.number ? 0 : current); }}>
               <summary>Saved versions · {(() => { const viewing = shelfVersions.findIndex(item => item.id === activeReportId); return viewing >= 0 ? `${versionLabel(viewing)} / ${shelfVersions.length}` : shelfVersions.length; })()}</summary>
           <div className="dashboard-shelf-heading"><p><span className="dashboard-pr-number">PR #{shelfPr.number}</span> · {shelfVersions.length} saved</p><h4>{shelfPr.title}</h4></div>
           <button ref={regenerateButton} className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>{shelfTimer}
-          {confirmRegenerate === shelfPr.number && shelfLatest ? <div className="dashboard-shelf-confirm" role="status"><p>Already saved for this commit ({shelfLatest.headSha?.slice(0,7)}). Regenerate only if checks or settings changed.</p><div><button className="dashboard-primary-action" aria-label={`Regenerate anyway for PR #${shelfPr.number}`} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest, true)}>Regenerate anyway</button><button className="dashboard-text-action" onClick={()=>{setConfirmRegenerate(0);regenerateButton.current?.focus({preventScroll:true});}}>Cancel</button></div></div> : null}
+          {confirmRegenerate === shelfPr.number && shelfLatest ? <div className="dashboard-shelf-confirm" role="status"><p>Already saved for this commit ({shelfLatest.headSha?.slice(0,7)}). Regenerate only if checks or settings changed.</p><div><button className="dashboard-primary-action" aria-label={`Regenerate anyway for PR #${shelfPr.number}`} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest, true)}>Regenerate anyway</button><button className="dashboard-text-action" onClick={cancelRegenerate}>Cancel</button></div></div> : null}
               <ol className="dashboard-version-list">{shelfVersions.map((item, index)=>{
           const viewing = item.id === activeReportId;
           const unavailable = item.availability !== "available";
