@@ -974,7 +974,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
       {!report?.purposeReview ? reportActions : null}
       {copyFeedback?.detail === detail ? <p role={copyFeedback.state === "failed" ? "alert" : "status"}>{copyFeedback.state === "copied" ? t.reportCopied : t.copyFailed}</p> : null}
       {workspace
-        ? <details className="report-materials"><summary>{t.materials}</summary><DetailedEvidence runtime={runtime} detail={detail} demoMode={demoMode} leadInSummary externalCodePane /></details>
+        ? null
         : <div id="report-evidence-detail" hidden={!showDetailedEvidence}>{showDetailedEvidence ? <><DetailedEvidence runtime={runtime} detail={detail} demoMode={demoMode} leadInSummary codeSelection={codeSelection} /><button className="dashboard-text-action dashboard-close-evidence" onClick={onShowDetail}>{t.hideEvidence}</button></> : null}</div>}
       <details className="dashboard-supporting-details"><summary>{t.reportStatus}</summary>{statusSummary}</details>
       {report?.semanticAnalysis?.status === "unavailable" ? <p className="dashboard-boundary"><Info size={15} /> Some evidence is unavailable.</p> : null}

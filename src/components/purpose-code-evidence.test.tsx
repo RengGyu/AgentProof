@@ -54,14 +54,14 @@ it('a readable location label opens the code pane; GitHub stays a separate exact
  // One code pane with one reader; the materials disclosure does not mount a second one.
  expect(open.match(/id="report-code-pane"/g)).toHaveLength(1);
  expect(open.match(/class="report-code-evidence"/g)).toHaveLength(1);
- expect(open).toContain('class="report-materials"');expect(open).toContain('class="report-code-close" aria-label="Back to report"');expect(open).not.toContain('Close code');expect(open).not.toContain('report-code-prlist');
+ expect(open).not.toContain('report-materials');expect(open).toContain('class="report-code-close" aria-label="Back to report"');expect(open).not.toContain('Close code');expect(open).not.toContain('report-code-prlist');
  expect(open.split('Independent claim A').length-1).toBe(1);
  // Demo/sample reports have no code API: no read-code entry and no pane.
  const demo=renderToStaticMarkup(<QuickSummaryPanel detail={d} quickSummary={q} onShowDetail={()=>{}} showDetailedEvidence demoMode/>);
  expect(demo).not.toContain('report-ref-read');expect(demo).not.toContain('report-code-pane');
- // Without a readable location the code button is not offered; materials/export stay reachable.
+ // Without a readable location the code button is not offered; the workspace report has no materials fold.
  const none=renderToStaticMarkup(<QuickSummaryPanel detail={detail([])} quickSummary={toQuickSummary(detail([]))} onShowDetail={()=>{}} showDetailedEvidence={false} demoMode={false}/>);
- expect(none).not.toContain('aria-controls="report-code-pane"');expect(none).toContain('class="report-materials"');
+ expect(none).not.toContain('aria-controls="report-code-pane"');expect(none).not.toContain('report-materials');expect(none).toContain('Copy report');
 });
 it('marks only the clicked description when several descriptions cite the same location',()=>{
  const d=detail();d.report.purposeReview.clauses[0].changeDescriptions=[{text:'First claim',evidenceRefs:[a]},{text:'Second claim',evidenceRefs:[a]},{text:'Third claim',evidenceRefs:[a]}];

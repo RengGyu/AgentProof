@@ -119,5 +119,5 @@ it("shows a saved purpose, its interpretation and its cited range once across th
   for (const text of [">코드 일치</span>", "<h4>수정 근거</h4>", purpose, change, "CI 통과"]) expect(koHtml).toContain(text);
   // Report actions use the saved locale; model text is untouched.
   expect(koHtml).toContain("보고서 복사");expect(koHtml).toContain("근거 코드");expect(koHtml).not.toContain("Copy report");expect(koHtml).not.toContain("Evidence &amp; code");
-  const koOpen=renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={false} showDetailedEvidence={true} onShowDetail={()=>{}}/>);for(const label of ['aria-label="설명으로"',"보고서 내보내기","JSON 복사"])expect(koOpen).toContain(label);expect(koOpen).toContain('class="report-materials"');
+  const koOpen=renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={false} showDetailedEvidence={true} onShowDetail={()=>{}}/>);for(const label of ['aria-label="설명으로"',"보고서 복사"])expect(koOpen).toContain(label);for(const gone of ['report-materials',"자료·내보내기","JSON 복사"])expect(koOpen).not.toContain(gone);
 });
