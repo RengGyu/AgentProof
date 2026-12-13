@@ -231,7 +231,6 @@
 .github-dashboard .analysis-choice-actions { gap: 12px; flex-wrap: wrap; }
 .github-dashboard .dashboard-empty { min-height: 176px; gap: 14px; padding: 28px; font-size: 15px; line-height: 1.75; }
 .github-dashboard .dashboard-empty small { font-size: 14px; }
-.github-dashboard.github-sign-in { max-width: 480px; min-height: auto; margin: 12svh auto; padding: 36px 28px; border: 1px solid var(--workspace-line); border-radius: 16px; background: #fff; }
 .github-dashboard.github-session-loading { display: flex; align-items: center; justify-content: center; min-height: 100svh; gap: 12px; color: var(--workspace-muted); }
 .github-dashboard.github-session-loading p { margin: 0; }
 
@@ -298,7 +297,6 @@
   .github-dashboard .dashboard-toggle-row input { margin-top: 2px; }
   .github-dashboard .analysis-choice-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .github-dashboard .dashboard-list-row { flex-wrap: wrap; }
-  .github-dashboard.github-sign-in { margin: 32px 20px; padding: 28px 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -741,12 +739,28 @@
 }
 @media (prefers-reduced-motion: reduce) { .github-front * { transition: none !important; animation: none !important; } }
 
-/* Signed-out workspace card: same surfaces as the front door. */
-.github-dashboard.github-sign-in { gap: 12px; border-color: var(--workspace-line); border-radius: 8px; }
-.github-dashboard.github-sign-in h2 { margin: 6px 0 0; font-size: 24px; font-weight: 650; line-height: 32px; }
-.github-dashboard.github-sign-in > p:not(.dashboard-boundary) { margin: 0; color: var(--workspace-muted); font-size: 15px; line-height: 24px; }
-.github-dashboard.github-sign-in .dashboard-primary-action { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; }
-.github-dashboard.github-sign-in .dashboard-boundary { margin-top: 12px; font-size: 13px; line-height: 20px; }
+/* Signed-out workspace (/dashboard and the native welcome): the sign-in beside the home page's fictional sample, stacked
+   under it below 1025px. Home tokens and primary button; no card around the sign-in. Privacy policy and account deletion
+   stay reachable as quiet footer text links (store listing), never as bordered buttons beside the sign-in. */
+.workspace-sign-in .workspace-sign-in-body { flex: 1; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 64px; align-items: center; width: 100%; padding: 56px 0; }
+.workspace-sign-in .workspace-sign-in-panel { display: grid; justify-items: start; min-width: 0; }
+.workspace-sign-in .workspace-sign-in-mark { display: inline-flex; margin-bottom: 20px; }
+.workspace-sign-in.github-front h1 { max-width: none; margin: 0; font-size: 32px; font-weight: 650; line-height: 40px; letter-spacing: -.025em; }
+.workspace-sign-in .workspace-sign-in-lede { max-width: 26rem; margin: 10px 0 0; color: var(--workspace-muted); font-size: 17px; line-height: 27px; text-wrap: pretty; }
+.workspace-sign-in .front-primary { margin-top: 28px; }
+.workspace-sign-in .workspace-sign-in-status { max-width: 26rem; margin: 14px 0 0; color: var(--workspace-ink); font-size: 14px; line-height: 22px; }
+.workspace-sign-in .workspace-sign-in-footer { width: 100%; border-top: 1px solid var(--workspace-line); }
+.workspace-sign-in .workspace-sign-in-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; min-height: 64px; }
+.workspace-sign-in .workspace-sign-in-footer :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--workspace-muted); font: inherit; font-size: 13.5px; text-decoration: none; cursor: pointer; }
+.workspace-sign-in .workspace-sign-in-footer :is(a, button):hover { color: var(--workspace-ink); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1024px) {
+  .workspace-sign-in .workspace-sign-in-body { grid-template-columns: minmax(0, 1fr); gap: 44px; align-items: start; padding: 48px 0 56px; }
+}
+@media (max-width: 760px) {
+  .workspace-sign-in .workspace-sign-in-body { gap: 36px; padding: 36px 0 44px; }
+  .workspace-sign-in.github-front h1 { font-size: 28px; line-height: 34px; }
+  .workspace-sign-in .workspace-sign-in-lede { font-size: 16px; line-height: 25px; }
+}
 
 /* First connection guide and access notices: one panel, one current step with its real action. */
 .github-dashboard .dashboard-connect-guide { max-width: 760px; margin: 32px 0 0; padding: 28px 32px 12px; border: 1px solid var(--workspace-line); border-radius: 8px; background: var(--workspace-panel); }

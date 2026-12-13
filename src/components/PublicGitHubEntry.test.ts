@@ -44,6 +44,28 @@ describe("PublicGitHubEntry", () => {
     for (const removed of ["does not establish correctness", "to open your connected repositories", "Reports organize pull request evidence"]) expect(html).not.toContain(removed);
     expect(html).not.toMatch(/Analyze a public PR|\/analyze/);
   });
+
+  it("puts the home sample beside the sign-in, keeps the status message, and moves legal links to a quiet footer", () => {
+    const html = renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "You are signed out of DiffEvidence.", onSignIn: async () => {} }));
+    expect(html).toContain('<p class="workspace-sign-in-status" role="status">You are signed out of DiffEvidence.</p>');
+    expect(html).toContain("Understand a pull request’s purpose and key changes.");
+    expect(html).toContain("Sample report · Fictional repository");
+    expect(html.indexOf("Continue with GitHub")).toBeLessThan(html.indexOf("Sample report · Fictional repository"));
+    const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+    expect([...footer.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/privacy", "/account/delete"]);
+    // Legal links are footer text, not bordered secondary buttons beside the sign-in.
+    expect(html).not.toContain("dashboard-secondary-action");
+    expect(renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "", onSignIn: async () => {} }))).not.toContain('role="status"');
+  });
+
+  it("keeps the native shell's sample and in-app privacy buttons on the signed-out screen", () => {
+    const html = renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "", onSignIn: async () => {}, onReviewDemo() {}, onPrivacy() {} }));
+    const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+    expect(footer).toContain(">View sample report</button>");
+    expect(footer).toContain(">Privacy policy</button>");
+    expect(footer).toContain('href="/account/delete"');
+    expect(footer).not.toContain('href="/privacy"');
+  });
 });
 
 

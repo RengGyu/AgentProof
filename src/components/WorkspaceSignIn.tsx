@@ -1,17 +1,27 @@
 import { Github } from "lucide-react";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
+import { HomeSampleReport } from "./HomeSampleReport";
 
-/** The signed-out workspace entry (first visit or an ended session); the home page links to the same GitHub sign-in. */
+/** The signed-out workspace entry (first visit or an ended session): one GitHub sign-in beside the home page's fictional sample,
+ *  with the privacy policy and account deletion as quiet footer links (both stay reachable before sign-in for the store listing). */
 export function WorkspaceSignIn({ message, onSignIn, pending = false, onReviewDemo, onPrivacy }: { message: string; onSignIn: () => Promise<void>; pending?: boolean; onReviewDemo?: () => void; onPrivacy?: () => void }) {
-  return <section className="github-dashboard github-sign-in" aria-labelledby="github-sign-in-title">
-    <div className="github-sign-in-mark"><DiffEvidenceMark size={36} /></div>
-    <h2 id="github-sign-in-title">Sign in to DiffEvidence</h2>
-    <button type="button" className="dashboard-primary-action" disabled={pending} aria-busy={pending} onClick={() => { void onSignIn(); }}><Github size={18} aria-hidden="true" /> {pending ? "Connecting GitHub…" : "Continue with GitHub"}</button>
-    {message ? <p className="github-sign-in-status" role="status">{message}</p> : null}
-    <nav className="store-information-links" aria-label="About DiffEvidence">
-      {onReviewDemo ? <button className="dashboard-secondary-action" onClick={onReviewDemo}>View sample report</button> : null}
-      {onPrivacy ? <button className="dashboard-secondary-action" onClick={onPrivacy}>Privacy policy</button> : <a className="dashboard-secondary-action" href="/privacy">Privacy policy</a>}
-      <a className="dashboard-secondary-action" href="/account/delete">Delete account</a>
-    </nav>
+  return <section className="github-entry github-front workspace-sign-in" aria-labelledby="github-sign-in-title">
+    <div className="workspace-sign-in-body">
+      <div className="workspace-sign-in-panel">
+        <span className="workspace-sign-in-mark"><DiffEvidenceMark size={30} /></span>
+        <h1 id="github-sign-in-title">Sign in to DiffEvidence</h1>
+        <p className="workspace-sign-in-lede">Understand a pull request’s purpose and key changes.</p>
+        <button type="button" className="dashboard-primary-action front-primary" disabled={pending} aria-busy={pending} onClick={() => { void onSignIn(); }}><Github size={18} aria-hidden="true" /> {pending ? "Connecting GitHub…" : "Continue with GitHub"}</button>
+        {message ? <p className="workspace-sign-in-status" role="status">{message}</p> : null}
+      </div>
+      <HomeSampleReport />
+    </div>
+    <footer className="workspace-sign-in-footer">
+      <nav aria-label="About DiffEvidence">
+        {onReviewDemo ? <button type="button" onClick={onReviewDemo}>View sample report</button> : null}
+        {onPrivacy ? <button type="button" onClick={onPrivacy}>Privacy policy</button> : <a href="/privacy">Privacy policy</a>}
+        <a href="/account/delete">Delete account</a>
+      </nav>
+    </footer>
   </section>;
 }
