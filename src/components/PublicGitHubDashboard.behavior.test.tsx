@@ -836,3 +836,29 @@ it('keeps repository heading actions and choices inside one dropdown panel',()=>
  expect(nodes(panel).some(n=>n.props.className==='repository-tabs')).toBe(true);
  expect(nodes(strip).filter(n=>n.props.className==='dashboard-repository-menu')).toHaveLength(1);
 });
+
+
+it('closes the Inbox on Escape and returns focus to the workspace menu trigger',async()=>{
+ const inbox=()=>nodes().find(n=>n.props.className==='dashboard-inbox');
+ const trigger={focus:vi.fn()},selectors:string[]=[];
+ const escape=(key:string)=>tree.props.onKeyDown({key,currentTarget:{querySelector:(selector:string)=>{selectors.push(selector);return trigger;}}});
+ escape('Escape');await settle();expect(trigger.focus).not.toHaveBeenCalled();
+ await click(find('Open Inbox'));expect(inbox()).toBeTruthy();
+ escape('a');await settle();expect(inbox()).toBeTruthy();
+ escape('Escape');await settle();
+ expect(inbox()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);expect(selectors).toEqual(['.dashboard-tools > summary']);
+});
+
+
+it('shows a pending refresh on the workspace menu trigger, because the menu closes when Refresh is chosen',async()=>{
+ const summary=()=>nodes().find(n=>n.type==='summary'&&n.props['aria-label']==='Workspace menu')!;
+ expect(summary().props['aria-busy']).toBeUndefined();
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:()=>void;const held=new Promise<void>(resolve=>{finish=resolve;});
+ fetchMock.mockImplementation(async(url:string,init?:RequestInit)=>{if(url==='/api/dashboard/activity')await held;return normal(url,init);});
+ const pending=find('Refresh reports and activity').props.onClick();render();
+ expect(summary().props['aria-busy']).toBe(true);
+ expect(find('Refresh reports and activity').props.disabled).toBe(true);
+ finish();await pending;await settle();
+ expect(summary().props['aria-busy']).toBeUndefined();
+});
