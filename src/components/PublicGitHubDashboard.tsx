@@ -205,6 +205,8 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const focusSelectedReport = useRef(false);
   const prListRef = useRef<HTMLDivElement>(null);
   const focusPrList = useRef(false);
+  // Where the PR list was scrolled when a report replaced it, so Back returns to the same place.
+  const prListScroll = useRef<number | null>(null);
   const [prHistory, setPrHistory] = useState<DashboardSavedReport[]>([]);
   // In-memory only, for this signed-in page: reopening a PR list or report is instant.
   const prWorkspaceCache = useRef<PullRequestWorkspaceCache>(new Map());
@@ -643,7 +645,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   useEffect(() => {
     if (focusPrList.current && reportPickerOpen) {
       prListRef.current?.focus({ preventScroll: true });
-      prListRef.current?.scrollIntoView({ block: "start" });
+      const savedScroll = prListScroll.current;
+      prListScroll.current = null;
+      if (savedScroll === null) prListRef.current?.scrollIntoView({ block: "start" });
+      else {
+        window.scrollTo({ top: savedScroll });
+        // The selected PR's shelf may have changed the list's height; keep that row on screen.
+        prListRef.current?.querySelector(".dashboard-pr-row.selected")?.scrollIntoView({ block: "nearest" });
+      }
       focusPrList.current = false;
     }
     if ((detail || reportLoad) && focusSelectedReport.current) {
@@ -663,6 +672,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
 
   /** Brand/home: leave the selected PR, report and panels without reloading the session or page. */
   function goHome() {
+    prListScroll.current = null;
     setInboxOpen(false);
     setScreen("repositories");
     setSelectedActivity(null);
@@ -676,8 +686,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     if (showDetailedEvidence) selectedReportRef.current?.querySelector<HTMLButtonElement>('[aria-controls="report-evidence-detail"]')?.focus();
   }
 
+  /** Call before a report replaces the PR list on a narrow screen. */
+  function rememberPrListScroll() {
+    if (screen === "repositories" && !readingReport && !splitReader && typeof window.scrollY === "number") prListScroll.current = window.scrollY;
+  }
+
   async function openReport(id: string) {
     const request = ++detailRequest.current;
+    rememberPrListScroll();
     focusSelectedReport.current = true;
     setInboxOpen(false);
     setScreen("repositories");
@@ -739,6 +755,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
 
   function showGeneratedReport(report: DashboardReportDetail) {
     ++detailRequest.current;
+    rememberPrListScroll();
     for (const [id, cached] of reportDetailCache.current) if (cached.repositoryId === report.repositoryId && cached.pullRequestNumber === report.pullRequestNumber) reportDetailCache.current.delete(id);
     if (report.id) reportDetailCache.current.set(report.id, report);
     setSelectedActivity(null);

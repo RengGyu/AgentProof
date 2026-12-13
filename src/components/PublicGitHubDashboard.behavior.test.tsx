@@ -862,3 +862,27 @@ it('shows a pending refresh on the workspace menu trigger, because the menu clos
  finish();await pending;await settle();
  expect(summary().props['aria-busy']).toBeUndefined();
 });
+
+
+it('returns to the PR list where it was scrolled when a report replaced it, and to its start from the brand',async()=>{
+ const scrollTo=vi.fn(),selectedRow={scrollIntoView:vi.fn()};
+ const page={localStorage:{getItem:()=>null,setItem:vi.fn()},setInterval:vi.fn(()=>1),clearInterval:vi.fn(),scrollY:640,scrollTo};
+ vi.stubGlobal('window',page);
+ (focusedPrList as any).querySelector=vi.fn(()=>selectedRow);
+ const workspace=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='RepositoryPullRequestWorkspace')!;
+ workspace().props.onOpenReport(report.id);await settle();
+ // Inside the report the page is somewhere else; opening another version must not overwrite the list position.
+ page.scrollY=90;workspace().props.onOpenReport(report.id);await settle();
+ await click(find('Back to PR list'));
+ expect(scrollTo).toHaveBeenCalledWith({top:640});
+ expect((focusedPrList as any).querySelector).toHaveBeenCalledWith('.dashboard-pr-row.selected');
+ expect(selectedRow.scrollIntoView).toHaveBeenCalledWith({block:'nearest'});
+ expect(focusedPrList.scrollIntoView).not.toHaveBeenCalled();
+ expect(focusedPrList.focus).toHaveBeenCalledWith({preventScroll:true});
+ // Brand/home is a reset: it shows the list from its start.
+ page.scrollY=300;workspace().props.onOpenReport(report.id);await settle();scrollTo.mockClear();
+ nodes().find(n=>n.props.className==='dashboard-brand')!.props.onClick({button:0,preventDefault(){}});await settle();
+ expect(scrollTo).not.toHaveBeenCalled();
+ expect(focusedPrList.scrollIntoView).toHaveBeenCalledWith({block:'start'});
+ delete (focusedPrList as any).querySelector;
+});
