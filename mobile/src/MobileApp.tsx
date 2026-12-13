@@ -15,6 +15,9 @@ const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:bool
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
 function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
+/** Hardware Back leaves the innermost open layer first, each through that layer's own control:
+ *  an open menu, the code view, the private-analysis choice, the Inbox, Settings, then the report. */
+export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
 export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
@@ -113,7 +116,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(isActive){session.current?.resume();void push.current?.resume();}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
-      const back=document.querySelector<HTMLButtonElement>('[data-report-action="back"]');
+      const back=NATIVE_BACK_TARGETS.map(selector=>document.querySelector<HTMLElement>(selector)).find(Boolean);
       if(back){back.click();return;}
       if(route.current!=='/dashboard'){setPath('/dashboard');return;}
       if(Capacitor.getPlatform()==='android')void NativeApp.exitApp();
