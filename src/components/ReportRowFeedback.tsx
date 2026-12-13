@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import "./ReportRowFeedback.css";
 import type { PurposeReview } from "@/lib/purpose-contract";
 import type { WorkspaceClient } from "@/lib/workspace-client";
@@ -27,14 +27,18 @@ export function ReportRowFeedback({ reportId, clause, locale, runtime }: { repor
   const [category, setCategory] = useState<ReportFeedbackCategory | null>(null);
   const [memo, setMemo] = useState("");
   const [state, setState] = useState<"idle" | "sending" | ReportFeedbackResult>("idle");
+  const summary = useRef<HTMLElement>(null);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!category || state === "sending" || state === "saved") return;
     setState("sending");
-    setState(await sendReportFeedback(runtime, { reportId, rowId: clause.clauseId, shownVerdict: shownReportVerdict(clause), category, memo }));
+    const result = await sendReportFeedback(runtime, { reportId, rowId: clause.clauseId, shownVerdict: shownReportVerdict(clause), category, memo });
+    setState(result);
+    // The form (and the Send button holding focus) goes away once sent; keep focus on this control.
+    if (result === "saved") summary.current?.focus();
   }
   return <details className="report-row-feedback" data-feedback-row={clause.clauseId}>
-    <summary>{t.open}</summary>
+    <summary ref={summary}>{t.open}</summary>
     {state === "saved" ? null : <form onSubmit={submit}>
       <fieldset disabled={state === "sending"}>
         <legend>{t.legend}</legend>

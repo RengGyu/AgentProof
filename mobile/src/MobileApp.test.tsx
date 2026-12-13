@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {MobileApp} from './MobileApp';
+import {MobileApp,NATIVE_BACK_TARGETS} from './MobileApp';
 const hooks=vi.hoisted(()=>({slots:[] as any[],index:0,effects:[] as Array<()=>void>,listeners:{} as Record<string,(value:any)=>unknown>,requests:[] as any[]}));
 vi.mock('react',async original=>({...await original<typeof import('react')>(),useState(initial:any){const i=hooks.index++;if(!(i in hooks.slots))hooks.slots[i]=typeof initial==='function'?initial():initial;return [hooks.slots[i],(value:any)=>hooks.slots[i]=typeof value==='function'?value(hooks.slots[i]):value];},useRef(initial:any){const i=hooks.index++;return hooks.slots[i]??={current:initial};},useCallback(fn:any){return fn;},useEffect(work:any,deps:any[]){const i=hooks.index++,prior=hooks.slots[i];if(!prior||deps.some((v,j)=>v!==prior.deps[j]))hooks.effects.push(()=>{prior?.cleanup?.();hooks.slots[i]={deps,cleanup:work()};});}}));
 vi.mock('@capacitor/app',()=>({App:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};}}}));
@@ -61,7 +61,18 @@ it('keeps a cold push target opaque through login and passes it to the authentic
 });
 
 it('uses a language-neutral report back action for native back navigation',()=>{
- const click=vi.fn(),querySelector=vi.fn(()=>({click}));vi.stubGlobal('document',{querySelector});hooks.listeners.backButton({});expect(querySelector).toHaveBeenCalledWith('[data-report-action="back"]');expect(click).toHaveBeenCalledTimes(1);
+ const click=vi.fn(),querySelector=vi.fn((selector:string)=>selector==='[data-report-action="back"]'?{click}:null);vi.stubGlobal('document',{querySelector});hooks.listeners.backButton({});expect(querySelector).toHaveBeenCalledWith('[data-report-action="back"]');expect(click).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the innermost open layer first on native back: menu, code view, private choice, Inbox, Settings, then the report',()=>{
+ expect(NATIVE_BACK_TARGETS).toEqual(['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]']);
+ // Whatever is open, exactly one control is pressed: the first open layer in that order.
+ for(let open=0;open<NATIVE_BACK_TARGETS.length;open++){
+  const clicks:string[]=[];
+  vi.stubGlobal('document',{querySelector:(selector:string)=>NATIVE_BACK_TARGETS.indexOf(selector)>=open?{click:()=>clicks.push(selector)}:null});
+  hooks.listeners.backButton({});
+  expect(clicks).toEqual([NATIVE_BACK_TARGETS[open]]);
+ }
 });
 
 it('opens bundled privacy and pre-login deletion without a browser or service request',async()=>{

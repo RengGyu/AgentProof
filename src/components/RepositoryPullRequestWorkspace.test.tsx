@@ -267,6 +267,27 @@ it("keeps the warning directly below Regenerate through a history refresh and ca
   expect(onOpenReport).not.toHaveBeenCalled();
   expect(fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze")).toHaveLength(0);
 });
+it("dismisses the same-head confirmation on Escape, when its fold closes and when a version is opened, never posting", async () => {
+  reports = [saved, { ...saved, id: "previous", createdAt: "2026-09-30T00:00:00Z" }];
+  render(); await settle();
+  const versions = () => nodes().find(n => n.type === "details" && n.props.className === "dashboard-pr-versions")!;
+  const shelf = () => nodes().find(n => n.props.className === "dashboard-pr-shelf")!;
+  const warning = () => nodes().find(n => n.props.className === "dashboard-shelf-confirm");
+  const trigger = { focus: vi.fn() };
+  const ask = () => { click("Regenerate report for PR #7"); action("Regenerate report for PR #7").props.ref.current = trigger; expect(warning()).toBeTruthy(); };
+  // Escape anywhere in the shelf cancels and returns focus to Regenerate; other keys and an Escape with nothing pending do nothing.
+  shelf().props.onKeyDown({ key: "Escape" }); render(); expect(trigger.focus).not.toHaveBeenCalled();
+  ask(); shelf().props.onKeyDown({ key: "Enter" }); render(); expect(warning()).toBeTruthy();
+  shelf().props.onKeyDown({ key: "Escape" }); render();
+  expect(warning()).toBeUndefined(); expect(trigger.focus).toHaveBeenCalledWith({ preventScroll: true });
+  // Closing the Saved versions fold drops it, so reopening the fold starts clean.
+  ask(); versions().props.onToggle({ currentTarget: { open: true } }); render(); expect(warning()).toBeTruthy();
+  versions().props.onToggle({ currentTarget: { open: false } }); render(); expect(warning()).toBeUndefined();
+  // Opening a saved version is a new selection: the question is not waiting on return.
+  ask(); click("View report version previous");
+  expect(onOpenReport).toHaveBeenCalledWith("previous"); expect(warning()).toBeUndefined();
+  expect(fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze")).toHaveLength(0);
+});
 it("never starts paid generation from repeated clicks on the ordinary regenerate button", async () => {
   render(); await settle();
   const button = action("Regenerate report for PR #7"); button.props.onClick(); button.props.onClick(); render();

@@ -760,11 +760,15 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
 it('uses icon-only top navigation and shows settings in the repository report language, with a back control',async()=>{
  repositories=[{...repository,reportLanguage:'ko'}];
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();
- // The workspace keeps an icon menu; its disclosed actions retain readable names.
+ // The workspace keeps an icon menu; its actions are icon-only and keep their names in aria-label and title.
  const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence home');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
- const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe(' Settings');
+ const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe('');expect(toggle.props['aria-pressed']).toBe(false);
+ expect(find('Open Inbox').props.title).toBe('Inbox');expect(text(find('Open Inbox')).trim()).toBe('1');
+ expect(find('Refresh reports and activity').props.title).toBe('Refresh reports and activity');expect(text(find('Refresh reports and activity'))).toBe('');
+ const gear=nodes(toggle)[1].type;
  await click(toggle);
- expect(find('Show reports').props.title).toBe('Show reports');
+ // The same gear stays and reads as pressed while Settings is open; no second icon stands in for "Reports".
+ const pressed=find('Show reports');expect(pressed.props.title).toBe('Show reports');expect(pressed.props['aria-pressed']).toBe(true);expect(text(pressed)).toBe('');expect(nodes(pressed)[1].type).toBe(gear);
  const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
  function content(){const s=settings()!,old=hooks.slots,oldIndex=hooks.index;hooks.slots=[];hooks.index=0;try{return (s.type as any)(s.props);}finally{hooks.slots=old;hooks.index=oldIndex;}}
  const panel=content();
@@ -821,6 +825,10 @@ it('keeps report back navigation in the compact topbar and all workspace tools i
  const menu=nodes(bar).find(n=>n.type==='details'&&n.props.className==='dashboard-tools')!;
  expect(nodes(menu).find(n=>n.type==='summary')?.props['aria-label']).toBe('Workspace menu');
  for(const label of ['Open Inbox','Open settings','Refresh reports and activity'])expect(nodes(menu)).toContain(find(label));
+ // Both topbar disclosures are menus: the shared helper closes them on an outside press, focus leaving, Escape and a choice.
+ expect(menu.props['data-menu']).toBe(true);
+ expect(nodes(bar).find(n=>n.type==='details'&&String(n.props.className).includes('dashboard-repository-strip'))!.props['data-menu']).toBe('');
+ expect((document.addEventListener as any).mock.calls.map((call:any[])=>call[0])).toEqual(expect.arrayContaining(['pointerdown','focusin','keydown','click']));
  await click(back);expect(find('Pull request list').props.hidden).toBe(false);
 });
 
@@ -831,4 +839,138 @@ it('keeps repository heading actions and choices inside one dropdown panel',()=>
  expect(panel).toBeTruthy();expect(nodes(panel)).toContain(find('Close repository list'));
  expect(nodes(panel).some(n=>n.props.className==='repository-tabs')).toBe(true);
  expect(nodes(strip).filter(n=>n.props.className==='dashboard-repository-menu')).toHaveLength(1);
+});
+
+
+it('closes the Inbox on Escape and returns focus to the workspace menu trigger',async()=>{
+ const inbox=()=>nodes().find(n=>n.props.className==='dashboard-inbox');
+ const trigger={focus:vi.fn()},selectors:string[]=[];
+ const escape=(key:string)=>tree.props.onKeyDown({key,currentTarget:{querySelector:(selector:string)=>{selectors.push(selector);return trigger;}}});
+ escape('Escape');await settle();expect(trigger.focus).not.toHaveBeenCalled();
+ await click(find('Open Inbox'));expect(inbox()).toBeTruthy();
+ escape('a');await settle();expect(inbox()).toBeTruthy();
+ escape('Escape');await settle();
+ expect(inbox()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);expect(selectors).toEqual(['.dashboard-tools > summary']);
+});
+
+
+it('shows a pending refresh on the workspace menu trigger, because the menu closes when Refresh is chosen',async()=>{
+ const summary=()=>nodes().find(n=>n.type==='summary'&&n.props['aria-label']==='Workspace menu')!;
+ expect(summary().props['aria-busy']).toBeUndefined();
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:()=>void;const held=new Promise<void>(resolve=>{finish=resolve;});
+ fetchMock.mockImplementation(async(url:string,init?:RequestInit)=>{if(url==='/api/dashboard/activity')await held;return normal(url,init);});
+ const pending=find('Refresh reports and activity').props.onClick();render();
+ expect(summary().props['aria-busy']).toBe(true);
+ expect(find('Refresh reports and activity').props.disabled).toBe(true);
+ finish();await pending;await settle();
+ expect(summary().props['aria-busy']).toBeUndefined();
+});
+
+
+it('returns to the PR list where it was scrolled when a report replaced it, and to its start from the brand',async()=>{
+ const scrollTo=vi.fn(),selectedRow={scrollIntoView:vi.fn()};
+ const page={localStorage:{getItem:()=>null,setItem:vi.fn()},setInterval:vi.fn(()=>1),clearInterval:vi.fn(),scrollY:640,scrollTo};
+ vi.stubGlobal('window',page);
+ (focusedPrList as any).querySelector=vi.fn(()=>selectedRow);
+ const workspace=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='RepositoryPullRequestWorkspace')!;
+ workspace().props.onOpenReport(report.id);await settle();
+ // Inside the report the page is somewhere else; opening another version must not overwrite the list position.
+ page.scrollY=90;workspace().props.onOpenReport(report.id);await settle();
+ await click(find('Back to PR list'));
+ expect(scrollTo).toHaveBeenCalledWith({top:640});
+ expect((focusedPrList as any).querySelector).toHaveBeenCalledWith('.dashboard-pr-row.selected');
+ expect(selectedRow.scrollIntoView).toHaveBeenCalledWith({block:'nearest'});
+ expect(focusedPrList.scrollIntoView).not.toHaveBeenCalled();
+ expect(focusedPrList.focus).toHaveBeenCalledWith({preventScroll:true});
+ // Brand/home is a reset: it shows the list from its start.
+ page.scrollY=300;workspace().props.onOpenReport(report.id);await settle();scrollTo.mockClear();
+ nodes().find(n=>n.props.className==='dashboard-brand')!.props.onClick({button:0,preventDefault(){}});await settle();
+ expect(scrollTo).not.toHaveBeenCalled();
+ expect(focusedPrList.scrollIntoView).toHaveBeenCalledWith({block:'start'});
+ delete (focusedPrList as any).querySelector;
+});
+
+
+it('starts another saved report or version with a fresh panel, and keeps the panel through a quiet revalidation',async()=>{
+ const workspace=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='RepositoryPullRequestWorkspace')!;
+ const panel=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='QuickSummaryPanel')!;
+ workspace().props.onOpenReport(report.id);await settle();
+ expect(panel().key).toBe(report.id);
+ // Reopening the same report revalidates quietly: same key, so opened rows and folds are kept.
+ workspace().props.onOpenReport(report.id);await settle();
+ expect(panel().key).toBe(report.id);
+ workspace().props.onGeneratedReport({...report,id:'another-version',report:{requirements:[],evidenceIndex:[]}});await settle();
+ expect(panel().key).toBe('another-version');
+});
+
+
+it('closes the private-analysis choice on Escape or Cancel and returns focus to the repository row that opened it',async()=>{
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ fetchMock.mockImplementation(async(url:string,init?:RequestInit)=>url==='/api/github/onboarding/callback?existing=1'?Response.json({next:'select_repository',installationId:5})
+  :url==='/api/github/onboarding/repositories?installationId=5'?Response.json({repositories:[{id:7,fullName:'Owner/private',private:true}]}):normal(url,init));
+ await nodes().find(n=>n.type==='button'&&text(n).includes('Add repositories'))!.props.onClick();await settle();await settle();
+ const row=()=>nodes().find(n=>n.type==='button'&&n.props.className==='dashboard-list-row'&&text(n).includes('Owner/private'))!;
+ const dialog=()=>nodes().find(n=>n.props.role==='dialog');
+ const trigger={focus:vi.fn()};
+ row().props.onClick({currentTarget:trigger});await settle();
+ expect(dialog()).toBeTruthy();
+ dialog()!.props.onKeyDown({key:'Enter'});await settle();expect(dialog()).toBeTruthy();
+ dialog()!.props.onKeyDown({key:'Escape'});await settle();
+ expect(dialog()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);
+ row().props.onClick({currentTarget:trigger});await settle();
+ nodes(dialog()).find(n=>n.type==='button'&&text(n)==='Cancel')!.props.onClick();await settle();
+ expect(dialog()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(2);
+ expect(fetchMock.mock.calls.some(([url,init])=>url==='/api/github/onboarding/repositories'&&init?.method==='POST')).toBe(false);
+});
+
+
+it('returns focus to the workspace menu trigger when Settings is left with Back',async()=>{
+ const trigger={focus:vi.fn()};
+ await click(find('Open settings'));
+ nodes().find(n=>n.type==='summary'&&n.props['aria-label']==='Workspace menu')!.props.ref.current=trigger;
+ const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
+ expect(settings()).toBeTruthy();
+ settings()!.props.onBack();await settle();
+ expect(settings()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);
+});
+
+
+it('starts GitHub sign-in once on a double press, shows it as pending, and says so when the start fails',async()=>{
+ hooks.slots=[];hooks.effects=[];
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:(response:Response)=>void,fail=false;
+ fetchMock.mockImplementation((url:string,init?:RequestInit)=>url==='/api/dashboard/session'?Promise.resolve(Response.json({signedIn:false}))
+  :url==='/api/auth/github/start'?(fail?Promise.reject(new TypeError('offline')):new Promise<Response>(resolve=>{finish=resolve;})):normal(url,init));
+ const assign=vi.fn();
+ vi.stubGlobal('window',{localStorage:{getItem:()=>null,setItem:vi.fn()},setInterval:vi.fn(()=>1),clearInterval:vi.fn(),location:{assign}});
+ render();await settle();await settle();
+ const entry=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='WorkspaceSignIn')!;
+ const starts=()=>fetchMock.mock.calls.filter(([url])=>url==='/api/auth/github/start').length;
+ expect(entry().props.pending).toBe(false);
+ const first=entry().props.onSignIn();render();
+ expect(entry().props.pending).toBe(true);
+ const second=entry().props.onSignIn();await second;
+ expect(starts()).toBe(1);
+ finish(Response.json({authorizationUrl:'https://github.com/login/oauth/authorize?client_id=x'}));await first;await settle();
+ expect(assign).toHaveBeenCalledTimes(1);expect(entry().props.pending).toBe(false);
+ // A failed start is reported instead of leaving the press without any result, and the button works again.
+ fail=true;await entry().props.onSignIn();await settle();
+ expect(entry().props.message).toBe('GitHub sign-in is temporarily unavailable.');expect(entry().props.pending).toBe(false);expect(starts()).toBe(2);
+});
+
+
+it('opens repository setup once on a double press of Add repositories, and reports a failed start',async()=>{
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:(response:Response)=>void,fail=false;
+ fetchMock.mockImplementation((url:string,init?:RequestInit)=>url==='/api/github/onboarding/callback?existing=1'
+  ?(fail?Promise.reject(new TypeError('offline')):new Promise<Response>(resolve=>{finish=resolve;})):normal(url,init));
+ const add=()=>nodes().find(n=>n.type==='button'&&text(n).includes('Add repositories'))!;
+ const starts=()=>fetchMock.mock.calls.filter(([url])=>url==='/api/github/onboarding/callback?existing=1').length;
+ const first=add().props.onClick(),second=add().props.onClick();await second;
+ expect(starts()).toBe(1);
+ finish(Response.json({next:'choose_installation',installations:[{installationId:5,accountLogin:'owner'}]}));await first;await settle();
+ expect(text()).toContain('Choose an installation');
+ fail=true;await add().props.onClick();await settle();
+ expect(starts()).toBe(2);expect(text()).toContain('Repository setup could not be opened. Try again.');
 });

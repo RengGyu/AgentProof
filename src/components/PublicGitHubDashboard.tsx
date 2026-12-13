@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RepositoryCommitBrowser, RepositoryPullRequestWorkspace, type PullRequestWorkspaceCache } from "./RepositoryCommitBrowser";
 import { ReportTopSummary, type CodeOrigin } from "./ReportTopSummary";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
+import { useDetailsMenuDismissal } from "./details-menu";
 import { settingsCopy, type SettingsCopy } from "./settings-copy";
 import { WorkspaceSignIn } from "./WorkspaceSignIn";
 import { ReportCodeViewer, clearReportCodeCache } from "./ReportCodeViewer";
@@ -22,7 +23,6 @@ import {
   Clock3,
   ExternalLink,
   FileCheck2,
-  FileText,
   FolderGit2,
   Github,
   History,
@@ -163,6 +163,10 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const [repositorySelectionPending, setRepositorySelectionPending] = useState(false);
   const [privateRepositoryChoice, setPrivateRepositoryChoice] = useState<Repository | null>(null);
   const privateChoiceRef = useRef<HTMLElement>(null);
+  // Settings opens from the workspace menu; its Back returns focus there instead of dropping it.
+  const menuTriggerRef = useRef<HTMLElement>(null);
+  // The repository row that opened the private-analysis choice; Cancel and Escape return focus to it.
+  const privateChoiceTrigger = useRef<HTMLElement | null>(null);
   // An aria-modal choice takes focus when it opens, which also brings it into view.
   useEffect(() => { if (privateRepositoryChoice) privateChoiceRef.current?.focus(); }, [privateRepositoryChoice?.id]);
   const [commentEnabledOnConnect, setCommentEnabledOnConnect] = useState(false);
@@ -195,6 +199,9 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const [githubReauthRequired, setGithubReauthRequired] = useState(false);
   const [settingsPending, setSettingsPending] = useState<string | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
+  const [loginPending, setLoginPending] = useState(false);
+  const loginStarted = useRef(false);
+  const installStarted = useRef(false);
   const [reportListExpanded, setReportListExpanded] = useState(false);
   const [unavailableHistoryExpanded, setUnavailableHistoryExpanded] = useState(false);
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
@@ -204,6 +211,8 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const focusSelectedReport = useRef(false);
   const prListRef = useRef<HTMLDivElement>(null);
   const focusPrList = useRef(false);
+  // Where the PR list was scrolled when a report replaced it, so Back returns to the same place.
+  const prListScroll = useRef<number | null>(null);
   const [prHistory, setPrHistory] = useState<DashboardSavedReport[]>([]);
   // In-memory only, for this signed-in page: reopening a PR list or report is instant.
   const prWorkspaceCache = useRef<PullRequestWorkspaceCache>(new Map());
@@ -211,6 +220,8 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const repositorySelectionCache = useRef<{ installationId: string; reload: number; result: RepositorySelectionLoadResult } | null>(null);
   const [repositoryFilter, setRepositoryFilter] = useState("");
   const [wideLayout, setWideLayout] = useState(false);
+  // The repository picker and the workspace menu close on an outside press, focus leaving, Escape and a choice.
+  useDetailsMenuDismissal();
 
   const repositoryRows = useMemo(
     () => toRepositoryWorkspaceRows(connectedRepositories, reports),
@@ -380,6 +391,11 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     clearReportCodeCache();
   }
 
+  function cancelPrivateChoice() {
+    setPrivateRepositoryChoice(null);
+    privateChoiceTrigger.current?.focus();
+  }
+
   function closeRepositorySelection() {
     setRepositorySelection({ status: "idle", repositories: [], message: "" });
     setActiveInstallationId(undefined);
@@ -525,7 +541,17 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     }
   }
 
+  /** One sign-in start at a time: a second press while the first is pending does nothing, and the button shows it. */
   async function login() {
+    if (loginStarted.current) return;
+    loginStarted.current = true;
+    setLoginPending(true);
+    try { await startLogin(); }
+    catch { setMessage("GitHub sign-in is temporarily unavailable."); }
+    finally { loginStarted.current = false; setLoginPending(false); }
+  }
+
+  async function startLogin() {
     if (runtime.signIn) { await runtime.signIn(); return; }
     if (demoMode) return;
     const response = await runtime.request("/api/auth/github/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -539,7 +565,16 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     else setMessage("GitHub sign-in is temporarily unavailable.");
   }
 
+  /** One repository setup at a time: a second press of "Add repositories" while the first is pending does nothing. */
   async function install() {
+    if (installStarted.current) return;
+    installStarted.current = true;
+    try { await startInstall(); }
+    catch { setMessage("Repository setup could not be opened. Try again."); }
+    finally { installStarted.current = false; }
+  }
+
+  async function startInstall() {
     if (runtime.connectRepository) {
       try { await runtime.connectRepository(); } catch { setMessage("Repository setup could not be opened. Try again."); }
       return;
@@ -640,7 +675,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   useEffect(() => {
     if (focusPrList.current && reportPickerOpen) {
       prListRef.current?.focus({ preventScroll: true });
-      prListRef.current?.scrollIntoView({ block: "start" });
+      const savedScroll = prListScroll.current;
+      prListScroll.current = null;
+      if (savedScroll === null) prListRef.current?.scrollIntoView({ block: "start" });
+      else {
+        window.scrollTo({ top: savedScroll });
+        // The selected PR's shelf may have changed the list's height; keep that row on screen.
+        prListRef.current?.querySelector(".dashboard-pr-row.selected")?.scrollIntoView({ block: "nearest" });
+      }
       focusPrList.current = false;
     }
     if ((detail || reportLoad) && focusSelectedReport.current) {
@@ -660,6 +702,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
 
   /** Brand/home: leave the selected PR, report and panels without reloading the session or page. */
   function goHome() {
+    prListScroll.current = null;
     setInboxOpen(false);
     setScreen("repositories");
     setSelectedActivity(null);
@@ -673,8 +716,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     if (showDetailedEvidence) selectedReportRef.current?.querySelector<HTMLButtonElement>('[aria-controls="report-evidence-detail"]')?.focus();
   }
 
+  /** Call before a report replaces the PR list on a narrow screen. */
+  function rememberPrListScroll() {
+    if (screen === "repositories" && !readingReport && !splitReader && typeof window.scrollY === "number") prListScroll.current = window.scrollY;
+  }
+
   async function openReport(id: string) {
     const request = ++detailRequest.current;
+    rememberPrListScroll();
     focusSelectedReport.current = true;
     setInboxOpen(false);
     setScreen("repositories");
@@ -736,6 +785,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
 
   function showGeneratedReport(report: DashboardReportDetail) {
     ++detailRequest.current;
+    rememberPrListScroll();
     for (const [id, cached] of reportDetailCache.current) if (cached.repositoryId === report.repositoryId && cached.pullRequestNumber === report.pullRequestNumber) reportDetailCache.current.delete(id);
     if (report.id) reportDetailCache.current.set(report.id, report);
     setSelectedActivity(null);
@@ -827,11 +877,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   if (sessionStatus === "checking") return <section className="github-dashboard github-session-loading" role="status"><Loader2 size={22} className="spin" aria-hidden="true" /><p>Opening your workspace…</p></section>;
   if (sessionStatus === "error") return <section className="github-dashboard github-session-loading" role="alert"><p>We couldn’t load your session.</p><button className="dashboard-secondary-action" onClick={() => window.location.reload()}>Try again</button></section>;
 
-  if (!signedIn) return <WorkspaceSignIn message={message} onSignIn={login} />;
+  if (!signedIn) return <WorkspaceSignIn message={message} onSignIn={login} pending={loginPending} />;
   const reportBackAction = runtime.inPlacePrReports && !splitReader ? <button className="dashboard-back-action" data-report-action="back" aria-label={reportCopy(detail?.report?.purposeReview?.locale).backToPrList} onClick={returnToPrList} title={reportCopy(detail?.report?.purposeReview?.locale).backToPrList}><ArrowLeft size={20} aria-hidden="true" /></button> : null;
 
   return <section className={`github-dashboard${readingReport && screen === "repositories" ? " is-reading-report" : ""}`} onClickCapture={(event) => {
     if (inboxOpen && !(event.target as HTMLElement).closest(".dashboard-inbox, .dashboard-inbox-action")) setInboxOpen(false);
+  }} onKeyDown={(event) => {
+    // The Inbox already closes on an outside press; Escape closes it too and returns to the menu that opened it.
+    if (event.key === "Escape" && inboxOpen) { setInboxOpen(false); event.currentTarget.querySelector<HTMLElement>(".dashboard-tools > summary")?.focus(); }
   }}>
     <a className="dashboard-skip-link" href={runtime.inPlacePrReports && !readingReport && !splitReader ? "#dashboard-pr-list" : "#dashboard-reports"}>Skip to reports</a>
     <main className="dashboard-canvas">
@@ -839,12 +892,12 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
         {readingReport && screen === "repositories" ? reportBackAction : null}
         <a className="dashboard-brand" href="/dashboard" aria-label="DiffEvidence home" title="DiffEvidence" onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); goHome(); }}><span className="dashboard-brand-mark"><DiffEvidenceMark /></span></a>
         {/* Repository choice sits in the one compact topbar; the existing disclosure and its picker are unchanged. */}
-        <details className="dashboard-section dashboard-repository-strip" hidden={screen !== "repositories"} open={repositoryPickerOpen || (!selectedRepository && !repositoriesError && !repositoriesLoading && workspaceRepositoryRows.length > 0)} onToggle={(event) => { if (selectedRepository) setRepositoryPickerOpen(event.currentTarget.open); }}><summary aria-label={`Repository: ${selectedRepositoryName ?? "Select repository"}`}><strong title={selectedRepositoryName}>{selectedRepositoryName ?? (repositoriesError ? "Repositories unavailable" : repositoriesLoading ? "Loading repositories…" : "Add a repository")}</strong><ChevronRight size={16} /></summary>
-          <div className="dashboard-repository-menu"><div className="dashboard-section-heading"><div><h3 id="connected-repositories-title">Connected repositories</h3></div><div className="dashboard-heading-actions">{signedIn && !activeInstallationId && (!repositoriesError && !repositoriesLoading || connectedRepositories.length > 0) ? <button className="dashboard-text-action" onClick={install}><Link2 size={15} /> {demoMode ? "Sample repository" : "Add repositories"}</button> : null}{selectedRepository ? <button className="dashboard-icon-button" aria-label="Close repository list" onClick={() => setRepositoryPickerOpen(false)}><X size={17} /></button> : null}</div></div>
+        <details className="dashboard-section dashboard-repository-strip" data-menu={selectedRepository ? "" : undefined} hidden={screen !== "repositories"} open={repositoryPickerOpen || (!selectedRepository && !repositoriesError && !repositoriesLoading && workspaceRepositoryRows.length > 0)} onToggle={(event) => { if (selectedRepository) setRepositoryPickerOpen(event.currentTarget.open); }}><summary aria-label={`Repository: ${selectedRepositoryName ?? "Select repository"}`}><strong title={selectedRepositoryName}>{selectedRepositoryName ?? (repositoriesError ? "Repositories unavailable" : repositoriesLoading ? "Loading repositories…" : "Add a repository")}</strong><ChevronRight size={16} /></summary>
+          <div className="dashboard-repository-menu"><div className="dashboard-section-heading"><div><h3 id="connected-repositories-title">Connected repositories</h3></div><div className="dashboard-heading-actions">{signedIn && !activeInstallationId && (!repositoriesError && !repositoriesLoading || connectedRepositories.length > 0) ? <button className="dashboard-text-action" onClick={install}><Link2 size={15} /> {demoMode ? "Sample repository" : "Add repositories"}</button> : null}{selectedRepository ? <button className="dashboard-icon-button" aria-label="Close repository list" title="Close repository list" onClick={() => setRepositoryPickerOpen(false)}><X size={17} /></button> : null}</div></div>
           {workspaceRepositoryRows.length > 0 ? <div className="repository-tabs">{workspaceRepositoryRows.map((repository) => <button key={`${repository.installationId}:${repository.repositoryId ?? repository.repositoryFullName}`} aria-pressed={repository.repositoryId === selectedRepository?.repositoryId} className={repository.repositoryId === selectedRepository?.repositoryId ? "repository-tab active" : "repository-tab"} onClick={() => chooseWorkspaceRepository(repository.repositoryId)}><span className="repository-tab-name">{repository.repositoryFullName}</span><RepositoryMeta analysisOn={isActiveRepositoryGrant(repository)} commentsOn={repository.commentsEnabled} privateRepository={repository.repositoryPrivate === true} /></button>)}</div> : repositoriesLoading || repositoriesError ? <p className="dashboard-empty">{repositoryPlaceholder}</p> : <p className="dashboard-empty">No active repositories.</p>}
           </div>
         </details>
-        <details className="dashboard-tools" onKeyDown={event=>{if(event.key==="Escape"){event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}><summary aria-label="Workspace menu" title="Workspace menu"><MoreHorizontal size={21} aria-hidden="true" />{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</summary><div className="dashboard-top-actions" onClick={event => { if ((event.target as HTMLElement).closest("button")) { const menu=event.currentTarget.closest("details"); menu?.removeAttribute("open"); menu?.querySelector("summary")?.focus(); } }}><button className="dashboard-icon-button dashboard-inbox-action" aria-label="Open Inbox" title="Inbox" aria-expanded={inboxOpen} onClick={toggleInbox}><Bell size={18} /><span>Inbox</span>{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</button><button className="dashboard-icon-button dashboard-settings-action" aria-label={screen === "settings" ? "Show reports" : "Open settings"} title={screen === "settings" ? "Show reports" : "Open settings"} aria-pressed={screen === "settings"} onClick={() => setScreen(screen === "settings" ? "repositories" : "settings")}>{screen === "settings" ? <FileText size={18} aria-hidden="true" /> : <Settings size={18} aria-hidden="true" />}<span>{screen === "settings" ? "Reports" : "Settings"}</span></button><button className="dashboard-icon-button" aria-label="Refresh reports and activity" title="Refresh reports and activity" disabled={refreshing} aria-busy={refreshing} onClick={refreshWorkspace}><RotateCw size={18} /><span>Refresh</span></button></div></details>
+        <details className="dashboard-tools" data-menu><summary ref={menuTriggerRef} aria-label="Workspace menu" title="Workspace menu" aria-busy={refreshing || undefined}>{refreshing ? <Loader2 size={21} className="spin" aria-hidden="true" /> : <MoreHorizontal size={21} aria-hidden="true" />}{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</summary><div className="dashboard-top-actions"><button className="dashboard-icon-button dashboard-inbox-action" aria-label="Open Inbox" title="Inbox" aria-expanded={inboxOpen} onClick={toggleInbox}><Bell size={18} aria-hidden="true" />{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</button><button className="dashboard-icon-button dashboard-settings-action" aria-label={screen === "settings" ? "Show reports" : "Open settings"} title={screen === "settings" ? "Show reports" : "Open settings"} aria-pressed={screen === "settings"} onClick={() => setScreen(screen === "settings" ? "repositories" : "settings")}><Settings size={18} aria-hidden="true" /></button><button className="dashboard-icon-button" aria-label="Refresh reports and activity" title="Refresh reports and activity" disabled={refreshing} aria-busy={refreshing} onClick={refreshWorkspace}><RotateCw size={18} /></button></div></details>
       </header>
       {!demoMode && message ? <p className="dashboard-message" role="alert">{message}</p> : null}
       {failedReads.length > 0 ? <div className="dashboard-message" role="status" aria-label="Workspace refresh status"><p>{workspaceSessionExpired ? sessionExpiredMessage : workspaceAccessDenied ? accessDeniedMessage : `Some workspace data could not be refreshed: ${failedReads.map(([name]) => name).join(", ")}. Previously loaded data is unchanged.`}</p>{workspaceSessionExpired ? <button className="dashboard-secondary-action" onClick={() => { void login(); }}>Continue with GitHub</button> : <button className="dashboard-secondary-action" aria-label="Retry workspace loading" disabled={refreshing} onClick={() => { void refreshWorkspace(); }}>Try again</button>}</div> : null}
@@ -855,17 +908,17 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
       <div className="dashboard-repositories-view" hidden={screen !== "repositories"}>
 
         {showConnectGuide ? <ConnectRepositoryGuide stage={githubReauthRequired ? "reauth" : existingInstallations.length > 0 ? "installation" : repositorySelection.status !== "idle" ? "repository" : "install"} onInstall={() => { void install(); }} onConfirm={() => { void login(); }} /> : null}
-        {existingInstallations.length > 0 ? <section className="dashboard-section dashboard-repository-picker"><div className="dashboard-section-heading"><div><h3>Choose an installation</h3></div><button className="dashboard-icon-button" aria-label="Close installation choice" onClick={closeRepositorySelection}><X size={17} /></button></div><div className="installation-list">{existingInstallations.map((installation) => <button key={installation.installationId} className="dashboard-list-row" onClick={() => { void activateExistingInstallation(installation.installationId); }}><Github size={17} /> {installation.accountLogin}<ChevronRight size={16} /></button>)}</div></section> : null}
+        {existingInstallations.length > 0 ? <section className="dashboard-section dashboard-repository-picker"><div className="dashboard-section-heading"><div><h3>Choose an installation</h3></div><button className="dashboard-icon-button" aria-label="Close installation choice" title="Close installation choice" onClick={closeRepositorySelection}><X size={17} /></button></div><div className="installation-list">{existingInstallations.map((installation) => <button key={installation.installationId} className="dashboard-list-row" onClick={() => { void activateExistingInstallation(installation.installationId); }}><Github size={17} /> {installation.accountLogin}<ChevronRight size={16} /></button>)}</div></section> : null}
 
-         {repositorySelection.status !== "idle" ? <section className="dashboard-section dashboard-repository-picker" aria-label="Add repositories"><div className="dashboard-section-heading"><div><h3>Select a repository</h3></div><div className="dashboard-heading-actions">{repositorySelection.status === "ready" ? <button className="dashboard-icon-button" aria-label="Reload repository list" title="Reload list" disabled={repositorySelectionPending} onClick={() => setRepositorySelectionReload((current) => current + 1)}><RotateCw size={16} /></button> : null}<button className="dashboard-icon-button" aria-label="Close repository selection" onClick={closeRepositorySelection}><X size={17} /></button></div></div>{repositorySelection.status === "loading" ? <p className="dashboard-shelf-note"><Loader2 size={14} className="spin" /> Loading repositories…</p> : null}{repositorySelection.status === "ready" ? (() => {
+         {repositorySelection.status !== "idle" ? <section className="dashboard-section dashboard-repository-picker" aria-label="Add repositories"><div className="dashboard-section-heading"><div><h3>Select a repository</h3></div><div className="dashboard-heading-actions">{repositorySelection.status === "ready" ? <button className="dashboard-icon-button" aria-label="Reload repository list" title="Reload list" disabled={repositorySelectionPending} onClick={() => setRepositorySelectionReload((current) => current + 1)}><RotateCw size={16} /></button> : null}<button className="dashboard-icon-button" aria-label="Close repository selection" title="Close repository selection" onClick={closeRepositorySelection}><X size={17} /></button></div></div>{repositorySelection.status === "loading" ? <p className="dashboard-shelf-note"><Loader2 size={14} className="spin" /> Loading repositories…</p> : null}{repositorySelection.status === "ready" ? (() => {
            const filter = repositoryFilter.trim().toLowerCase();
            const shown = filter ? repositorySelection.repositories.filter((repository) => repository.fullName.toLowerCase().includes(filter)) : repositorySelection.repositories;
            return <><div className="dashboard-picker-tools">{repositorySelection.repositories.length > 6 ? <input className="dashboard-picker-search" type="search" aria-label="Filter repositories" placeholder="Filter repositories" value={repositoryFilter} onChange={(event) => setRepositoryFilter(event.target.value)} /> : null}<label className="dashboard-inline-toggle" title="Off by default. Posts a summary-only comment on new PR reports."><input type="checkbox" checked={commentEnabledOnConnect} onChange={(event) => setCommentEnabledOnConnect(event.target.checked)} /> Summary comments</label></div><div className="installation-list">{shown.map((repository) => {
              const connected = connectedRepositories.some((item) => item.repositoryId === repository.id && item.enabled);
-             return <button key={repository.id} className="dashboard-list-row" disabled={repositorySelectionPending || connected} onClick={() => { if (repository.private) setPrivateRepositoryChoice(repository); else void selectRepository(repository, "enhanced"); }}><FolderGit2 size={17} /><span className="repository-tab-name">{repository.fullName}</span>{repository.private ? <span className="dashboard-chip">Private</span> : null}{connected ? <span className="dashboard-status tone-ok"><i aria-hidden="true" />Connected</span> : <span className="dashboard-picker-add">Connect</span>}</button>;
+             return <button key={repository.id} className="dashboard-list-row" disabled={repositorySelectionPending || connected} onClick={(event) => { if (repository.private) { privateChoiceTrigger.current = event?.currentTarget ?? null; setPrivateRepositoryChoice(repository); } else void selectRepository(repository, "enhanced"); }}><FolderGit2 size={17} /><span className="repository-tab-name">{repository.fullName}</span>{repository.private ? <span className="dashboard-chip">Private</span> : null}{connected ? <span className="dashboard-status tone-ok"><i aria-hidden="true" />Connected</span> : <span className="dashboard-picker-add">Connect</span>}</button>;
            })}</div>{shown.length === 0 ? <p className="dashboard-empty">No matching repository.</p> : null}</>;
          })() : null}{repositorySelection.status === "empty" ? <p className="dashboard-empty">{repositorySelection.message}</p> : null}{repositorySelection.status === "error" ? <div className="dashboard-empty"><p>{repositorySelection.message}</p><button className="dashboard-secondary-action" onClick={() => setRepositorySelectionReload((current) => current + 1)}>Try again</button></div> : null}</section> : null}
-         {privateRepositoryChoice ? <section ref={privateChoiceRef} tabIndex={-1} className="analysis-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="analysis-choice-title"><div><p className="dashboard-eyebrow">PRIVATE REPOSITORY</p><h3 id="analysis-choice-title">Choose private analysis</h3><p>With analysis ON, AgentProof sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references. With analysis OFF, PR events do not run model analysis and this repository stays out of the active list.</p><label className="dashboard-toggle-row"><span><strong>I approve private PR analysis</strong><small>Required to turn analysis ON for this repository.</small></span><input type="checkbox" checked={privateAnalysisConsentOnConnect} onChange={(event) => setPrivateAnalysisConsentOnConnect(event.target.checked)} /></label><label className="dashboard-toggle-row"><span><strong>Private enhanced planning consent</strong><small>Separately allow bounded redacted private Issue and PR source spans for enhanced planning.</small></span><input type="checkbox" checked={hybridPlannerConsentOnConnect} onChange={(event) => setHybridPlannerConsentOnConnect(event.target.checked)} /></label></div><div className="analysis-choice-actions"><button className="dashboard-text-action" disabled={repositorySelectionPending} onClick={() => setPrivateRepositoryChoice(null)}>Cancel</button><button className="dashboard-secondary-action" disabled={repositorySelectionPending} onClick={() => { void selectRepository(privateRepositoryChoice, "essential"); }}>Connect with analysis OFF</button><button className="dashboard-primary-action" disabled={repositorySelectionPending || !privateAnalysisConsentOnConnect} onClick={() => { void selectRepository(privateRepositoryChoice, "enhanced", true); }}>Connect with analysis ON</button></div></section> : null}
+         {privateRepositoryChoice ? <section ref={privateChoiceRef} tabIndex={-1} className="analysis-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="analysis-choice-title" onKeyDown={(event) => { if (event.key === "Escape" && !repositorySelectionPending) cancelPrivateChoice(); }}><div><p className="dashboard-eyebrow">PRIVATE REPOSITORY</p><h3 id="analysis-choice-title">Choose private analysis</h3><p>With analysis ON, AgentProof sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references. With analysis OFF, PR events do not run model analysis and this repository stays out of the active list.</p><label className="dashboard-toggle-row"><span><strong>I approve private PR analysis</strong><small>Required to turn analysis ON for this repository.</small></span><input type="checkbox" checked={privateAnalysisConsentOnConnect} onChange={(event) => setPrivateAnalysisConsentOnConnect(event.target.checked)} /></label><label className="dashboard-toggle-row"><span><strong>Private enhanced planning consent</strong><small>Separately allow bounded redacted private Issue and PR source spans for enhanced planning.</small></span><input type="checkbox" checked={hybridPlannerConsentOnConnect} onChange={(event) => setHybridPlannerConsentOnConnect(event.target.checked)} /></label></div><div className="analysis-choice-actions"><button className="dashboard-text-action" disabled={repositorySelectionPending} onClick={cancelPrivateChoice}>Cancel</button><button className="dashboard-secondary-action" disabled={repositorySelectionPending} onClick={() => { void selectRepository(privateRepositoryChoice, "essential"); }}>Connect with analysis OFF</button><button className="dashboard-primary-action" disabled={repositorySelectionPending || !privateAnalysisConsentOnConnect} onClick={() => { void selectRepository(privateRepositoryChoice, "enhanced", true); }}>Connect with analysis ON</button></div></section> : null}
 
         {showConnectGuide ? null : <>
         <div className={`dashboard-history-layout${splitReader ? " is-split" : ""}${codeWorkspaceOpen ? " is-code-open" : ""}`}>
@@ -881,13 +934,13 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
             <div id="dashboard-report-list" className={`report-list${!reportPickerOpen && detail ? " mobile-collapsed" : ""}`} aria-label="Saved analysis reports">{displayedReports.map((report) => <button key={report.id} aria-current={detail?.id === report.id ? "true" : undefined} className={detail?.pullRequestNumber === report.pullRequestNumber && detail?.headSha === report.headSha ? "report-row active" : "report-row"} disabled={report.availability === "unavailable" || report.availability === "analysis_failed"} title={report.availability === "unavailable" ? "This saved report cannot be opened right now. Run the analysis again if the state does not recover." : report.availability === "analysis_failed" ? "The latest analysis did not finish. Existing saved reports are unchanged." : undefined} onClick={() => { setReportPickerOpen(false); void openReport(report.id); }}><span className="report-row-icon"><FileCheck2 size={17} /></span><span><strong>{report.availability === "unavailable" ? "REPORT UNAVAILABLE" : formatPrNumber(report.pullRequestNumber)}</strong><small>{formatCreatedAt(report.createdAt)} · head {headPrefix(report.headSha)}</small>{report.freshness === "refresh_failed" ? <small>Analysis refresh failed{report.failure ? ` · ${dashboardAnalysisFailureMessage(report.failure)}` : "."}</small> : null}</span><span className="report-row-meta"><small><strong>Report:</strong> {report.availability === "unavailable" ? "Unavailable" : report.availability === "analysis_failed" ? "Not saved" : "Saved"}</small><StatusToken label={report.availability === "unavailable" ? "REPORT UNAVAILABLE" : reportWorkspaceStatusLabel(report.freshness)} title={report.availability === "unavailable" ? "This saved report cannot be opened right now. Run the analysis again if the state does not recover." : report.availability === "analysis_failed" ? "The latest analysis did not finish. Existing saved reports are unchanged." : report.copyEligible ? "Latest saved report" : report.freshness === "refresh_failed" ? "A newer analysis did not finish. This saved report remains available." : "A newer analysis is still being prepared"} /></span></button>)}{selectedReports.length > DASHBOARD_REPORT_LIST_LIMIT ? <button className="dashboard-secondary-action" aria-expanded={reportListExpanded} onClick={() => setReportListExpanded((current) => !current)}>{reportListExpanded ? "Show fewer reports" : `Show all ${selectedReports.length} reports`}</button> : null}</div>
             {unavailableHistoryReports.length > 0 ? <section className="dashboard-boundary" aria-label="Previous unavailable reports"><button className="dashboard-secondary-action" aria-expanded={unavailableHistoryExpanded} onClick={() => setUnavailableHistoryExpanded((current) => !current)}>{unavailableHistoryExpanded ? "Hide previous unavailable reports" : `Previous unavailable reports (${unavailableHistoryReports.length})`}</button>{unavailableHistoryExpanded ? <><div className="report-list">{unavailableHistoryReports.map((report) => <button key={report.id} className="report-row" disabled title="This saved report cannot be opened right now. Run the analysis again if the state does not recover."><span className="report-row-icon"><FileCheck2 size={17} /></span><span><strong>REPORT UNAVAILABLE</strong><small>{formatCreatedAt(report.createdAt)} · head {headPrefix(report.headSha)}</small></span><span className="report-row-meta"><small><strong>Report:</strong> Unavailable</small><StatusToken label="REPORT UNAVAILABLE" title="This saved report cannot be opened right now. Run the analysis again if the state does not recover." /></span></button>)}</div><p><Info size={15} /> This saved report cannot be opened right now. Run the analysis again if the state does not recover.</p></> : null}</section> : null}
             </div>
-            {reportLoad ? <section ref={selectedReportRef} className="dashboard-selected-report dashboard-report-load" tabIndex={-1} aria-label="Selected report" role={reportLoad.state === "loading" ? "status" : "alert"}>{reportLoad.state === "loading" ? <p><Loader2 size={18} className="spin" /> Opening report…</p> : <><h3>Report unavailable</h3><p>This saved report is missing, inaccessible or temporarily unavailable.</p><button className="dashboard-secondary-action" onClick={() => { void openReport(reportLoad.id); }}>Try again</button></>}</section> : detail?.report && quickSummary ? <section ref={selectedReportRef} className="dashboard-selected-report" tabIndex={-1} aria-label="Selected report"><QuickSummaryPanel runtime={runtime} detail={{ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories) }} quickSummary={quickSummary} onShowDetail={toggleReportEvidence} showDetailedEvidence={showDetailedEvidence} demoMode={demoMode} versionContext={detailVersionIndex >= 0 ? <><span className="dashboard-version-tag">v{detailVersions.length - detailVersionIndex}</span>{latestDetailVersion && latestDetailVersion.id !== detail.id ? <span className="dashboard-version-banner" role="status"><span>Earlier version</span><button className="dashboard-text-action" onClick={() => { void openReport(latestDetailVersion.id); }}>Open latest v{detailVersions.length - detailVersions.indexOf(latestDetailVersion)}</button></span> : null}</> : null} /></section> : <div className="dashboard-empty dashboard-summary-placeholder"><Info size={20} /> {runtime.inPlacePrReports ? "No saved report selected." : "No report selected."}</div>}
+            {reportLoad ? <section ref={selectedReportRef} className="dashboard-selected-report dashboard-report-load" tabIndex={-1} aria-label="Selected report" role={reportLoad.state === "loading" ? "status" : "alert"}>{reportLoad.state === "loading" ? <p><Loader2 size={18} className="spin" /> Opening report…</p> : <><h3>Report unavailable</h3><p>This saved report is missing, inaccessible or temporarily unavailable.</p><button className="dashboard-secondary-action" onClick={() => { void openReport(reportLoad.id); }}>Try again</button></>}</section> : detail?.report && quickSummary ? <section ref={selectedReportRef} className="dashboard-selected-report" tabIndex={-1} aria-label="Selected report"><QuickSummaryPanel key={detail.id} runtime={runtime} detail={{ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories) }} quickSummary={quickSummary} onShowDetail={toggleReportEvidence} showDetailedEvidence={showDetailedEvidence} demoMode={demoMode} versionContext={detailVersionIndex >= 0 ? <><span className="dashboard-version-tag">v{detailVersions.length - detailVersionIndex}</span>{latestDetailVersion && latestDetailVersion.id !== detail.id ? <span className="dashboard-version-banner" role="status"><span>Earlier version</span><button className="dashboard-text-action" onClick={() => { void openReport(latestDetailVersion.id); }}>Open latest v{detailVersions.length - detailVersions.indexOf(latestDetailVersion)}</button></span> : null}</> : null} /></section> : <div className="dashboard-empty dashboard-summary-placeholder"><Info size={20} /> {runtime.inPlacePrReports ? "No saved report selected." : "No report selected."}</div>}
           </div>}
         </section>
         </div>
         </>}
       </div>
-      {screen === "settings" ? <SettingsPanel onBack={() => setScreen("repositories")} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} onLogout={logout} logoutPending={logoutPending} /> : null}
+      {screen === "settings" ? <SettingsPanel onBack={() => { setScreen("repositories"); menuTriggerRef.current?.focus(); }} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} onLogout={logout} logoutPending={logoutPending} /> : null}
     </main>
 
   </section>;
@@ -895,6 +948,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
 
 /**
  * versionContext: saved version/earlier-version controls from the dashboard, shown in the one context row.
+ * The dashboard keys this panel by saved report, so opened rows, folds and forms start closed for another report or version.
  */
 export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDetailedEvidence, demoMode, runtime = webWorkspaceClient, versionContext }: { runtime?: WorkspaceClient; detail: DashboardReportDetail & { repositoryFullName?: string }; quickSummary: ReturnType<typeof toQuickSummary>; onShowDetail: () => void; showDetailedEvidence: boolean; demoMode: boolean; versionContext?: React.ReactNode }) {
   const report = detail.report;
@@ -964,7 +1018,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
   }
   const t = reportCopy(report?.purposeReview?.locale);
   const reportActions = <div className="summary-actions"><button className="dashboard-primary-action" aria-expanded={showDetailedEvidence} aria-controls="report-evidence-detail" onClick={onShowDetail}>{showDetailedEvidence ? t.hideEvidence : t.evidenceAndCode}</button><button className="dashboard-secondary-action" aria-label={t.copySelected} disabled={copying} onClick={copySelectedReport}><Clipboard size={15} />{t.copyReport}</button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer">GitHub <ExternalLink size={14} aria-hidden="true" /></a> : null}</div>;
-  const workspaceActions = <div className="summary-actions report-toolbar">{firstReadable ? <button ref={codeButtonRef} className="dashboard-primary-action" aria-controls="report-code-pane" aria-expanded={codeOpen} onClick={() => { if (codeOpen) paneRef.current?.focus(); else openCode(firstReadable, undefined, codeButtonRef.current); }} aria-label={t.viewCode} title={t.viewCode}><Code2 size={18} aria-hidden="true" /><span>{t.viewCode}</span></button> : null}<button className="dashboard-secondary-action" aria-label={t.copySelected} disabled={copying} onClick={copySelectedReport}><Clipboard size={18} aria-hidden="true" /><span>{t.copyReport}</span></button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub"><Github size={18} aria-hidden="true" /><span>GitHub</span></a> : null}</div>;
+  const workspaceActions = <div className="summary-actions report-toolbar">{firstReadable ? <button ref={codeButtonRef} className="dashboard-primary-action" aria-controls="report-code-pane" aria-expanded={codeOpen} onClick={() => { if (codeOpen) paneRef.current?.focus(); else openCode(firstReadable, undefined, codeButtonRef.current); }} aria-label={t.viewCode} title={t.viewCode}><Code2 size={18} aria-hidden="true" /><span>{t.viewCode}</span></button> : null}<button className="dashboard-secondary-action" aria-label={t.copySelected} title={t.copyReport} disabled={copying} onClick={copySelectedReport}><Clipboard size={18} aria-hidden="true" /><span>{t.copyReport}</span></button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub"><Github size={18} aria-hidden="true" /><span>GitHub</span></a> : null}</div>;
   const statusSummary = <div className="summary-status-grid">{detail.createdAt ? <SummaryState label="Analyzed" value={formatCreatedAt(detail.createdAt)} /> : null}{quickSummary.aiEvidenceState !== "Not requested" ? <SummaryState label="Analysis" value={quickSummary.aiEvidenceState} /> : null}</div>;
   return <article className={`quick-summary compact-report${workspace ? " report-workspace" : ""}${codeOpen ? " is-code-open" : ""}`} aria-label={`${formatPrNumber(detail.pullRequestNumber)} evidence report`}>
     <header className="quick-summary-header report-context"><h2>{formatPrNumber(detail.pullRequestNumber)}</h2>{versionContext ?? null}<div className="summary-badges"><StatusToken label={quickSummary.freshness} text={detail.report?.purposeReview?.locale === "ko" ? KO_FRESHNESS[quickSummary.freshness] : undefined} /></div></header>
