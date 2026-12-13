@@ -202,6 +202,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const [logoutPending, setLogoutPending] = useState(false);
   const [loginPending, setLoginPending] = useState(false);
   const loginStarted = useRef(false);
+  const installStarted = useRef(false);
   const [reportListExpanded, setReportListExpanded] = useState(false);
   const [unavailableHistoryExpanded, setUnavailableHistoryExpanded] = useState(false);
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
@@ -565,7 +566,16 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     else setMessage("GitHub sign-in is temporarily unavailable.");
   }
 
+  /** One repository setup at a time: a second press of "Add repositories" while the first is pending does nothing. */
   async function install() {
+    if (installStarted.current) return;
+    installStarted.current = true;
+    try { await startInstall(); }
+    catch { setMessage("Repository setup could not be opened. Try again."); }
+    finally { installStarted.current = false; }
+  }
+
+  async function startInstall() {
     if (runtime.connectRepository) {
       try { await runtime.connectRepository(); } catch { setMessage("Repository setup could not be opened. Try again."); }
       return;

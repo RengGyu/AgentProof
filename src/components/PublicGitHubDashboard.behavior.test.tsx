@@ -954,3 +954,19 @@ it('starts GitHub sign-in once on a double press, shows it as pending, and says 
  fail=true;await entry().props.onSignIn();await settle();
  expect(entry().props.message).toBe('GitHub sign-in is temporarily unavailable.');expect(entry().props.pending).toBe(false);expect(starts()).toBe(2);
 });
+
+
+it('opens repository setup once on a double press of Add repositories, and reports a failed start',async()=>{
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:(response:Response)=>void,fail=false;
+ fetchMock.mockImplementation((url:string,init?:RequestInit)=>url==='/api/github/onboarding/callback?existing=1'
+  ?(fail?Promise.reject(new TypeError('offline')):new Promise<Response>(resolve=>{finish=resolve;})):normal(url,init));
+ const add=()=>nodes().find(n=>n.type==='button'&&text(n).includes('Add repositories'))!;
+ const starts=()=>fetchMock.mock.calls.filter(([url])=>url==='/api/github/onboarding/callback?existing=1').length;
+ const first=add().props.onClick(),second=add().props.onClick();await second;
+ expect(starts()).toBe(1);
+ finish(Response.json({next:'choose_installation',installations:[{installationId:5,accountLogin:'owner'}]}));await first;await settle();
+ expect(text()).toContain('Choose an installation');
+ fail=true;await add().props.onClick();await settle();
+ expect(starts()).toBe(2);expect(text()).toContain('Repository setup could not be opened. Try again.');
+});
