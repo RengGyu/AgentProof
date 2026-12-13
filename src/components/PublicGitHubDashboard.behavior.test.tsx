@@ -821,6 +821,10 @@ it('keeps report back navigation in the compact topbar and all workspace tools i
  const menu=nodes(bar).find(n=>n.type==='details'&&n.props.className==='dashboard-tools')!;
  expect(nodes(menu).find(n=>n.type==='summary')?.props['aria-label']).toBe('Workspace menu');
  for(const label of ['Open Inbox','Open settings','Refresh reports and activity'])expect(nodes(menu)).toContain(find(label));
+ // Both topbar disclosures are menus: the shared helper closes them on an outside press, focus leaving, Escape and a choice.
+ expect(menu.props['data-menu']).toBe(true);
+ expect(nodes(bar).find(n=>n.type==='details'&&String(n.props.className).includes('dashboard-repository-strip'))!.props['data-menu']).toBe('');
+ expect((document.addEventListener as any).mock.calls.map((call:any[])=>call[0])).toEqual(expect.arrayContaining(['pointerdown','focusin','keydown','click']));
  await click(back);expect(find('Pull request list').props.hidden).toBe(false);
 });
 
