@@ -899,3 +899,34 @@ it('starts another saved report or version with a fresh panel, and keeps the pan
  workspace().props.onGeneratedReport({...report,id:'another-version',report:{requirements:[],evidenceIndex:[]}});await settle();
  expect(panel().key).toBe('another-version');
 });
+
+
+it('closes the private-analysis choice on Escape or Cancel and returns focus to the repository row that opened it',async()=>{
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ fetchMock.mockImplementation(async(url:string,init?:RequestInit)=>url==='/api/github/onboarding/callback?existing=1'?Response.json({next:'select_repository',installationId:5})
+  :url==='/api/github/onboarding/repositories?installationId=5'?Response.json({repositories:[{id:7,fullName:'Owner/private',private:true}]}):normal(url,init));
+ await nodes().find(n=>n.type==='button'&&text(n).includes('Add repositories'))!.props.onClick();await settle();await settle();
+ const row=()=>nodes().find(n=>n.type==='button'&&n.props.className==='dashboard-list-row'&&text(n).includes('Owner/private'))!;
+ const dialog=()=>nodes().find(n=>n.props.role==='dialog');
+ const trigger={focus:vi.fn()};
+ row().props.onClick({currentTarget:trigger});await settle();
+ expect(dialog()).toBeTruthy();
+ dialog()!.props.onKeyDown({key:'Enter'});await settle();expect(dialog()).toBeTruthy();
+ dialog()!.props.onKeyDown({key:'Escape'});await settle();
+ expect(dialog()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);
+ row().props.onClick({currentTarget:trigger});await settle();
+ nodes(dialog()).find(n=>n.type==='button'&&text(n)==='Cancel')!.props.onClick();await settle();
+ expect(dialog()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(2);
+ expect(fetchMock.mock.calls.some(([url,init])=>url==='/api/github/onboarding/repositories'&&init?.method==='POST')).toBe(false);
+});
+
+
+it('returns focus to the workspace menu trigger when Settings is left with Back',async()=>{
+ const trigger={focus:vi.fn()};
+ await click(find('Open settings'));
+ nodes().find(n=>n.type==='summary'&&n.props['aria-label']==='Workspace menu')!.props.ref.current=trigger;
+ const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
+ expect(settings()).toBeTruthy();
+ settings()!.props.onBack();await settle();
+ expect(settings()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);
+});
