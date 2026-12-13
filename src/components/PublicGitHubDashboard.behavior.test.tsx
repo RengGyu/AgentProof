@@ -930,3 +930,27 @@ it('returns focus to the workspace menu trigger when Settings is left with Back'
  settings()!.props.onBack();await settle();
  expect(settings()).toBeUndefined();expect(trigger.focus).toHaveBeenCalledTimes(1);
 });
+
+
+it('starts GitHub sign-in once on a double press, shows it as pending, and says so when the start fails',async()=>{
+ hooks.slots=[];hooks.effects=[];
+ const normal=fetchMock.getMockImplementation() as (url:string,init?:RequestInit)=>Promise<Response>;
+ let finish!:(response:Response)=>void,fail=false;
+ fetchMock.mockImplementation((url:string,init?:RequestInit)=>url==='/api/dashboard/session'?Promise.resolve(Response.json({signedIn:false}))
+  :url==='/api/auth/github/start'?(fail?Promise.reject(new TypeError('offline')):new Promise<Response>(resolve=>{finish=resolve;})):normal(url,init));
+ const assign=vi.fn();
+ vi.stubGlobal('window',{localStorage:{getItem:()=>null,setItem:vi.fn()},setInterval:vi.fn(()=>1),clearInterval:vi.fn(),location:{assign}});
+ render();await settle();await settle();
+ const entry=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='WorkspaceSignIn')!;
+ const starts=()=>fetchMock.mock.calls.filter(([url])=>url==='/api/auth/github/start').length;
+ expect(entry().props.pending).toBe(false);
+ const first=entry().props.onSignIn();render();
+ expect(entry().props.pending).toBe(true);
+ const second=entry().props.onSignIn();await second;
+ expect(starts()).toBe(1);
+ finish(Response.json({authorizationUrl:'https://github.com/login/oauth/authorize?client_id=x'}));await first;await settle();
+ expect(assign).toHaveBeenCalledTimes(1);expect(entry().props.pending).toBe(false);
+ // A failed start is reported instead of leaving the press without any result, and the button works again.
+ fail=true;await entry().props.onSignIn();await settle();
+ expect(entry().props.message).toBe('GitHub sign-in is temporarily unavailable.');expect(entry().props.pending).toBe(false);expect(starts()).toBe(2);
+});

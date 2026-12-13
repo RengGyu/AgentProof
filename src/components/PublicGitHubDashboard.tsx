@@ -200,6 +200,8 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const [githubReauthRequired, setGithubReauthRequired] = useState(false);
   const [settingsPending, setSettingsPending] = useState<string | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
+  const [loginPending, setLoginPending] = useState(false);
+  const loginStarted = useRef(false);
   const [reportListExpanded, setReportListExpanded] = useState(false);
   const [unavailableHistoryExpanded, setUnavailableHistoryExpanded] = useState(false);
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
@@ -539,7 +541,17 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
     }
   }
 
+  /** One sign-in start at a time: a second press while the first is pending does nothing, and the button shows it. */
   async function login() {
+    if (loginStarted.current) return;
+    loginStarted.current = true;
+    setLoginPending(true);
+    try { await startLogin(); }
+    catch { setMessage("GitHub sign-in is temporarily unavailable."); }
+    finally { loginStarted.current = false; setLoginPending(false); }
+  }
+
+  async function startLogin() {
     if (runtime.signIn) { await runtime.signIn(); return; }
     if (demoMode) return;
     const response = await runtime.request("/api/auth/github/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -856,7 +868,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   if (sessionStatus === "checking") return <section className="github-dashboard github-session-loading" role="status"><Loader2 size={22} className="spin" aria-hidden="true" /><p>Opening your workspace…</p></section>;
   if (sessionStatus === "error") return <section className="github-dashboard github-session-loading" role="alert"><p>We couldn’t load your session.</p><button className="dashboard-secondary-action" onClick={() => window.location.reload()}>Try again</button></section>;
 
-  if (!signedIn) return <WorkspaceSignIn message={message} onSignIn={login} />;
+  if (!signedIn) return <WorkspaceSignIn message={message} onSignIn={login} pending={loginPending} />;
   const reportBackAction = runtime.inPlacePrReports && !splitReader ? <button className="dashboard-back-action" data-report-action="back" aria-label={reportCopy(detail?.report?.purposeReview?.locale).backToPrList} onClick={returnToPrList} title={reportCopy(detail?.report?.purposeReview?.locale).backToPrList}><ArrowLeft size={20} aria-hidden="true" /></button> : null;
 
   return <section className={`github-dashboard${readingReport && screen === "repositories" ? " is-reading-report" : ""}`} onClickCapture={(event) => {
