@@ -1091,13 +1091,13 @@
 .github-dashboard .report-workspace .report-hierarchy :is(.report-unread-changes, .report-execution-records) :is(p:not(.report-section-label), li) { font-size: var(--comparison-font); line-height: 1.6; }
 /* E91: an opened row stays short. A label shares the line of its code locations, location rows sit closer,
    the scope caption rides on the panel's rule, and the fold and the problem report share one line. */
-.report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
-.report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > h4 { flex: none; margin: 0; }
+.report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > h4 { flex: none; margin: 0 2px 0 0; }
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > .report-cited-refs > li { max-width: 100%; }
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > .report-cited-refs { display: contents; }
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence) > p { flex-basis: 100%; }
 .report-hierarchy .report-row-panel :is(.report-ref-read, .report-purpose-ref-link, .report-ref-location) { min-height: 28px; padding-block: 0; }
-.report-hierarchy .report-row-panel .report-ref-github { height: 28px; }
+.report-hierarchy .report-row-panel .report-ref-github { width: 28px; min-width: 28px; height: 28px; }
 .report-hierarchy .report-row-panel .report-cited-refs { margin-top: 0; }
 .report-hierarchy .report-row-panel { position: relative; }
 .report-hierarchy .report-row-panel > .report-detail-scope { position: absolute; top: 14px; right: 20px; margin: 0; font-size: 11px; line-height: 18px; }
@@ -1110,6 +1110,10 @@
 .report-hierarchy .report-row-panel > * + :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) { margin-top: 8px; }
 .report-hierarchy .report-row-panel > .report-row-details-fold > summary, .report-hierarchy .report-row-panel > .report-row-feedback > summary { min-height: 32px; }
 .report-hierarchy .report-row-panel > .report-row-feedback { margin-top: 0; }
+/* Side spacing follows the same tightening: locations sit 6px apart, close to the 4px between their rows. */
+.report-hierarchy .report-row-panel .report-cited-refs { column-gap: 6px; }
+.report-hierarchy .report-row-panel .report-cited-refs > li { column-gap: 0; }
+.report-hierarchy .report-row-panel :is(.report-ref-read, .report-purpose-ref-link, .report-ref-location) code { padding-inline: 6px; }
 @media (max-width: 760px) {
   .report-hierarchy .report-row-panel > .report-detail-scope { top: -9px; right: 0; padding-left: 8px; background: var(--workspace-panel, #fff); }
   .report-hierarchy .report-purpose-row-detail > td { padding-bottom: 8px; }
