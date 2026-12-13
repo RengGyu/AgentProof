@@ -1096,17 +1096,22 @@
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > .report-cited-refs > li { max-width: 100%; }
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) > .report-cited-refs { display: contents; }
 .report-hierarchy .report-row-panel :is(.report-row-reader-evidence, .report-summary-evidence) > p { flex-basis: 100%; }
-.report-hierarchy .report-row-panel :is(.report-ref-read, .report-purpose-ref-link, .report-ref-location) { min-height: 36px; padding-block: 0; }
-.report-hierarchy .report-row-panel .report-ref-github { height: 36px; }
+.report-hierarchy .report-row-panel :is(.report-ref-read, .report-purpose-ref-link, .report-ref-location) { min-height: 28px; padding-block: 0; }
+.report-hierarchy .report-row-panel .report-ref-github { height: 28px; }
 .report-hierarchy .report-row-panel .report-cited-refs { margin-top: 0; }
 .report-hierarchy .report-row-panel { position: relative; }
 .report-hierarchy .report-row-panel > .report-detail-scope { position: absolute; top: 14px; right: 20px; margin: 0; font-size: 11px; line-height: 18px; }
 .report-hierarchy .report-row-panel > .report-detail-scope + * { margin-top: 0; }
-.report-hierarchy .report-row-panel > .report-row-details-fold:not([open]) + .report-row-feedback { margin-top: -44px; pointer-events: none; }
+.report-hierarchy .report-row-panel > .report-row-details-fold:not([open]) + .report-row-feedback { margin-top: -32px; pointer-events: none; }
 .report-hierarchy .report-row-panel > .report-row-details-fold:not([open]) + .report-row-feedback > * { pointer-events: auto; }
 .report-hierarchy .report-row-panel > .report-row-details-fold:not([open]) + .report-row-feedback > summary { display: flex; width: fit-content; margin-left: auto; }
 .report-hierarchy .report-row-panel > .report-row-details-fold { margin-top: 4px; }
+/* Evidence and the row's closing line are secondary: they sit close to what they belong to. */
+.report-hierarchy .report-row-panel > * + :is(.report-row-reader-evidence, .report-summary-evidence, .report-primary-changes:has(> h4 + .report-cited-refs:last-child)) { margin-top: 8px; }
+.report-hierarchy .report-row-panel > .report-row-details-fold > summary, .report-hierarchy .report-row-panel > .report-row-feedback > summary { min-height: 32px; }
+.report-hierarchy .report-row-panel > .report-row-feedback { margin-top: 0; }
 @media (max-width: 760px) {
   .report-hierarchy .report-row-panel > .report-detail-scope { top: -9px; right: 0; padding-left: 8px; background: var(--workspace-panel, #fff); }
-  .report-hierarchy .report-purpose-row-detail > td { padding-bottom: 4px; }
+  .report-hierarchy .report-purpose-row-detail > td { padding-bottom: 8px; }
+  .report-hierarchy .report-row-panel { padding-top: 10px; }
 }
