@@ -978,9 +978,8 @@
   .report-hierarchy :is(.report-purpose-table, .report-purpose-table > tbody, .report-purpose-table > tbody > tr, .report-purpose-table > tbody > tr > :is(th, td)) { display: block; }
   .report-hierarchy .report-purpose-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .report-hierarchy .report-purpose-table > .report-purpose-table-caption { display: block; padding: 0 0 2px; }
-  .report-hierarchy .report-purpose-table-caption > h3 { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
-  .github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .github-dashboard .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { font-size: 17px; font-weight: 700; line-height: 1.4; color: var(--workspace-ink, #1d1c1a); }
-  .report-hierarchy .report-verdict-counts { margin-top: 6px; }
+  /* The table's name stays for screen readers only: on a phone the rows speak for themselves. */
+  .report-hierarchy .report-verdict-counts { margin-top: 0; }
   /* A hairline keeps each card's edge on a white surface too (the report pane beside open code), not only on the canvas. */
   .report-hierarchy .report-purpose-table > tbody > tr { padding: 0 16px; border-inline: 1px solid var(--workspace-line, #e2e1de); background: var(--workspace-panel, #fff); }
   .report-hierarchy .report-purpose-table > tbody > tr.report-purpose-row { border-block: 1px solid var(--workspace-line, #e2e1de); }
