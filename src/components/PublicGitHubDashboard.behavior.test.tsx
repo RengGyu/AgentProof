@@ -886,3 +886,16 @@ it('returns to the PR list where it was scrolled when a report replaced it, and 
  expect(focusedPrList.scrollIntoView).toHaveBeenCalledWith({block:'start'});
  delete (focusedPrList as any).querySelector;
 });
+
+
+it('starts another saved report or version with a fresh panel, and keeps the panel through a quiet revalidation',async()=>{
+ const workspace=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='RepositoryPullRequestWorkspace')!;
+ const panel=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='QuickSummaryPanel')!;
+ workspace().props.onOpenReport(report.id);await settle();
+ expect(panel().key).toBe(report.id);
+ // Reopening the same report revalidates quietly: same key, so opened rows and folds are kept.
+ workspace().props.onOpenReport(report.id);await settle();
+ expect(panel().key).toBe(report.id);
+ workspace().props.onGeneratedReport({...report,id:'another-version',report:{requirements:[],evidenceIndex:[]}});await settle();
+ expect(panel().key).toBe('another-version');
+});

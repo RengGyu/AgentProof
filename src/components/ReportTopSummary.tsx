@@ -59,7 +59,8 @@ function PointNotes({id,keepOpen,label,children,className='report-point-notes'}:
   return <details ref={ref} id={id} className={className}><summary>{label}</summary>{children}</details>;
 }
 /** One renderer owns overview, every claim with its refs, and optional source details. */
-/** feedback: a stored report opened by its own workspace member; each opened row then offers the problem report form. */
+/** feedback: a stored report opened by its own workspace member; each opened row then offers the problem report form.
+ *  The form is keyed by report, so a draft or a "Sent" state never carries to another saved report with the same row id. */
 export function ReportTopSummary({report,review,executionItems=[],actions,readCode,feedback,omitVerdictNotice}: {omitVerdictNotice?:boolean;report:DashboardReportDetail['report'];review?:PrEvidenceReview;stored?:boolean;executionItems?:ExecutionEvidenceItem[];actions?:ReactNode;readCode?:ReadCode;feedback?:{reportId:string;runtime:Pick<WorkspaceClient,'request'>}}) {
   const saved=report?.purposeReview;
   // Row disclosure state; a row holding the selected code origin is opened and stays open so its trigger remains focusable.
@@ -146,7 +147,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.detailTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.detailTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
     </PointNotes>:null}
-    {feedback?<ReportRowFeedback reportId={feedback.reportId} clause={c} locale={saved.locale} runtime={feedback.runtime}/>:null}
+    {feedback?<ReportRowFeedback key={feedback.reportId} reportId={feedback.reportId} clause={c} locale={saved.locale} runtime={feedback.runtime}/>:null}
   </div>;};
   return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={saved.locale==='ko'?'ko':undefined}>
     <div className="report-overview">
