@@ -1060,6 +1060,16 @@
 .github-dashboard .report-toolbar { justify-content: flex-end; gap: 4px; padding-top: 12px; border-top: 1px solid var(--workspace-line); }
 .github-dashboard .report-hierarchy .report-toolbar > :is(button,a) { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 6px 10px; border: 0; background: transparent; color: var(--workspace-muted); font-size: 12px; box-shadow: none; }
 .github-dashboard .report-hierarchy .report-toolbar > :is(button,a):hover { background: var(--workspace-sunken); color: var(--workspace-ink); }
+/* Touch screens keep :hover on the last tapped control. A closed menu trigger then looked open and a used
+   icon action looked switched on, so these quiet controls return to their resting look once the tap is over. */
+@media (hover: none) {
+  .github-dashboard .dashboard-tools:not([open]) > summary:hover,
+  .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary:hover { background: transparent; }
+  .github-dashboard .report-hierarchy .report-toolbar > :is(button,a):hover { background: transparent; color: var(--workspace-muted); }
+}
+@media (hover: none) and (max-width: 720px) {
+  .github-dashboard :not(.dashboard-top-actions) > .dashboard-icon-button:hover:not(:disabled):not([aria-expanded="true"]) { border-color: var(--workspace-control); background: transparent; color: var(--workspace-muted); }
+}
 @media (max-width: 700px) {
   .github-dashboard .dashboard-canvas { padding: 0 16px 24px; }
   .github-dashboard .dashboard-topbar { min-height: 56px; padding-block: 4px; gap: 4px; }
