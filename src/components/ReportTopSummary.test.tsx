@@ -143,13 +143,15 @@ it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned'
  expect(summary(purposeReport([clauses[0]],refs))).not.toContain('report-verdict-counts');
 });
 it('puts conditions past the third and the PR\'s own wording behind their own disclosure',()=>{
- const many=['A','B','C','D','E'].map((text,i)=>({text:'Condition '+text,kind:'condition' as const,state:i%2?'confirmed' as const:'open' as const}));
+ // E91: the row note already shows the first two open conditions (A, C) in full, so the list starts after them.
+ const many=['A','B','C','D','E','F','G'].map((text,i)=>({text:'Condition '+text,kind:'condition' as const,state:i%2?'confirmed' as const:'open' as const}));
  const html=summary(purposeReport([{...coreClause,claimFit:{version:1,status:'core_supported',conditions:many}}],refs)),row=rowOf(html,'pc_core');
  const more=row.match(/<details class="report-row-disclosure report-more-conditions">[\s\S]*?<\/details>/)![0];
  expect(more).toContain('<summary>Show 2 more</summary>');
- for(const text of ['Condition A','Condition B','Condition C']){expect(row).toContain(text);expect(more).not.toContain(text);}
- for(const text of ['Condition D','Condition E'])expect(more).toContain(text);
- expect(row).toContain('Left to confirm: Condition A');expect(row).toContain('Confirmed: Condition B');
+ for(const text of ['Condition B','Condition D','Condition E']){expect(row).toContain(text);expect(more).not.toContain(text);}
+ for(const text of ['Condition F','Condition G'])expect(more).toContain(text);
+ for(const text of ['Condition A','Condition C']){expect(html).toContain(text);expect(row).not.toContain(`<li>Left to confirm: ${text}</li>`);}
+ expect(row).toContain('<li>Left to confirm: Condition E</li>');expect(row).toContain('Confirmed: Condition B');
 });
 it('says each stored sentence once in an opened row: the change, a shortened note and a complete note are not repeated in the evidence',()=>{
  // The row change is the saved summary; a change description with the same sentence keeps only its evidence below.

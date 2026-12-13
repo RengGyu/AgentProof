@@ -4,7 +4,7 @@ import { ChevronDown, ExternalLink, CircleCheck, CircleDashed, CircleX, CircleHe
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeReferenceLabel, purposeSampleConflictText, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeOpenConditions, purposeReferenceLabel, purposeSampleConflictText, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 import {ReportRowFeedback} from './ReportRowFeedback';
@@ -101,11 +101,13 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       return {item,i,link,context:rest||undefined};}).filter(({item,link})=>!link||item.evidenceRefs.length>0);
     // E86: open extra requests of the PR description list under their own heading; a report without any renders as before.
     const requestEntries=(c.claimFit?.conditions??[]).filter(x=>x.kind==='additional_request'),claimEntries=requestEntries.length?(c.claimFit?.conditions??[]).filter(x=>x.kind!=='additional_request'):c.claimFit?.conditions??[];
+    // E91: an open condition the row note already shows in full is not listed a second time below it.
+    const noted=rowNote?.kind==='condition'?new Set(purposeOpenConditions(c).slice(0,2).map(x=>x.text)):null,listed=noted?claimEntries.filter(x=>!(x.state==='open'&&noted.has(x.text))):claimEntries;
     const intent=d.intentDetails.filter(m=>m.purpose&&m.purpose!==c.purpose||m.conditions.length||m.exceptions.length);
     return <div className="report-row-panel">
     <div className="report-detail-scope">{t.sourceScope}</div>
     {/* A core match's confirmed and open conditions come first: on a phone they were otherwise one to two screens below the verdict. */}
-    {c.claimFit&&(claimEntries.length||!requestEntries.length)?<section className="report-primary-changes report-condition-states" aria-label={t.conditionStates}><h4>{t.conditionStates}</h4>{conditionList(claimEntries.slice(0,CONDITIONS_SHOWN))}{claimEntries.length>CONDITIONS_SHOWN?<details className="report-row-disclosure report-more-conditions"><summary>{t.moreConditionsShow.replace('{n}',String(claimEntries.length-CONDITIONS_SHOWN))}</summary>{conditionList(claimEntries.slice(CONDITIONS_SHOWN),CONDITIONS_SHOWN)}</details>:null}</section>:null}
+    {c.claimFit&&(listed.length||!claimEntries.length&&!requestEntries.length)?<section className="report-primary-changes report-condition-states" aria-label={t.conditionStates}><h4>{t.conditionStates}</h4>{conditionList(listed.slice(0,CONDITIONS_SHOWN))}{listed.length>CONDITIONS_SHOWN?<details className="report-row-disclosure report-more-conditions"><summary>{t.moreConditionsShow.replace('{n}',String(listed.length-CONDITIONS_SHOWN))}</summary>{conditionList(listed.slice(CONDITIONS_SHOWN),CONDITIONS_SHOWN)}</details>:null}</section>:null}
     {requestEntries.length?<section className="report-primary-changes report-condition-states report-additional-requests" aria-label={t.openAdditionalRequests}><h4>{t.openAdditionalRequests}</h4><ul>{requestEntries.map((x,i)=><li key={i}>{x.text}</li>)}</ul></section>:null}
     {!d.readerRow&&d.readerPresentation&&d.changeSummary?<div className={`report-summary-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'summary',index:0})?' is-code-origin':''}`} data-claim="summary"><h4>{t.summaryEvidence}</h4>{refs(d.changeSummary.evidenceRefs,{clauseId:c.clauseId,kind:'summary',index:0})}</div>:null}
     {d.readerRow?<section className={`report-row-reader-evidence report-claim${isOrigin({clauseId:c.clauseId,kind:'reader_row_change',index:0})?' is-code-origin':''}`} data-claim="reader_row_change">{purposeChangeParts(d.readerRow.change.text).rest?<p className="report-row-change-rest">{purposeChangeParts(d.readerRow.change.text).rest}</p>:null}<h4>{t.summaryEvidence}</h4>{refs(d.readerRow.change.evidenceRefs,{clauseId:c.clauseId,kind:'reader_row_change',index:0})}</section>:null}

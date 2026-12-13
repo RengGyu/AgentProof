@@ -45,6 +45,8 @@ describe("E85 fix 2: an opened core card lists its conditions before the evidenc
     const detail = detailOf(html, core.clause.clauseId);
     const conditions = detail.indexOf("report-condition-states"), scope = detail.indexOf("report-detail-scope");
     expect(scope).toBeGreaterThanOrEqual(0);
+    // E91: a row whose only conditions are the open ones its note already shows in full has no list to place.
+    if (conditions < 0) { expect(core.verdictNotes[0]?.kind).toBe("condition"); for (const c of core.clause.claimFit!.conditions.filter(c => c.kind !== "additional_request")) { expect(c.state).toBe("open"); expect(html).toContain(c.text); } return; }
     expect(conditions).toBeGreaterThan(scope);
     for (const later of ["report-summary-evidence", "report-row-reader-evidence", "report-primary-changes\"><h4>", "report-row-feedback"]) {
       const at = detail.indexOf(later);
