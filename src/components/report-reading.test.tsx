@@ -120,4 +120,9 @@ it("shows a saved purpose, its interpretation and its cited range once across th
   // Report actions use the saved locale; model text is untouched.
   expect(koHtml).toContain("보고서 복사");expect(koHtml).toContain("근거 코드");expect(koHtml).not.toContain("Copy report");expect(koHtml).not.toContain("Evidence &amp; code");
   const koOpen=renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={false} showDetailedEvidence={true} onShowDetail={()=>{}}/>);for(const label of ['aria-label="설명으로"',"보고서 내보내기","JSON 복사"])expect(koOpen).toContain(label);expect(koOpen).toContain('class="report-materials"');
+  // E96: the workspace toolbar's actions are icon-only on every width; each keeps its name in aria-label and title.
+  const toolbar=koOpen.slice(koOpen.indexOf('summary-actions report-toolbar')),controls=toolbar.slice(0,toolbar.indexOf('</div>')).match(/<(?:button|a) [^>]*>/g)??[];
+  expect(controls.length).toBeGreaterThanOrEqual(1);
+  for(const control of controls){expect(control).toMatch(/ aria-label="[^"]+"/);expect(control).toMatch(/ title="[^"]+"/);}
+  expect(controls.join('')).toContain('title="보고서 복사"');
 });

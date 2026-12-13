@@ -1049,9 +1049,11 @@
 .github-dashboard .dashboard-tools > summary::before { content: none; }
 .github-dashboard .dashboard-tools > summary::-webkit-details-marker { display: none; }
 .github-dashboard .dashboard-tools[open] > summary, .github-dashboard .dashboard-tools > summary:hover { background: var(--workspace-sunken); }
-.github-dashboard .dashboard-tools > .dashboard-top-actions { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; gap: 2px; width: 176px; margin: 0; padding: 6px; border: 1px solid var(--workspace-line); border-radius: 10px; background: var(--workspace-panel); box-shadow: 0 8px 24px rgb(20 24 30 / 10%); }
-.github-dashboard .dashboard-tools .dashboard-top-actions > button { display: flex; justify-content: flex-start; gap: 10px; width: 100%; height: 44px; padding: 0 10px; margin: 0; border: 0; border-radius: 5px; color: var(--workspace-ink); font-size: 13px; }
-.github-dashboard .dashboard-tools .dashboard-top-actions > button .dashboard-unread-badge { position: static; margin-left: auto; }
+.github-dashboard .dashboard-tools > .dashboard-top-actions { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; gap: 2px; width: max-content; margin: 0; padding: 6px; border: 1px solid var(--workspace-line); border-radius: 10px; background: var(--workspace-panel); box-shadow: 0 8px 24px rgb(20 24 30 / 10%); }
+/* E96: the menu's actions are icon-only, 44px each in one row; each keeps its name in aria-label and title. */
+.github-dashboard .dashboard-tools .dashboard-top-actions > button { position: relative; display: flex; justify-content: center; width: 44px; height: 44px; padding: 0; margin: 0; border: 0; border-radius: 5px; color: var(--workspace-ink); font-size: 13px; }
+.github-dashboard .dashboard-tools .dashboard-top-actions > button .dashboard-unread-badge { top: 2px; right: 2px; }
+.github-dashboard .dashboard-tools .dashboard-top-actions > button[aria-pressed="true"] { background: var(--workspace-sunken); }
 .github-dashboard .dashboard-tools :is(summary, button):focus-visible { outline: 2px solid var(--workspace-ink); outline-offset: 2px; }
 .github-dashboard .dashboard-report-reader .dashboard-report-layout { margin-top: 16px; }
 .github-dashboard .report-context { align-items: center; gap: 6px 8px; margin-bottom: 14px; }
@@ -1067,6 +1069,9 @@
   .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary:hover { background: transparent; }
   .github-dashboard .report-hierarchy .report-toolbar > :is(button,a):hover { background: transparent; color: var(--workspace-muted); }
 }
+/* E96: View code, Copy report and GitHub are icon-only at every width (before: only below 700px). The name stays for screen readers and in the title. */
+.github-dashboard .compact-report .report-hierarchy .report-toolbar > :is(.dashboard-primary-action,.dashboard-secondary-action) { flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0; }
+.github-dashboard .report-toolbar > :is(button,a) > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (hover: none) and (max-width: 720px) {
   .github-dashboard :not(.dashboard-top-actions) > .dashboard-icon-button:hover:not(:disabled):not([aria-expanded="true"]) { border-color: var(--workspace-control); background: transparent; color: var(--workspace-muted); }
 }
@@ -1080,8 +1085,6 @@
   .github-dashboard .report-context { margin-bottom: 12px; }
   .github-dashboard .report-context .summary-badges { margin-left: auto; }
   .github-dashboard .report-context .report-context-time { order: 4; flex-basis: 100%; }
-  .github-dashboard .compact-report .report-hierarchy .report-toolbar > :is(.dashboard-primary-action,.dashboard-secondary-action) { flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0; }
-  .github-dashboard .report-toolbar > :is(button,a) > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .github-dashboard .report-materials, .github-dashboard .dashboard-supporting-details { margin-top: 12px; }
 }
 

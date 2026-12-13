@@ -760,11 +760,15 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
 it('uses icon-only top navigation and shows settings in the repository report language, with a back control',async()=>{
  repositories=[{...repository,reportLanguage:'ko'}];
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();
- // The workspace keeps an icon menu; its disclosed actions retain readable names.
+ // The workspace keeps an icon menu; its actions are icon-only and keep their names in aria-label and title.
  const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence home');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
- const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe(' Settings');
+ const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe('');expect(toggle.props['aria-pressed']).toBe(false);
+ expect(find('Open Inbox').props.title).toBe('Inbox');expect(text(find('Open Inbox')).trim()).toBe('1');
+ expect(find('Refresh reports and activity').props.title).toBe('Refresh reports and activity');expect(text(find('Refresh reports and activity'))).toBe('');
+ const gear=nodes(toggle)[1].type;
  await click(toggle);
- expect(find('Show reports').props.title).toBe('Show reports');
+ // The same gear stays and reads as pressed while Settings is open; no second icon stands in for "Reports".
+ const pressed=find('Show reports');expect(pressed.props.title).toBe('Show reports');expect(pressed.props['aria-pressed']).toBe(true);expect(text(pressed)).toBe('');expect(nodes(pressed)[1].type).toBe(gear);
  const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
  function content(){const s=settings()!,old=hooks.slots,oldIndex=hooks.index;hooks.slots=[];hooks.index=0;try{return (s.type as any)(s.props);}finally{hooks.slots=old;hooks.index=oldIndex;}}
  const panel=content();
