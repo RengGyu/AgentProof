@@ -3,6 +3,12 @@ import { createNativeWorkspaceClient } from './workspace-client';
 
 const origin='https://agentproof-pearl.vercel.app';
 describe('native workspace account boundary',()=>{
+ it('E97: a changed-lines code read keeps its compare=base query on the native code endpoint',async()=>{
+  const sent:any[]=[];
+  const client=createNativeWorkspaceClient({origin,token:'apm_account-a',send:async options=>{sent.push(options);return {status:200,data:{ok:true}};},onExpired:()=>{},navigate:()=>{}});
+  await client.runtime.request('/api/dashboard/report-code?reportId=one&reference=code%3A25&compare=base');
+  expect(sent.map(item=>[item.url,item.method])).toEqual([[`${origin}/api/mobile/report-code?reportId=one&reference=code%3A25&compare=base`,'GET']]);
+ });
  it('routes shared code reads and inbox dismissal through the native session endpoints',async()=>{
   const sent:any[]=[];
   const client=createNativeWorkspaceClient({origin,token:'apm_account-a',send:async options=>{sent.push(options);return {status:200,data:{ok:true}};},onExpired:()=>{},navigate:()=>{}});

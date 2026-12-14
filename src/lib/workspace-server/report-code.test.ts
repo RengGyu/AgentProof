@@ -1,5 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./report-code";
 import { clearTenantAuthSessionsForTests, createTenantAuthSessionForMember, revokeTenantAuthSession } from "@/lib/tenant-auth";
 import { clearTenantRepositoryGrantsForTests, createTenantRepositoryGrant, PRIVATE_ANALYSIS_CONSENT_VERSION } from "@/lib/tenant-control-plane";
@@ -8,6 +10,16 @@ import { clearSavedReportsForTests, createSavedReport, createVerifiedSavedReport
 import { generateVerificationReport, generateVerificationReportV2FromInput } from "@/lib/verifier";
 import { demoScenarios } from "@/lib/sample-data";
 
+// E97: a verified v2 report with a purpose review needs the full private validation path to be saved; these tests
+// attach the stored purpose review (its head and base) to the saved report as read, and change nothing else.
+let storedPurpose: Record<string, unknown> | undefined;
+vi.mock("@/lib/server-report-store", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/server-report-store")>();
+  return { ...actual, getSavedReport: async (...args: Parameters<typeof actual.getSavedReport>) => {
+    const saved = await actual.getSavedReport(...args);
+    return saved && storedPurpose ? { ...saved, report: { ...saved.report, purposeReview: storedPurpose } } as typeof saved : saved;
+  } };
+});
 const head = "a".repeat(40), base = "b".repeat(40), path = "src/reset.ts";
 const key = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const tenant = "code_reader", member = "github:123";
@@ -19,6 +31,7 @@ const identity = { tenantId: tenant, installationId: 42, repositoryId: 9, pullRe
 function request(query = `reportId=${id}&reference=code:25`, session = cookie) { return GET(new Request(`http://localhost/api/dashboard/report-code?${query}`, { headers: { cookie: session } })); }
 async function save() { id = (await createVerifiedSavedReport(report, identity)).id; }
 beforeEach(async () => {
+  storedPurpose = undefined;
   clearSavedReportsForTests(); clearTenantAuthSessionsForTests(); clearTenantRepositoryGrantsForTests(); clearTenantGitHubInstallationsForTests();
   vi.stubEnv("AGENTPROOF_TENANT_AUTH_ALLOW_MEMORY", "true");
   vi.stubEnv("AGENTPROOF_REPORT_SIGNING_SECRET", "test-report-signing-secret-that-is-long-enough");
@@ -135,4 +148,88 @@ it("reports an empty referenced file without inventing missing implementation", 
   contents = { ...contents, content: "", size: 0 };
   const response = await request(); const body = await response.json();
   expect(response.status).toBe(200); expect(body.lines).toEqual([]); expect(body.totalLines).toBe(0);
+});
+
+describe("E97 compare=base", () => {
+  const stored = JSON.parse(readFileSync(join(__dirname, "../__fixtures__/e85-stored-reports/a-07.json"), "utf8"));
+  const headSource = ["a", "b", "c", "d", "e", "f", "g"].join("\n");
+  const baseSource = ["a", "b", "d", "e", "f", "g"].join("\n");
+  const file = (source: string) => ({ type: "file", encoding: "base64", path, size: Buffer.byteLength(source), content: Buffer.from(source).toString("base64") });
+  let baseResponse: () => Response;
+  beforeEach(async () => {
+    report.evidenceIndex[0].codeLocation = { path, side: "head", revisionSha: head, line: 3 };
+    await save();
+    // The base revision comes only from the stored purpose review recorded with this head (attached on read; see the mock).
+    storedPurpose = { ...stored.purposeReview, headSha: head, baseSha: base };
+    contents = file(headSource);
+    baseResponse = () => Response.json(file(baseSource));
+    const inner = (globalThis.fetch as any).getMockImplementation();
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const url = String(input);
+      if (url === `https://api.github.com/repos/owner/repo/contents/src/reset.ts?ref=${base}`) { requests.push(url); return baseResponse(); }
+      return inner(input);
+    }));
+  });
+  const compared = () => request(`reportId=${id}&reference=code:3&compare=base`);
+  it("returns the changed lines against the report's own base, both sides read at recorded revisions", async () => {
+    const response = await compared(); const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(200);
+    expect(body.diff).toEqual({ baseRevision: base, status: "modified", truncated: false, hunks: [{ lines: [
+      { kind: "same", text: "a", oldNumber: 1, newNumber: 1 }, { kind: "same", text: "b", oldNumber: 2, newNumber: 2 },
+      { kind: "add", text: "c", newNumber: 3 },
+      { kind: "same", text: "d", oldNumber: 3, newNumber: 4 }, { kind: "same", text: "e", oldNumber: 4, newNumber: 5 }
+    ] }] });
+    expect(requests).toContain(`https://api.github.com/repos/owner/repo/contents/src/reset.ts?ref=${head}`);
+    expect(requests).toContain(`https://api.github.com/repos/owner/repo/contents/src/reset.ts?ref=${base}`);
+  });
+  it("without compare=base reads only the head revision, as before", async () => {
+    const body = await (await request(`reportId=${id}&reference=code:3`)).json();
+    expect(body.diff).toBeUndefined();
+    expect(requests.some(url => url.endsWith(`?ref=${base}`))).toBe(false);
+  });
+  it("marks the file as added only when the base read returns 404", async () => {
+    baseResponse = () => new Response("{}", { status: 404 });
+    expect((await (await compared()).json()).diff).toEqual({ baseRevision: base, status: "added", hunks: [], truncated: false });
+  });
+  it.each([503, 403])("any other base failure (%i) falls back to the plain excerpt without an error", async status => {
+    baseResponse = () => new Response("{}", { status });
+    const response = await compared(); const body = await response.json();
+    expect(response.status).toBe(200); expect(body.diff).toBeUndefined(); expect(body.lines.length).toBeGreaterThan(0);
+  });
+  it("a binary base gives no diff and no error", async () => {
+    baseResponse = () => Response.json({ ...file("x"), content: Buffer.from([0, 255, 0]).toString("base64"), size: 3 });
+    const body = await (await compared()).json();
+    expect(body.diff).toBeUndefined();
+  });
+  it("redacts secrets on the base side too", async () => {
+    baseResponse = () => Response.json(file('const api_key = "secret-private-value";\nb\nd'));
+    const text = await (await compared()).text();
+    expect(text).not.toContain("secret-private-value");
+  });
+  it("rejects other compare values or repeats before GitHub, and never compares a base-side location", async () => {
+    for (const query of [`reportId=${id}&reference=code:3&compare=head`, `reportId=${id}&reference=code:3&compare=${base}`, `reportId=${id}&reference=code:3&compare=base&compare=base`]) {
+      expect((await request(query)).status).toBe(400);
+    }
+    expect(requests).toEqual([]);
+    report.evidenceIndex[0].codeLocation = { path, side: "base", revisionSha: base, line: 3 }; await save();
+    contents = file(baseSource);
+    const body = await (await compared()).json();
+    expect(body.diff).toBeUndefined();
+  });
+  it("keeps every access check: other tenant, revoked grant and revoked session still release nothing", async () => {
+    const other = (await createTenantAuthSessionForMember({ tenantId: "other", memberId: member })).sessionCookie;
+    expect((await request(`reportId=${id}&reference=code:3&compare=base`, other)).status).toBe(404);
+    expect(requests).toEqual([]);
+    beforeRead = () => createTenantRepositoryGrant({ ...grant, enabled: false });
+    const response = await compared(); expect(response.status).toBe(403); expect(await response.text()).not.toMatch(/"text"/);
+    await createTenantRepositoryGrant(grant);
+    beforeRead = () => revokeTenantAuthSession({ cookieHeader: cookie });
+    expect((await compared()).status).toBe(401);
+  });
+  it("gives no diff when the report records no base for its head", async () => {
+    storedPurpose = { ...storedPurpose, headSha: "c".repeat(40) };
+    const body = await (await compared()).json();
+    expect(body.diff).toBeUndefined();
+    expect(requests.some(url => url.endsWith(`?ref=${base}`))).toBe(false);
+  });
 });
