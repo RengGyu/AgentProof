@@ -79,3 +79,11 @@ it('labels the reader in the report locale',()=>{
  const html=renderToStaticMarkup(<PurposeCodeEvidence review={review(detail(undefined,'ko'))} reportId="saved"/>);
  expect(html).toContain('근거 코드');expect(html).toContain('lang="ko"');expect(html).toContain('변경 후');
 });
+it('E98: labels only a before-change location on its button and renders no location sheet until the buttons overflow',()=>{
+ const html=renderToStaticMarkup(<PurposeCodeEvidence review={review(detail())} reportId="saved" runtime={{request:async()=>new Response('{}')} as any}/>);
+ const buttons=html.match(/<button type="button" class="report-code-ref"[\s\S]*?<\/button>/g)!;
+ expect(buttons).toHaveLength(2);
+ expect(buttons[0]).toContain('aria-label="src/one/file.ts, after change, lines 1-3"');expect(buttons[0]).not.toContain('<span>');
+ expect(buttons[1]).toContain('<span>before change</span>');
+ expect(html).toContain('class="report-code-refs-wrap"');expect(html).not.toContain('<dialog');expect(html).not.toContain('report-code-refs-more');
+});
