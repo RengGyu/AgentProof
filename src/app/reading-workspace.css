@@ -837,6 +837,19 @@
 .github-dashboard .report-code-panel .report-code-line.is-reference { background: rgb(255 255 255 / 6%); box-shadow: inset 2px 0 0 #c9cdd3; }
 .github-dashboard .report-code-panel .report-code-line.is-reference .report-code-number { color: #c9cdd3; }
 .github-dashboard .report-code-panel :is(.report-code-scroll, .report-code-action):focus-visible { outline: 2px solid #e4e6ea; outline-offset: -2px; }
+/* E97: changed lines in the same dark code surface; added and removed lines keep a tint and their own sign column. */
+.github-dashboard .report-code-panel .report-code-diff { gap: 0; margin: 0; }
+.github-dashboard .report-code-panel .report-code-diff pre { padding: 8px 0; border: 0; border-radius: 0; background: transparent; }
+.github-dashboard .report-code-panel .report-code-diff pre + pre { border-top: 1px dashed var(--ws-code-line); }
+.github-dashboard .report-code-panel .report-code-diff pre code { color: var(--ws-code-fg); font: 12px/20px var(--ws-mono); tab-size: 2; }
+.github-dashboard .report-code-panel .report-diff-number { color: var(--ws-code-muted); }
+.github-dashboard .report-code-panel .report-diff-line.is-add { background: rgb(46 160 67 / 22%); }
+.github-dashboard .report-code-panel .report-diff-line.is-del { background: rgb(248 81 73 / 20%); }
+.github-dashboard .report-code-panel .report-diff-sign { color: var(--ws-code-muted); }
+.github-dashboard .report-code-panel .report-diff-line.is-add .report-diff-sign { color: #7ee2a0; }
+.github-dashboard .report-code-panel .report-diff-line.is-del .report-diff-sign { color: #ffa198; }
+.github-dashboard .report-code-panel > .report-code-view-toggle { display: block; width: 100%; margin: 0; padding: 0 16px; border-top: 1px solid var(--ws-code-line); color: #eceef1; }
+.github-dashboard .report-code-panel .report-code-new-file { background: rgb(46 160 67 / 25%); color: #b7f0c8 !important; font-family: inherit; }
 .github-dashboard .report-code-panel > :is(p, div[role="alert"]) { color: var(--ws-code-fg); }
 .github-dashboard .report-code-panel > .report-code-note { border-top-color: var(--ws-code-line); color: var(--ws-code-muted); font-family: var(--ws-mono); font-size: 12px; }
 .github-dashboard .report-code-panel .report-code-action { border-color: #4a4f57; background: transparent; color: #eceef1; }
@@ -892,6 +905,26 @@
 /* Text is never clipped: the cell holds the first saved sentence and the row's details hold the rest. */
 .report-hierarchy .report-row-more { font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); white-space: nowrap; }
 .report-hierarchy .report-row-change-rest { margin: 0 0 12px; }
+/* E97: a labelled change reads label, cited files, then (opened) the stored sentences with code marked. */
+.report-hierarchy .report-row-change.has-change-label .report-change-label { color: var(--workspace-ink, #1d1c1a); }
+.report-hierarchy .report-change-label strong { font-weight: 600; }
+.report-hierarchy .report-change-files { margin-top: 6px; }
+.report-hierarchy p.report-change-folder, .github-dashboard .report-workspace .report-hierarchy .report-purpose-table tbody p.report-change-folder { margin: 0; font-size: 12px; line-height: 1.5; color: var(--workspace-muted, #5c5a56); overflow-wrap: anywhere; }
+.report-hierarchy .report-change-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0; padding: 0; list-style: none; }
+.report-hierarchy .report-purpose-table tbody .report-change-chips > li { max-width: 100%; font-size: 12px; line-height: 1.4; }
+.report-hierarchy .report-change-chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 36px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; }
+.report-hierarchy button.report-change-chip { min-height: 44px; cursor: pointer; }
+.report-hierarchy .report-change-chip code { padding: 2px 8px; border: 1px solid var(--workspace-line, #d4d7dc); border-radius: 4px; background: var(--workspace-panel, #fff); color: var(--workspace-ink, #24272c); font-family: var(--ws-mono, monospace); font-size: 12px; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .report-hierarchy button.report-change-chip:hover code { border-color: var(--workspace-control, #7a8490); background: var(--ws-nav, #eef0f2); } }
+.report-hierarchy .report-change-chip[aria-pressed="true"] code { border-color: var(--workspace-accent, #33363b); background: var(--workspace-accent, #33363b); color: #fff; }
+.report-hierarchy .report-change-chip:focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 2px; border-radius: 4px; }
+.report-hierarchy .report-change-more { font-size: 12px; color: var(--workspace-muted, #5c5a56); white-space: nowrap; }
+.report-hierarchy p.report-change-more-note, .github-dashboard .report-workspace .report-hierarchy .report-purpose-table tbody p.report-change-more-note { margin: 2px 0 0; line-height: 1.4; }
+.report-hierarchy .report-change-text p { margin: 0; }
+.report-hierarchy .report-row-panel .report-change-text > ul { margin: 0; padding-left: 18px; list-style: disc; }
+.report-hierarchy .report-change-text li + li { margin-top: 6px; }
+/* line-height 1: a code word never makes its line taller than the text around it. */
+.report-hierarchy .report-change-token { padding: 0 3px; border-radius: 3px; background: var(--ws-nav, #eef0f2); font-family: var(--ws-mono, monospace); font-size: .88em; line-height: 1; overflow-wrap: anywhere; white-space: normal; }
 .report-hierarchy .report-row-members { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; color: var(--workspace-muted, #5c5a56); }
 .report-hierarchy .report-purpose-row > .report-row-verdict { padding-right: 16px; }
 .report-hierarchy .report-row-toggle { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0; width: 100%; min-width: 44px; min-height: 44px; margin: -6px 0 0; padding: 6px 0; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.45; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; transition: background-color 120ms ease-out; }

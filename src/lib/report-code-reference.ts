@@ -18,4 +18,12 @@ export interface ReportCodeExcerpt {
   totalLines: number;
   lines: Array<{ number: number; text: string }>;
   truncated: boolean;
+  /** E97: present only when compare=base was asked and the base read succeeded or returned 404 ("added"). */
+  diff?: ReportCodeDiff;
+}
+export interface ReportCodeDiff {
+  baseRevision: string;
+  status: "modified" | "added" | "unchanged";
+  hunks: Array<{ lines: Array<{ kind: "same" | "add" | "del"; text: string; oldNumber?: number; newNumber?: number }> }>;
+  truncated: boolean;
 }

@@ -72,8 +72,9 @@ function withReaderRows(locale:'en'|'ko'='en') {
  r.clauses[0].readerRow.notes=[{text:'Reader note for first purpose.',from:['scope:0'],evidenceRefs:[r1]}];
  return r;
 }
-it.each(['en','ko'] as const)('shows the exact reader change once in each table row in %s; notes and refs stay in its disclosure',locale=>{
- const r=withReaderRows(locale),before=JSON.stringify(r);expect(isPurposeReview(r)).toBe(true);
+// E97: a row with a stored change label leads with that label instead; these rows have none, so the cell is the pre-E97 one.
+it.each(['en','ko'] as const)('without a stored label, shows the exact reader change once in each table row in %s; notes and refs stay in its disclosure',locale=>{
+ const r=withReaderRows(locale);for(const c of r.clauses)delete c.changeSummary;const before=JSON.stringify(r);expect(isPurposeReview(r)).toBe(true);
  const html=render(r),main=top(html);
  for(const row of purposeTableRows(r)){expect(main).toContain(row.change);expect(main).toContain(row.clause.readerRow!.change.text);}
  expect(main).not.toContain('Reader note for first purpose.');expect(main).not.toContain('data-reference-id=');
@@ -84,6 +85,14 @@ it.each(['en','ko'] as const)('shows the exact reader change once in each table 
  expect(rowOf(html,C)).not.toContain('Reader note for first purpose.');expect(main).toContain(locale==='ko'?'확인 필요':'Needs confirmation');expect(main).toContain(locale==='ko'?'불일치':'Conflicts');
  expect(purposeTableRows(r).slice(0,3).map(x=>x.change)).toEqual(r.clauses.slice(0,3).map((c:any)=>c.readerRow.change.text));
  for(const c of r.clauses){expect(rowOf(html,c.clauseId)).not.toContain(c.readerRow.change.text);expect(html.split(c.readerRow.change.text)).toHaveLength(2);}expect(r).toEqual(JSON.parse(before));
+});
+it.each(['en','ko'] as const)('E97: with a stored label, a closed row shows the label and the opened row keeps the reader change once, in its details fold (%s)',locale=>{
+ const r=withReaderRows(locale),before=JSON.stringify(r),closed=top(render(r));
+ const labelled=r.clauses.filter((c:any)=>c.changeSummary);expect(labelled.length).toBeGreaterThanOrEqual(3);
+ for(const c of labelled){expect(closed).toContain(`<strong>${c.changeSummary.text}</strong>`);expect(closed).not.toContain(c.readerRow.change.text);}
+ for(const c of labelled){const html=render(r,{readable:new Set(),onRead:()=>{},selected:{id:'none',origin:{clauseId:c.clauseId,kind:'summary',index:0}}});
+  expect(rowOf(html,c.clauseId)).toContain(c.readerRow.change.text);expect(html.split(c.readerRow.change.text)).toHaveLength(2);expect(top(html)).not.toContain(c.readerRow.change.text);}
+ expect(r).toEqual(JSON.parse(before));
 });
 it('keeps reader row change and note code origins separate from original change indexes and other purposes',()=>{
  const r=withReaderRows(),origin={clauseId:A,kind:'reader_row_note',index:0};
@@ -117,7 +126,8 @@ it('uses stored source-only status, including core success with outstanding requ
 it('keeps the exact writer-change code origin in the expanded evidence, never in the compact comparison',()=>{
  const r=withReaderRows(),origin={clauseId:A,kind:'reader_row_change',index:0};
  const html=render(r,{readable:new Set([r1]),onRead:()=>{},selected:{id:r1,origin}});
- expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(rowOf(html,A)).toContain('aria-pressed="true"');expect(rowOf(html,A)).toContain('report-row-reader-evidence report-claim is-code-origin');expect(html.match(/is-code-origin/g)).toHaveLength(1);
+ // E97: a labelled row lists its cited files once, as chips in the change cell; the pressed chip marks the origin and the opened row repeats no list.
+ expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(top(html)).toContain('aria-pressed="true"');expect(rowOf(html,A)).not.toContain('data-claim="reader_row_change"');expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
 });
 
 
@@ -133,14 +143,15 @@ it.each(['en','ko'] as const)('makes each verdict readable without a legend or c
   expect(cell).toContain(`aria-controls="${row.detailId}"`);
  }
 });
-it('keeps long purpose intact, leads the comparison with the first saved sentence, and keeps the rest once in that row and the exports',()=>{
+it('keeps long purpose intact, leads the comparison with the first saved sentence, and keeps the rest once in that row and the exports (no stored label)',()=>{
  const r=withReaderRows(),c=r.clauses[0];
+ const label=c.changeSummary.text;delete c.changeSummary;
  c.purpose='Preserve independent conditions and changes. '.repeat(12)+'Unless cancelled.';
  c.readerRow.change.text='A long stored explanation with a material qualifier. '.repeat(8)+'Does not apply to cancelled requests.';
  expect(isPurposeReview(r)).toBe(true);
  const before=JSON.stringify(r),closed=render(r),opened=render(r,{readable:new Set([r1]),onRead:()=>{},selected:{id:r1,origin:{clauseId:A,kind:'reader_row_change',index:0}}});
  const lead='A long stored explanation with a material qualifier.',rest=c.readerRow.change.text.slice(lead.length+1);
- for(const html of [closed,opened]){expect(top(html)).toContain(c.purpose);expect(top(html)).not.toContain(c.changeSummary.text);expect(top(html)).toContain(lead);expect(top(html)).not.toContain(rest);expect(rowOf(html,A).split(rest)).toHaveLength(2);}
+ for(const html of [closed,opened]){expect(top(html)).toContain(c.purpose);expect(top(html)).not.toContain(label);expect(top(html)).toContain(lead);expect(top(html)).not.toContain(rest);expect(rowOf(html,A).split(rest)).toHaveLength(2);}
  expect(top(closed)).toContain('+2 more');expect(top(closed)).toContain('2 more conditions or details in this row');expect(top(opened)).not.toContain('+2 more');
  expect(closed).toContain(`class="report-purpose-row" data-purpose-clause="${A}"`);
  expect(opened).toContain(`class="report-purpose-row is-open" data-purpose-clause="${A}"`);
@@ -170,8 +181,9 @@ it('keeps the saved title refs and writer explanation refs separately bound when
  const html=render(r,{readable:new Set([r1,r2]),onRead:()=>{},selected:{id:r2,origin:{clauseId:A,kind:'summary',index:0}}});
  const detail=rowOf(html,A),summary=detail.slice(detail.indexOf('data-claim="summary"')).split('</div>')[0];
  expect(summary).toContain('b.ts:4-9');expect(summary).not.toContain('a.ts:1-3');expect(summary).toContain('aria-pressed="true"');
- const explanation=detail.slice(detail.indexOf('data-claim="reader_row_change"'),detail.indexOf('report-row-intent'));
- expect(explanation).not.toContain(r.clauses[0].readerRow.change.text);expect(top(html)).toContain(r.clauses[0].readerRow.change.text);expect(explanation).toContain('a.ts:1-3');expect(explanation).not.toContain('b.ts:4-9');
+ // E97: this row has a stored label, so its reader change is in the details fold, once; its own files are the row's chips, not a second list.
+ const cell=top(html).slice(top(html).indexOf('report-row-change has-change-label')).split('</td>')[0];
+ expect(detail).not.toContain('data-claim="reader_row_change"');expect(top(html)).not.toContain(r.clauses[0].readerRow.change.text);expect(detail.split(r.clauses[0].readerRow.change.text)).toHaveLength(2);expect(cell).toContain('>a.ts<');expect(cell).not.toContain('b.ts');
  expect(html.match(/is-code-origin/g)).toHaveLength(1);
 });
 it('uses an older saved title or a neutral details fallback, without inventing a short purpose or change',()=>{

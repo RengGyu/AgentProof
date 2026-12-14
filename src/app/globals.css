@@ -2169,6 +2169,24 @@ code {
 .report-code-line { display: block; padding-right: 14px; }
 .report-code-line.is-reference { background: #e6eee1; }
 .report-code-number { display: inline-block; min-width: 5ch; margin-right: 16px; padding-left: 10px; color: #77837b; text-align: right; user-select: none; }
+/* E97: changed lines first. Every line wraps inside the pane (no sideways scroll on a phone); + and − keep their own column. */
+.report-code-diff { display: grid; gap: 8px; margin-top: 8px; }
+.report-code-diff pre, .github-dashboard .report-code-diff pre { margin: 0; padding: 6px 0; overflow: visible; border: 1px solid var(--line); border-radius: 5px; background: #f8f9f6; white-space: normal; }
+.report-code-diff pre code { display: block; color: #25332e; font: 12px/1.7 "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+.report-diff-line { display: grid; grid-template-columns: 4ch 2ch minmax(0, 1fr); padding-right: 10px; }
+.report-diff-line.is-add { background: #e3f1e6; }
+.report-diff-line.is-del { background: #fbe9e9; }
+.report-diff-number { padding-right: 6px; color: #77837b; text-align: right; user-select: none; }
+.report-diff-sign { color: #5a6660; text-align: center; user-select: none; }
+.report-diff-line.is-add .report-diff-sign { color: #1f6b3a; font-weight: 700; }
+.report-diff-line.is-del .report-diff-sign { color: #a12a2f; font-weight: 700; }
+.report-diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-code-view-toggle { margin-top: 10px; }
+/* E97: a file new in this PR has no lines to compare; its excerpt wraps like the changed lines (no sideways scroll on a phone). */
+.report-code-scroll.is-wrapped pre, .github-dashboard .report-code-scroll.is-wrapped pre { width: auto; white-space: normal; }
+.report-code-scroll.is-wrapped .report-code-line { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.report-code-scroll.is-wrapped .report-code-line > span:last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-code-new-file { justify-self: start; padding: 1px 8px; border-radius: 10px; background: #e3f1e6; color: #1f6b3a !important; font-size: 11px; font-weight: 600; }
 .dashboard-report-load { padding: 24px; border: 1px solid var(--line); border-radius: 6px; }
 .dashboard-report-load > p { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.7; }
 .github-dashboard .dashboard-inbox .dashboard-section-heading { flex-direction: row; align-items: center; flex-wrap: wrap; }
