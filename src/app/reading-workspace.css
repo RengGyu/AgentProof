@@ -553,6 +553,7 @@
 .github-dashboard .quick-summary.compact-report { border-color: var(--workspace-line); border-radius: 8px; }
 .github-dashboard .report-context { flex-wrap: wrap; justify-content: flex-start; gap: 6px 10px; margin-bottom: 14px; color: var(--workspace-muted); font-size: 13px; line-height: 20px; }
 .github-dashboard .report-context h2 { font-size: 13px; line-height: 20px; }
+.github-dashboard .store-sample-title { margin: -6px 0 14px; color: var(--workspace-ink); font-size: 16px; font-weight: 600; line-height: 24px; }
 .github-dashboard .report-context .dashboard-version-tag { background: var(--ws-nav); color: var(--workspace-ink); }
 .github-dashboard .report-context .summary-badges { margin-left: auto; }
 .github-dashboard .report-context .dashboard-version-banner { display: inline-flex; margin: 0; padding: 0 0 0 6px; background: transparent; color: var(--st-wait); font-size: 13px; }

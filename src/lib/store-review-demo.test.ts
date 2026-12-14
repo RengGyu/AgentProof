@@ -15,7 +15,7 @@ it('returns only a detached fictional sanitized sample, without fetching reports
   vi.stubGlobal('fetch', fetch); vi.stubGlobal('localStorage', { getItem }); vi.stubGlobal('sessionStorage', { getItem });
   for (const id of ['real-report', '../store-review-sample', 'https://server/report', '']) expect(getStoreReviewSample(id)).toBeNull();
   const a = getStoreReviewSample()!; a.report!.purposeReview!.clauses[0].purpose = 'mutated';
-  expect(getStoreReviewSample()!.report!.purposeReview!.clauses[0].purpose).toBe('Keep the original file name when an upload is retried.');
+  expect(getStoreReviewSample()!.report!.purposeReview!.clauses[0].purpose).toBe('Allow at most 10 analyses per account per day.');
   expect(JSON.stringify(getStoreReviewSample())).not.toMatch(/token|ciphertext|rawDiff|reprompt|evidenceIndex|github_access|passed/);
   expect(fetch).not.toHaveBeenCalled(); expect(getItem).not.toHaveBeenCalled();
 });
@@ -54,7 +54,7 @@ it.each(['en', 'ko'] as const)('the %s sample is a valid current purpose review 
 it('keeps the sample visibly fictional: one invented repository, no third-party names or real hashes', () => {
   const text = JSON.stringify([getStoreReviewSample(undefined, 'en'), getStoreReviewSample(undefined, 'ko')]);
   expect(text).not.toMatch(/github\.com|@[a-z]|https?:/i);
-  for (const review of [getStoreReviewSample(undefined, 'en')!, getStoreReviewSample(undefined, 'ko')!].map(d => d.report!.purposeReview!)) expect(review.references.every(r => r.path.startsWith('src/uploads/') || r.path.startsWith('test/uploads/'))).toBe(true);
+  for (const review of [getStoreReviewSample(undefined, 'en')!, getStoreReviewSample(undefined, 'ko')!].map(d => d.report!.purposeReview!)) expect(review.references.every(r => /^(src\/(api|limits)|test\/limits)\//.test(r.path))).toBe(true);
 });
 it('reads the Korean sample only for a Korean device language', () => {
   expect(storeReviewSampleLocale('ko-KR')).toBe('ko'); expect(storeReviewSampleLocale('ko')).toBe('ko');
