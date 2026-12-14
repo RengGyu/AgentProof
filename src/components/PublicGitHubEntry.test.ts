@@ -21,6 +21,13 @@ describe("PublicGitHubEntry", () => {
     expect(source).toContain('window.location.replace("/dashboard")');
   });
 
+  it("marks the home page and the sign-in screen as a beta with core report features", () => {
+    for (const html of [renderToStaticMarkup(createElement(PublicGitHubEntry)), renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "", onSignIn: async () => {} }))]) {
+      expect(html).toContain('<span class="beta-pill">Beta</span>');
+      expect(html).toContain("Core report features for now.");
+    }
+  });
+
   it("does not ask users to supply a GitHub token on the entry screen", () => {
     expect(source).not.toContain("githubToken");
   });

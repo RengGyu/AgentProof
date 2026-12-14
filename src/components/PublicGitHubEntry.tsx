@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Github } from "lucide-react";
+import { BetaNote } from "./BetaNote";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
 import { useEffect, useState } from "react";
 import { HomeSampleReport } from "./HomeSampleReport";
@@ -58,6 +59,7 @@ export function PublicGitHubEntry({ previewDemoAvailable = false, storeReviewDem
 
     <section className="front-hero" aria-labelledby="front-title">
       <div className="front-hero-copy">
+        <BetaNote />
         <h1 id="front-title">Understand a pull request’s purpose and key changes.</h1>
         <p className="front-lede">Read a concise report with code references, related tests and GitHub CI results.</p>
         <div className="front-cta">

@@ -633,6 +633,8 @@
 
 .github-front .front-hero { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 64px; align-items: center; padding: 72px 0 84px; }
 .github-front h1 { max-width: 12.5em; margin: 0; font-size: 52px; font-weight: 650; line-height: 58px; letter-spacing: -.035em; text-wrap: balance; }
+.github-front .beta-note { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 16px; color: var(--workspace-muted); font-size: 13px; line-height: 20px; }
+.github-front .beta-pill { padding: 1px 8px; border: 1px solid #c9cdd3; border-radius: 999px; color: var(--workspace-ink); font-size: 12px; font-weight: 600; line-height: 18px; }
 .github-front .front-lede { max-width: 30rem; margin: 20px 0 0; color: var(--workspace-muted); font-size: 18px; line-height: 29px; text-wrap: pretty; }
 .github-front .front-cta { display: grid; justify-items: start; gap: 12px; margin-top: 32px; }
 .github-front .front-primary { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 22px; border: 1px solid var(--workspace-action); border-radius: 6px; background: var(--workspace-action); color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 1px 2px rgb(17 20 24 / 12%); }
