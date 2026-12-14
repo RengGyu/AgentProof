@@ -126,7 +126,8 @@ it('uses stored source-only status, including core success with outstanding requ
 it('keeps the exact writer-change code origin in the expanded evidence, never in the compact comparison',()=>{
  const r=withReaderRows(),origin={clauseId:A,kind:'reader_row_change',index:0};
  const html=render(r,{readable:new Set([r1]),onRead:()=>{},selected:{id:r1,origin}});
- expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(rowOf(html,A)).toContain('aria-pressed="true"');expect(rowOf(html,A)).toContain('report-row-reader-evidence report-claim is-code-origin');expect(html.match(/is-code-origin/g)).toHaveLength(1);
+ // E97: a labelled row lists its cited files once, as chips in the change cell; the pressed chip marks the origin and the opened row repeats no list.
+ expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(top(html)).toContain('aria-pressed="true"');expect(rowOf(html,A)).not.toContain('data-claim="reader_row_change"');expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
 });
 
 
@@ -180,9 +181,9 @@ it('keeps the saved title refs and writer explanation refs separately bound when
  const html=render(r,{readable:new Set([r1,r2]),onRead:()=>{},selected:{id:r2,origin:{clauseId:A,kind:'summary',index:0}}});
  const detail=rowOf(html,A),summary=detail.slice(detail.indexOf('data-claim="summary"')).split('</div>')[0];
  expect(summary).toContain('b.ts:4-9');expect(summary).not.toContain('a.ts:1-3');expect(summary).toContain('aria-pressed="true"');
- const explanation=detail.slice(detail.indexOf('data-claim="reader_row_change"')).split('</section>')[0];
- // E97: this row has a stored label, so its reader change is in the details fold, once, and the row shows the label.
- expect(explanation).not.toContain(r.clauses[0].readerRow.change.text);expect(top(html)).not.toContain(r.clauses[0].readerRow.change.text);expect(detail.split(r.clauses[0].readerRow.change.text)).toHaveLength(2);expect(explanation).toContain('a.ts:1-3');expect(explanation).not.toContain('b.ts:4-9');
+ // E97: this row has a stored label, so its reader change is in the details fold, once; its own files are the row's chips, not a second list.
+ const cell=top(html).slice(top(html).indexOf('report-row-change has-change-label')).split('</td>')[0];
+ expect(detail).not.toContain('data-claim="reader_row_change"');expect(top(html)).not.toContain(r.clauses[0].readerRow.change.text);expect(detail.split(r.clauses[0].readerRow.change.text)).toHaveLength(2);expect(cell).toContain('>a.ts<');expect(cell).not.toContain('b.ts');
  expect(html.match(/is-code-origin/g)).toHaveLength(1);
 });
 it('uses an older saved title or a neutral details fallback, without inventing a short purpose or change',()=>{

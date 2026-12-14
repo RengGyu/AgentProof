@@ -2182,6 +2182,10 @@ code {
 .report-diff-line.is-del .report-diff-sign { color: #a12a2f; font-weight: 700; }
 .report-diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-code-view-toggle { margin-top: 10px; }
+/* E97: a file new in this PR has no lines to compare; its excerpt wraps like the changed lines (no sideways scroll on a phone). */
+.report-code-scroll.is-wrapped pre, .github-dashboard .report-code-scroll.is-wrapped pre { width: auto; white-space: normal; }
+.report-code-scroll.is-wrapped .report-code-line { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.report-code-scroll.is-wrapped .report-code-line > span:last-child { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-code-new-file { justify-self: start; padding: 1px 8px; border-radius: 10px; background: #e3f1e6; color: #1f6b3a !important; font-size: 11px; font-weight: 600; }
 .dashboard-report-load { padding: 24px; border: 1px solid var(--line); border-radius: 6px; }
 .dashboard-report-load > p { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.7; }
