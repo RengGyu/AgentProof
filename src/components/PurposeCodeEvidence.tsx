@@ -62,7 +62,7 @@ export function PurposeCodeEvidence({ review, reportId, runtime, selection, pane
       </li>)}</ul>
       {selected ? <div className="report-code-selected" data-reference-id={selected.id}>
         <p className="report-code-meta">{item && reportId ? <span>{side(selected)}</span> : <><code translate="no">{selected.path}</code><span>{side(selected)} · {selected.revision.slice(0, 7)} · {t.lines} {selected.startLine}-{selected.endLine}</span></>}{url ? <a href={url} target="_blank" rel="noreferrer" aria-label={`${selected.path}, ${t.lines} ${selected.startLine}-${selected.endLine}, ${t.openOnGitHub}`}>GitHub <ExternalLink size={13} aria-hidden="true" /></a> : null}</p>
-        {item && reportId ? <ReportCodeViewer key={`${reportId}:${selected.id}`} item={item} reportId={reportId} runtime={runtime} locale={saved.locale} initiallyOpen paneOwned={paneOwned} range={{ startLine: selected.startLine, endLine: selected.endLine }} /> : <p className="report-code-note">{t.codeOnGitHubOnly}</p>}
+        {item && reportId ? <ReportCodeViewer key={`${reportId}:${selected.id}`} item={item} reportId={reportId} runtime={runtime} locale={saved.locale} initiallyOpen paneOwned={paneOwned} compareBase={selected.side === "head"} range={{ startLine: selected.startLine, endLine: selected.endLine }} /> : <p className="report-code-note">{t.codeOnGitHubOnly}</p>}
       </div> : null}
     </>}
   </section>;

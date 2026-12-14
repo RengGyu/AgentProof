@@ -87,3 +87,41 @@ it("lets a parent code pane own closing: no viewer toggle, one read when mounted
   for (let i = 0; i < 16; i++) await Promise.resolve(); hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime, paneOwned: true }); hooks.effects.splice(0).forEach(work => work());
   expect(text()).toContain("return expired;"); expect(request).toHaveBeenCalledTimes(1);
 });
+
+const base = "b".repeat(40);
+const diffResponse = (diff: any) => ({ ...response, totalLines: 30, diff });
+function renderCompared() { hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime, paneOwned: true, compareBase: true }); hooks.effects.splice(0).forEach(work => work()); }
+async function settleCompared() { for (let i = 0; i < 16; i++) await Promise.resolve(); renderCompared(); }
+function clickText(label: string) { const button = nodes().find(node => node.type === "button" && text(node.props.children) === label); expect(button, label).toBeTruthy(); button.props.onClick(); renderCompared(); }
+it("E97: asks for the base comparison and shows the changed lines first, then the full excerpt on request", async () => {
+  response = diffResponse({ baseRevision: base, status: "modified", truncated: false, hunks: [{ lines: [
+    { kind: "same", text: "const validator = pick();", oldNumber: 2, newNumber: 2 },
+    { kind: "add", text: "if (route.content && validator === undefined) return { status: 415 };", newNumber: 3 },
+    { kind: "del", text: "removedLine();", oldNumber: 3 }
+  ] }] });
+  renderCompared(); await settleCompared();
+  expect(request.mock.calls[0][0]).toBe("/api/dashboard/report-code?reportId=report-one&reference=code%3A25&compare=base");
+  expect(text()).toContain("Changed lines"); expect(text()).toContain(`compared with base ${base.slice(0, 7)}`);
+  const lines = nodes().filter(node => typeof node.props.className === "string" && node.props.className.startsWith("report-diff-line "));
+  expect(lines.map(node => node.props.className)).toEqual(["report-diff-line is-same", "report-diff-line is-add", "report-diff-line is-del"]);
+  expect(text()).toContain("+"); expect(text()).toContain("−"); expect(text()).not.toContain("return expired;");
+  clickText("Show full excerpt"); expect(text()).toContain("return expired;"); expect(text()).not.toContain("Changed lines");
+  clickText("Show changed lines"); expect(text()).toContain("Changed lines");
+});
+it("E97: a new file (base 404) shows the full excerpt marked New file; no diff keeps today's view without an error", async () => {
+  response = diffResponse({ baseRevision: base, status: "added", truncated: false, hunks: [] });
+  renderCompared(); await settleCompared();
+  expect(text()).toContain("New file"); expect(text()).toContain("return expired;"); expect(text()).not.toContain("Changed lines");
+  hooks.slots = []; clearReportCodeCache(); response = { ...response, diff: undefined };
+  renderCompared(); await settleCompared();
+  expect(text()).not.toMatch(/New file|Changed lines|could not|unavailable/i); expect(text()).toContain("return expired;");
+});
+it("E97: a malformed diff is rejected like any malformed excerpt", async () => {
+  response = diffResponse({ baseRevision: "main", status: "modified", truncated: false, hunks: [] });
+  renderCompared(); await settleCompared();
+  expect(text()).toContain("Code could not be matched to this report reference");
+});
+it("E97: without compareBase the request is unchanged", async () => {
+  render(); click("Read code for src/reset.ts"); await settle();
+  expect(request.mock.calls[0][0]).not.toContain("compare");
+});
