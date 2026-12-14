@@ -1,12 +1,14 @@
 export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string } }) {
   const origin = publicOrigin.replace(/\/+$/, "");
   const privacyUrl = publicUrls?.privacy ?? `${origin}/privacy`;
+  const termsUrl = `${origin}/terms`;
   const deletionUrl = publicUrls?.deletion ?? `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
     <nav className="store-information-links" aria-label="Privacy navigation">
       {onBack ? <button className="dashboard-secondary-action" onClick={onBack}>Back / 뒤로</button> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}
       <a href="#privacy-ko" lang="ko">한국어</a><a href="#privacy-en" lang="en">English</a>
       <a href={privacyUrl}>공개 방침 / Public policy</a>
+      <a href={termsUrl}>이용약관 / Terms of service</a>
     </nav>
     <h1>DiffEvidence 개인정보처리방침 / Privacy Policy</h1>
     <section id="privacy-ko" lang="ko" aria-labelledby="privacy-ko-title">

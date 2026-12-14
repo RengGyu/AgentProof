@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StoreReviewDemo } from './StoreReviewDemo';
 import { PrivacyPolicy } from './PrivacyPolicy';
+import { TermsOfService } from './TermsOfService';
 
 afterEach(() => vi.unstubAllGlobals());
 it('reuses the saved report renderer without auth, network, mutation or storage controls', () => {
@@ -39,6 +40,13 @@ it('grounds provider retention and training qualifications in direct official li
   for (const text of ['Claude API of Anthropic (United States)', 'never used for model training without express permission', 'up to 2 years', 'does not guarantee Anthropic Zero Data Retention', 'Anthropic (미국)의 Claude API', 'automatic backups are not provided on the Free plan', '24 hours', '90-day', 'seven-day', 'Shared workspaces']) expect(html).toContain(text);
   // E85: OpenAI appears only in the dated change notes, not as a current processor.
   expect(html.match(/OpenAI/g)).toHaveLength(2);
+});
+it('links the terms page from the privacy page and publishes the draft terms in both languages', () => {
+  expect(renderToStaticMarkup(<PrivacyPolicy />)).toContain('href="/terms"');
+  expect(renderToStaticMarkup(<PrivacyPolicy publicOrigin="https://preview.example/" />)).toContain('href="https://preview.example/terms"');
+  const html = renderToStaticMarkup(<TermsOfService />);
+  for (const text of ['lang="ko"', 'lang="en"', '이용약관', 'Terms of Service', 'Renggyu', 'mailto:wjdrb3434@gmail.com', 'href="/privacy"', 'href="/account/delete"', '보증하지 않습니다', 'not guaranteed', '자동화된 대량 요청', 'automated mass requests', '서비스가 중단되거나 종료', 'paused or ended']) expect(html).toContain(text);
+  expect(html).not.toMatch(/\[[A-Z ]+\]/);
 });
 it('keeps native public policy and deletion links on the configured API origin', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy publicOrigin="https://preview.example/" onBack={() => undefined} />);

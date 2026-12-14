@@ -112,7 +112,7 @@ describe("POST /api/reports", () => {
     expect(result.report.evidenceIndex).toEqual([]);
     expect(JSON.stringify(result.report)).not.toContain("PRIVATE_RAW_EVIDENCE");
     expect(JSON.stringify(result.report.ordinaryStaticSummary)).not.toMatch(/"(?:aliasName|member|headSha|artifactDigest|content|path)":/);
-    expect((await DELETE(new Request(saved.url), context)).status).toBe(200);
+    expect((await DELETE(new Request(saved.url, { headers: { "x-agentproof-csrf": "same-origin" } }), context)).status).toBe(200);
     expect((await GET(new Request(saved.url), context)).status).toBe(404);
   });
 
@@ -215,7 +215,7 @@ describe("POST /api/reports", () => {
       tenantId: "tenant_test"
     });
 
-    const wrongKeyResponse = await DELETE(new Request(`http://localhost/api/reports/${saved.id}?key=wrong-key`), {
+    const wrongKeyResponse = await DELETE(new Request(`http://localhost/api/reports/${saved.id}?key=wrong-key`, { headers: { "x-agentproof-csrf": "same-origin" } }), {
       params: Promise.resolve({ id: saved.id })
     });
     const wrongKeyJson = await wrongKeyResponse.json();
@@ -358,7 +358,7 @@ describe("POST /api/reports", () => {
       params: Promise.resolve({ id: "saved_1" })
     });
     const getJson = await getResponse.json();
-    const deleteResponse = await DELETE(new Request("http://localhost/api/reports/saved_1"), {
+    const deleteResponse = await DELETE(new Request("http://localhost/api/reports/saved_1", { headers: { "x-agentproof-csrf": "same-origin" } }), {
       params: Promise.resolve({ id: "saved_1" })
     });
     const deleteJson = await deleteResponse.json();

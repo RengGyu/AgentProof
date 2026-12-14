@@ -4,7 +4,8 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {chmodSync,existsSync,mkdirSync,readFileSync,readdirSync,rmSync,statSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join,resolve,sep} from 'node:path';
+import {tmpdir} from 'node:os';
 import {buildGitHubPullRequestInput} from '../src/lib/github';
 import {generateVerificationReportV2FromInput} from '../src/lib/verifier';
 import {assessPurpose,type PurposeAssessmentOptions} from '../src/lib/purpose-assessment';
@@ -46,7 +47,7 @@ export function observingFetch(log:any[],base:typeof fetch=fetch):typeof fetch{
 export function createV3Lab(dir:string=process.env.V3_LAB_DIR??DEFAULT_LAB_DIR){
  const root=resolve(dir);
  // Private packets must stay outside any repository checkout.
- if(!root.startsWith('/private/tmp/'))throw new Error('lab_dir_outside_tmp');
+ if(!(root.startsWith('/private/tmp/')||root.startsWith(resolve(tmpdir())+sep)))throw new Error('lab_dir_outside_tmp');
  const ensure=()=>{mkdirSync(root,{recursive:true,mode:0o700});chmodSync(root,0o700);};
  const write=(name:string,value:unknown)=>{ensure();const p=join(root,name);writeFileSync(p,JSON.stringify(value,null,1),{mode:0o600});chmodSync(p,0o600);return p;};
  const ledger=():LabLedger=>{const p=join(root,'ledger.json');return existsSync(p)?JSON.parse(readFileSync(p,'utf8')):{collections:[],finals:[],validatorFailures:0,stopped:null};};

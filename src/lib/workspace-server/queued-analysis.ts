@@ -9,7 +9,7 @@ import { getSavedReport, getSavedReportStoreStatus } from '@/lib/server-report-s
 import { noStoreJson, utf8ByteLength } from '@/lib/http';
 import { csrfFailureResponse } from '@/lib/csrf';
 import { PRIVATE_ANALYSIS_CONSENT_VERSION } from '@/lib/tenant-control-plane';
-import { assertTenantPlanAllowsGitHubAppAnalysis, readUsageQuotaPlanCapabilities } from '@/lib/usage-quota';
+import { assertTenantPlanAllowsGitHubAppAnalysis, readUsageQuotaPlanCapabilities, reserveTenantAnalysisLimit, tenantAnalysisLimitMessage, tenantAnalysisLimitUnavailableMessage, tenantAnalysisTargetKey } from '@/lib/usage-quota';
 import { evaluateBillingBetaGate } from '@/lib/billing-beta';
 import type { DashboardAnalysisJob } from '@/lib/github-dashboard-view-model';
 const unavailable = () => noStoreJson({ error: 'Saved analysis is temporarily unavailable. Existing reports remain available.', code: 'workspace_queue_unavailable' }, { status: 503 });
@@ -58,6 +58,17 @@ export async function POST(request: Request, source: WorkspaceSource = 'web') {
         const anchor = await fetchGitHubPullRequestAnchor(prUrl, credential.token);
         if (!anchor)
             return unavailable();
+        // Per-tenant limit before the paid worker can run. The client request id is not part of the key.
+        const language = credential.reportLanguage === 'ko' ? 'ko' : 'en';
+        let limit;
+        try {
+            limit = await reserveTenantAnalysisLimit({ tenantId: access.tenantId, key: tenantAnalysisTargetKey(credential.repositoryId, pr.number, anchor.headSha), repeat: 'block' });
+        }
+        catch {
+            return noStoreJson({ error: tenantAnalysisLimitUnavailableMessage(language), code: 'analysis_limit_unavailable' }, { status: 503 });
+        }
+        if (!limit.allowed)
+            return noStoreJson({ error: tenantAnalysisLimitMessage(limit, language), code: limit.reason === 'recently-requested' ? 'analysis_recently_requested' : 'analysis_limit_reached' }, { status: 429 });
         const receipt = await enqueueAnalysisJob({ tenantId: access.tenantId, idempotencyKey: [access.tenantId, credential.repositoryId, pr.number, anchor.headSha, key].join(':'), deliveryId: key!, event: 'workspace_manual', action: credential.reportLanguage ?? 'en', installationId: credential.installationId, repositoryId: credential.repositoryId, repositoryFullName: `${pr.owner}/${pr.repo}`, pullRequestNumber: pr.number, pullRequestUrl: prUrl, headSha: anchor.headSha, saveReport: true, comment: false, manualRequest: true });
         if (!receipt.durable || !receipt.revision || !receipt.updatedAt)
             return unavailable();

@@ -7,7 +7,6 @@ import {
   Clipboard,
   ClipboardList,
   Download,
-  ExternalLink,
   FileText,
   FileWarning,
   Gauge,
@@ -15,7 +14,6 @@ import {
   ListChecks,
   LockKeyhole,
   MessageSquareText,
-  Send,
   ShieldAlert,
   TestTube2
 } from "lucide-react";
@@ -74,9 +72,6 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
   );
   const [copiedAction, setCopiedAction] = useState<"report" | "comment" | "reprompt" | null>(null);
   const [actionMessage, setActionMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  const [commentToken, setCommentToken] = useState("");
-  const [postingComment, setPostingComment] = useState(false);
-  const [postedCommentUrl, setPostedCommentUrl] = useState<string | null>(null);
   const requirementStats = useMemo(() => {
     const counts: Record<RequirementStatus, number> = {
       met: 0,
@@ -152,48 +147,6 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
       window.setTimeout(() => setActionMessage(null), 1800);
     } catch {
       setActionMessage({ tone: "error", text: t.downloadFailed });
-    }
-  }
-
-  async function postGitHubComment() {
-    if (!report.source.url || !commentToken.trim()) {
-      setActionMessage({ tone: "error", text: "PR URL and write token are required." });
-      setCommentToken("");
-      return;
-    }
-
-    setPostingComment(true);
-    setActionMessage(null);
-
-    try {
-      const response = await fetch("/api/github/comment", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prUrl: report.source.url,
-          githubToken: commentToken,
-          report
-        })
-      });
-      const json = await response.json();
-
-      if (!response.ok) {
-        throw new Error(json.error ?? "GitHub comment post failed");
-      }
-
-      setPostedCommentUrl(json.url);
-      setActionMessage({
-        tone: "success",
-        text: json.warning ? `GitHub comment ${json.action}. ${json.warning}` : `GitHub comment ${json.action}.`
-      });
-    } catch (error) {
-      setActionMessage({
-        tone: "error",
-        text: error instanceof Error ? error.message : "GitHub comment post failed."
-      });
-    } finally {
-      setCommentToken("");
-      setPostingComment(false);
     }
   }
 
@@ -556,41 +509,6 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                 <p className="muted small">No test/build check or log evidence was available.</p>
               )}
             </details>
-          ) : null}
-
-          {!isSummaryMode && report.source.url ? (
-            <div className="card section-card">
-              <div className="card-title-row">
-                <div>
-                  <p className="eyebrow">Handoff</p>
-                  <h2>GitHub PR Comment</h2>
-                </div>
-                {postedCommentUrl ? (
-                  <a className="icon-link" href={postedCommentUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink size={15} />
-                  </a>
-                ) : null}
-              </div>
-              <pre className="comment-preview">{presentEvidenceText(githubComment)}</pre>
-              <div className="field compact-field">
-                <label htmlFor="commentToken">Write token</label>
-                <input
-                  id="commentToken"
-                  className="input"
-                  value={commentToken}
-                  onChange={(event) => setCommentToken(event.target.value)}
-                  type="password"
-                  placeholder="Fine-grained token"
-                />
-                <p className="muted small credential-note">
-                  Used once to create or update this AgentProof marker comment. The token is not stored.
-                </p>
-              </div>
-              <button className="button primary" onClick={postGitHubComment} disabled={postingComment || !commentToken.trim()}>
-                <Send size={16} />
-                {postingComment ? "Posting" : "Post Comment"}
-              </button>
-            </div>
           ) : null}
 
           {!isSummaryMode && !ordinaryPrReview ? (

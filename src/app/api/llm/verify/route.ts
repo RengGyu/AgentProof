@@ -1,4 +1,5 @@
 import { PaidBudgetError, withPaidAnalysis } from "@/lib/paid-budget";
+import { constantTimeEquals } from "@/lib/ops-auth";
 import { noStoreJson, parseJsonSafely, utf8ByteLength } from "@/lib/http";
 import { validateRuntimeReportBoundary } from "@/lib/report-runtime-validation";
 import { verifyReportWithOpenAI } from "@/lib/openai-verifier";
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (request.headers.get("x-agentproof-llm-token") !== llmToken) {
+  if (!constantTimeEquals(request.headers.get("x-agentproof-llm-token"), llmToken)) {
     return noStoreJson({ error: "Invalid LLM verifier token." }, { status: 401 });
   }
 

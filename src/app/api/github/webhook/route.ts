@@ -64,7 +64,9 @@ import { TenantDeletionStateError } from "@/lib/tenant-deletion-state";
 import {
   clampTenantPlanSideEffects,
   readUsageQuotaPlanCapabilities,
+  reserveTenantAnalysisLimit,
   reserveUsageQuota,
+  tenantAnalysisLimitMessage,
   usageQuotaPublicReason,
   UsageQuotaStoreError,
   type UsageQuotaReservation
@@ -190,7 +192,8 @@ async function handlePost(request: Request) {
       delivery: meta.delivery,
       event: meta.event,
       action: "check_run_completed",
-      idempotencyScope: `check_run:${normalizedPayload.checkRunId}:${meta.delivery}`,
+      // Signed body content only: x-github-delivery is outside the HMAC.
+      idempotencyScope: `check_run:${normalizedPayload.checkRunId}`,
       commentEnabled: false,
       saveReportsEnabled: settings.saveReportsEnabled && !smokeControls.suppressSavedReport,
       legacyRepoAllowed: isGitHubAppRepoAllowed(getString(getNestedRecord(payload, "repository"), "full_name"), settings)
@@ -527,9 +530,12 @@ async function handlePullRequestAutomation(
     automation.pullRequestNumber,
     automation.headSha
   ].join(":");
+  // Replay key from signed body content only (tenant, installation, repository,
+  // PR, head SHA, event and action). x-github-delivery is outside the HMAC, so a
+  // captured body resent with a new delivery id maps to the same key.
   const deliveryIdempotencyKey = [
     canonicalAnalysisKey,
-    context.delivery,
+    context.event,
     context.idempotencyScope ?? context.action
   ].join(":");
   const queueStatus = getAnalysisJobQueueStatus();
@@ -646,6 +652,52 @@ async function handlePullRequestAutomation(
         code,
         note: usageQuotaPublicReason(quota.reason)
       }, { status });
+    }
+
+    // Per-tenant daily/monthly analysis limit. Redeliveries for one head share a slot.
+    let analysisLimit;
+    try {
+      analysisLimit = await reserveTenantAnalysisLimit({
+        tenantId: tenantGrant.grant?.tenantId ?? "",
+        key: canonicalAnalysisKey,
+        repeat: "idempotent"
+      });
+    } catch (error) {
+      if (!(error instanceof UsageQuotaStoreError)) throw error;
+      await recordWebhookAuditEvent("github_app_quota_unavailable", "failed", automation, context, {
+        tenantId: tenantGrant.grant?.tenantId,
+        statusCode: 503,
+        code: "usage_quota_unavailable"
+      });
+
+      return noStoreJson({
+        error: "Usage quota store is unavailable.",
+        code: "usage_quota_unavailable",
+        willAnalyze: false,
+        willComment: false
+      }, { status: 503 });
+    }
+
+    if (!analysisLimit.allowed) {
+      await recordWebhookAuditEvent("github_app_quota_blocked", "blocked", automation, context, {
+        tenantId: tenantGrant.grant?.tenantId,
+        statusCode: 200,
+        code: "github_app_tenant_analysis_limit"
+      });
+
+      return noStoreJson({
+        ok: true,
+        ignored: true,
+        dryRun: false,
+        event: safeWebhookString(context.event),
+        delivery: safeWebhookString(context.delivery),
+        action: context.action,
+        automationEnabled: true,
+        willAnalyze: false,
+        willComment: false,
+        code: "github_app_tenant_analysis_limit",
+        note: tenantAnalysisLimitMessage(analysisLimit, "en")
+      });
     }
   }
 

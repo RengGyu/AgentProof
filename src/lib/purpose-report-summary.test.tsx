@@ -3,6 +3,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createElement} from 'react';
 import {mkdtempSync,writeFileSync,readFileSync,readdirSync,statSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import type {PurposeReview} from './purpose-contract';
 import {attachReaderWriting,createPurposeReaderWriter,freezeReaderAnalysis,prepareWriter,projectSummaryWriter,readerWriterRejection} from './purpose-reader-writing';
 import {isPurposeReview} from './purpose-summary';
@@ -124,7 +125,7 @@ const dirs:string[]=[];afterEach(()=>{for(const d of dirs.splice(0))rmSync(d,{re
 it('summary lab: strips earlier reader layers, records one call with timing and a readable report, caps at four, keeps files owner-only',async()=>{
  const {createSummaryLab,baseAnalysis}=await import('../../scripts/reader-summary-lab');
  expect(()=>createSummaryLab(process.cwd()+'/x')).toThrow('lab_dir_outside_tmp');
- const dir=mkdtempSync('/private/tmp/summary-lab-test-');dirs.push(dir);const lab=createSummaryLab(dir),input=join(dir,'analysis.json');
+ const dir=mkdtempSync(join(tmpdir(),'summary-lab-test-'));dirs.push(dir);const lab=createSummaryLab(dir),input=join(dir,'analysis.json');
  const prior=structuredClone(analysis()) as any;prior.clauses[0].readerPresentation={version:1,title:null,changes:[{text:'Writer block',from:['change:0'],evidenceRefs:[r1]}],essentials:[]};prior.readerWriting={version:1,model:'deepseek-flash',effort:'high',wallMs:1,totalMs:2,input:1,output:1,reasoning:null};
  writeFileSync(input,JSON.stringify(prior));expect(baseAnalysis(prior)).toEqual(analysis());
  let t=0;const writer=vi.fn(async(review:PurposeReview)=>{t+=1500;const p=projectSummaryWriter(freezeReaderAnalysis(review),wire());if(p.status!=='ok')throw new Error('fixture');return {presentation:p,usage,wallMs:1500};});
@@ -156,7 +157,7 @@ it('keeps the public writer error codes and records a closed rejection reason wi
  for(const [body,reason,counts] of cases){const error=await call(body);expect(error.message).toBe('purpose_writer_invalid');const r=readerWriterRejection(error)!;expect(r).toMatchObject({reason,...counts});expect(JSON.stringify(r)).not.toMatch(/fixture_secret|xxxx|leading|verdict/);}
  const cannot=await call(JSON.stringify({status:'cannot_write',reason:'insufficient_description'}));expect(cannot.message).toBe('purpose_writer_cannot_write');expect(readerWriterRejection(cannot)).toEqual({reason:'cannot_write',cannotWrite:'insufficient_description'});
  // A rejected output is never turned into a stored summary.
- const {createSummaryLab}=await import('../../scripts/reader-summary-lab');const dir=mkdtempSync('/private/tmp/summary-lab-test-');dirs.push(dir);const input=join(dir,'analysis.json');writeFileSync(input,JSON.stringify(analysis()));
+ const {createSummaryLab}=await import('../../scripts/reader-summary-lab');const dir=mkdtempSync(join(tmpdir(),'summary-lab-test-'));dirs.push(dir);const input=join(dir,'analysis.json');writeFileSync(input,JSON.stringify(analysis()));
  const lab=createSummaryLab(dir),bad=await lab.run('reject',input,{writer:async(review:PurposeReview)=>{projectSummaryWriter(freezeReaderAnalysis(review),JSON.parse(v(w=>w.summary[0].text=LONG)));throw new Error('unreachable');}});
  expect(bad).toMatchObject({outcome:'failed',rejection:{reason:'schema',keyword:'maxLength',field:'text',blocks:1,maxTextChars:601},summary:null,savedHash:null});
  expect(readFileSync(join(dir,'summary-01-reject.json'),'utf8')).not.toContain(LONG);expect(readdirSync(dir)).not.toContain('summary-01-reject.txt');

@@ -103,8 +103,8 @@ describe("PR-to-Evidence producer and surfaces", () => {
       ];
       for (const [index, surface] of surfaces.entries()) {
         expect(surface).toContain("PR-to-Evidence Review");
-        // The full report also contains the collapsed, unchanged export preview.
-        if (index === 1) expect(surface).not.toContain("Linked issue requirement source");
+        // The on-screen surfaces no longer embed the PR comment preview; only the exports carry it.
+        if (index <= 1) expect(surface).not.toContain("Linked issue requirement source");
         else expect(surface).toContain("Linked issue requirement source");
         expect(surface).toContain(`blob/${HEAD}/src/reset.ts`);
         expect(surface).toContain(`blob/${BASE}/src/legacy.ts`);
@@ -239,7 +239,7 @@ describe("PR-to-Evidence producer and surfaces", () => {
     expect(html).not.toMatch(/unknown purpose|missing description|No original task text was provided|No approved verification contract|no assessable|Requirement Coverage|Requirement Proof Gaps|Agent Re-prompt/i);
     expect(html).toContain("FAILED");
     expect(html).toContain("Public GitHub metadata could not be fetched.");
-    expect(html).toContain("GitHub PR Comment");
+    expect(html).not.toContain("GitHub PR Comment");
   });
 
   it("preserves typed-contract UI even when the companion assessment is absent", () => {

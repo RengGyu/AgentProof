@@ -255,11 +255,6 @@ summary:focus-visible {
   font-weight: 650;
 }
 
-.credential-note {
-  margin: -2px 0 0;
-  line-height: 1.35;
-}
-
 .input-privacy-note {
   margin: -4px 0 0;
   line-height: 1.35;
@@ -830,20 +825,6 @@ code {
   border-radius: 7px;
   background: #101714;
   color: #eef7f0;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.comment-preview {
-  margin: 0;
-  overflow: auto;
-  max-height: 260px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: #fbfcfa;
-  color: var(--ink);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

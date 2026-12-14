@@ -11,20 +11,9 @@ describe("client token lifecycle privacy", () => {
     expect(source).not.toContain('githubToken:');
   });
 
-  it("clears the one-time PR comment token in the comment finally path", () => {
+  it("does not collect a pasted GitHub write token for PR comments", () => {
     const source = readFileSync(join(root, "src/components/ReportView.tsx"), "utf8");
-    const postGitHubComment = functionSource(source, "async function postGitHubComment");
-
-    expect(postGitHubComment).toMatch(/finally\s*{[\s\S]*setCommentToken\(""\)[\s\S]*setPostingComment\(false\)/);
+    expect(source).not.toContain("commentToken");
+    expect(source).not.toContain("/api/github/comment");
   });
 });
-
-function functionSource(source: string, marker: string): string {
-  const start = source.indexOf(marker);
-  expect(start).toBeGreaterThanOrEqual(0);
-
-  const nextFunction = source.indexOf("\n  return (", start);
-  expect(nextFunction).toBeGreaterThan(start);
-
-  return source.slice(start, nextFunction);
-}

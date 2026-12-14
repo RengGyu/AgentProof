@@ -33,7 +33,7 @@ export function verifyOpsRequest(request: Request, env = process.env): OpsAuthRe
   return { ok: true };
 }
 
-function constantTimeEquals(left: string | null, right: string): boolean {
+export function constantTimeEquals(left: string | null | undefined, right: string): boolean {
   if (!left) return false;
 
   const leftBuffer = Buffer.from(left);

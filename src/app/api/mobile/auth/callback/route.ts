@@ -2,6 +2,7 @@ import { ensureGitHubOwnerTenant, TenantAccountStoreError } from "@/lib/tenant-a
 import { TenantAuthError, TenantAuthStoreError } from "@/lib/tenant-auth";
 import { createMobileHandoff, MobileAuthStoreError } from "@/lib/mobile-auth";
 import { getGitHubOAuthConfig, GitHubOAuthError } from "@/lib/public-github-auth";
+import { constantTimeEquals } from "@/lib/ops-auth";
 import { openMobileOAuthCookie } from "../start/route";
 
 const DEEP_LINK = "agentproof://auth/callback";
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     const saved = openMobileOAuthCookie(request.headers.get("cookie"), config.secret);
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    if (!saved || !code || !state || state !== saved.state) return failure(headers);
+    if (!saved || !code || !state || !constantTimeEquals(state, saved.state)) return failure(headers);
     const callbackUrl = new URL("/api/mobile/auth/callback", url.origin).toString();
     const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, cache: "no-store",

@@ -6,6 +6,7 @@ import { createReviewMeasurements, measureReviewAsync, measureReviewSync, record
 import { buildPrEvidenceReview } from '@/lib/pr-evidence-review';
 import { resolveWorkspaceAccess, validWorkspaceMutation, type WorkspaceSource } from "./access";
 import { PaidBudgetError, withPaidAnalysis } from "@/lib/paid-budget";
+import { reserveTenantAnalysisLimit, tenantAnalysisLimitMessage, tenantAnalysisLimitUnavailableMessage, tenantAnalysisTargetKey } from "@/lib/usage-quota";
 import type { TenantAuthAccessResult } from "@/lib/tenant-auth";
 import { isPrivateAnalysisGrantCurrent, resolveGitHubAnalysisCredential } from "@/lib/github-analysis-access";
 import { readGitHubRepositoryPrivate } from "@/lib/github-repository-visibility";
@@ -147,6 +148,7 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
     let githubCredential: string | undefined;
     let workspaceIdentity: { tenantId: string; installationId: number; repositoryId: number; pullRequestNumber: number } | undefined;
     let privateGrant: { tenantId: string; repositoryFullName: string; installationId: number; repositoryId: number } | undefined;
+    let limitTenantId: string | undefined;
     if (publicPrUrl) {
       let access;
       try {
@@ -159,6 +161,7 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
       }
       if (!validWorkspaceMutation(request, source)) return csrfFailureResponse();
       if(access.tenantId)bindAnalysisDiagnosticTenant(access.tenantId);
+      limitTenantId = access.tenantId;
       const credential = await resolveGitHubAnalysisCredential({
         prUrl: publicPrUrl,
         tenantId: access.tenantId!,
@@ -200,6 +203,27 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
     const reportMeasurements = measurements ? { trace: measurements.trace, parentId: reportSpan } : undefined;
     if (publicPrUrl && input.repositoryPrivate === true && !privateGrant) {
       return jsonNoStore({ error: "Private repository analysis is off until its code-analysis notice is accepted.", code: "github_private_consent_required", hint: "Open repository settings and turn on AgentProof analysis." }, 409, timing);
+    }
+    // Per-tenant limit before any paid call. The key comes from the signed-in
+    // tenant and the collected PR version, never from client headers or body.
+    if (publicPrUrl) {
+      const target = parseGitHubPullUrl(publicPrUrl)!;
+      let limit;
+      try {
+        limit = await reserveTenantAnalysisLimit({
+          tenantId: limitTenantId ?? "",
+          key: tenantAnalysisTargetKey(`${target.owner}/${target.repo}`, target.number, input.sourceProvenance?.headSha),
+          repeat: "block"
+        });
+      } catch {
+        return jsonNoStore({ error: tenantAnalysisLimitUnavailableMessage(reportLanguage), code: "analysis_limit_unavailable" }, 503, timing);
+      }
+      if (!limit.allowed) {
+        return jsonNoStore({
+          error: tenantAnalysisLimitMessage(limit, reportLanguage),
+          code: limit.reason === "recently-requested" ? "analysis_recently_requested" : "analysis_limit_reached"
+        }, 429, timing);
+      }
     }
 
     analysisDiagnostic('input','success',()=>({hashes:{input:analysisHash(input),head:analysisHash(input.sourceProvenance?.headSha),base:analysisHash(input.sourceProvenance?.baseSha)},counts:{sources:input.changedFiles.length}}));

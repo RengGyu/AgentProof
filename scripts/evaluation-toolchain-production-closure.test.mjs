@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
@@ -48,7 +49,7 @@ const sutExternalImports = [
 
 describe("evaluation-toolchain-production-closure", () => {
   it("rebuilds the exact non-protected static closure deterministically", () => {
-    const root = mkdtempSync(join("/private/tmp", "agentproof-production-closure-"));
+    const root = mkdtempSync(join(tmpdir(), "agentproof-production-closure-"));
     try {
       for (const path of [
         ...toolingFiles,

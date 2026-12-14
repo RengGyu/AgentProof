@@ -52,7 +52,7 @@ describe("PublicGitHubEntry", () => {
     expect(html).toContain("Sample report · Fictional repository");
     expect(html.indexOf("Continue with GitHub")).toBeLessThan(html.indexOf("Sample report · Fictional repository"));
     const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
-    expect([...footer.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/privacy", "/account/delete"]);
+    expect([...footer.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/privacy", "/terms", "/account/delete"]);
     // Legal links are footer text, not bordered secondary buttons beside the sign-in.
     expect(html).not.toContain("dashboard-secondary-action");
     expect(renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "", onSignIn: async () => {} }))).not.toContain('role="status"');
@@ -104,7 +104,7 @@ describe("front door and first connection", () => {
     // The long scope/limits section is not on the home page.
     for (const removed of ["What a report covers", "Does not", "How it connects"]) expect(html).not.toContain(removed);
     expect(html).not.toMatch(/\/analyze|Analyze a public PR|customers|trusted by/i);
-    expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/", "/privacy"]);
+    expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m => m[1])).toEqual(["/", "/privacy", "/terms"]);
     expect(html.match(/aria-busy="false"/g)?.length).toBe(3);
   });
   it("shows only the real action for each first-connection stage", async () => {

@@ -81,6 +81,7 @@ export function PublicGitHubEntry({ previewDemoAvailable = false, storeReviewDem
       <span className="dashboard-brand-mark" aria-hidden="true"><DiffEvidenceMark size={22} /></span>
       <span>DiffEvidence</span>
       <Link href={{ pathname: '/privacy' }}>Privacy policy</Link>
+      <Link href={{ pathname: '/terms' }}>Terms of service</Link>
       {storeReviewDemoAvailable ? <Link href={{ pathname: '/review-demo' }}>View sample report</Link> : null}
       {signIn("front-footer-signin")}
     </footer>

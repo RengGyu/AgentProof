@@ -1,3 +1,5 @@
+// Repeats one PR many times; the tenant analysis limit has its own tests (usage-quota, tenant-analysis-limit).
+process.env.AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED = "true";
 import {POST as receiveClientDiagnostic} from './analysis-client-diagnostics';
 import {purposeRuntimeFetch} from '../test-support/purpose-runtime-fixture';
 import { createHash, generateKeyPairSync } from "node:crypto";

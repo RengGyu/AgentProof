@@ -1,3 +1,4 @@
+import { csrfFailureResponse, verifySameOriginMutationRequest } from "@/lib/csrf";
 import { noStoreJson } from "@/lib/http";
 import { redactSecrets } from "@/lib/redact";
 import { deleteSavedReport, getSavedReport, getSavedReportStoreStatus, SavedReportStoreError } from "@/lib/server-report-store";
@@ -38,6 +39,7 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
+  if (!verifySameOriginMutationRequest(request).ok) return csrfFailureResponse();
   const { id } = await context.params;
   let deleted;
   const tenantId = process.env.NODE_ENV === "production" ? await authorizedTenantId(request) : undefined;

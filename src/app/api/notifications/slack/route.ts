@@ -1,3 +1,4 @@
+import { constantTimeEquals } from "@/lib/ops-auth";
 import { noStoreJson, parseJsonSafely, utf8ByteLength } from "@/lib/http";
 import { validateRuntimeReportBoundary } from "@/lib/report-runtime-validation";
 import { redactSecrets } from "@/lib/redact";
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     throw error;
   }
 
-  if (request.headers.get("x-agentproof-notify-token") !== notifyToken) {
+  if (!constantTimeEquals(request.headers.get("x-agentproof-notify-token"), notifyToken)) {
     return noStoreJson({ error: "Invalid notification token." }, { status: 401 });
   }
 

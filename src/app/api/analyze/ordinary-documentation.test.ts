@@ -1,3 +1,5 @@
+// Repeats one PR many times; the tenant analysis limit has its own tests (usage-quota, tenant-analysis-limit).
+process.env.AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED = "true";
 // Downstream unit fixtures isolate budget; paid-budget*.test.ts checks the real boundary.
 vi.mock('@/lib/paid-budget', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/paid-budget')>(),

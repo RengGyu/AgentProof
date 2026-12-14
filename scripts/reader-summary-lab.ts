@@ -1,6 +1,7 @@
 /** Isolated report-level reader summary lab (not production): one summary-writer call on a stored analysis. Cap 4 calls, no retry. */
 import {chmodSync,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join,resolve,sep} from 'node:path';
+import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {attachReaderWriting,createPurposeReaderWriter,freezeReaderAnalysis,prepareWriter,readerWriterRejection} from '../src/lib/purpose-reader-writing';
 import {isPurposeReview} from '../src/lib/purpose-summary';
@@ -22,7 +23,7 @@ export function baseAnalysis(value:unknown):PurposeReview{
  return r;
 }
 export function createSummaryLab(dir:string=process.env.READER_SUMMARY_LAB_DIR??'/private/tmp/diffevidence-reader-summary-lab'){
- const root=resolve(dir);if(!root.startsWith('/private/tmp/'))throw new Error('lab_dir_outside_tmp');
+ const root=resolve(dir);if(!(root.startsWith('/private/tmp/')||root.startsWith(resolve(tmpdir())+sep)))throw new Error('lab_dir_outside_tmp');
  const write=(name:string,value:unknown)=>{mkdirSync(root,{recursive:true,mode:0o700});chmodSync(root,0o700);const p=join(root,name);writeFileSync(p,typeof value==='string'?value:JSON.stringify(value,null,1),{mode:0o600});chmodSync(p,0o600);};
  const ledger=():{n:number;case:string;outcome:string;wallMs:number}[]=>existsSync(join(root,'ledger.json'))?JSON.parse(readFileSync(join(root,'ledger.json'),'utf8')):[];
  /** deps.writer exists for no-network tests only. */

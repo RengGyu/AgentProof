@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { getControlPlaneSupabaseEnv } from "./control-plane-supabase";
 import { redactSecrets } from "./redact";
 
 export const DEFAULT_USAGE_RECORDS_TABLE = "agentproof_usage_records";
@@ -214,6 +215,237 @@ export async function reserveUsageQuota(
   }
 
   return reserveMemoryUsageQuota(input, limit, period);
+}
+
+export const TENANT_ANALYSIS_DAILY_LIMIT_DEFAULT = 10;
+export const TENANT_ANALYSIS_MONTHLY_LIMIT_DEFAULT = 50;
+export const TENANT_ANALYSIS_REPEAT_WINDOW_MINUTES_DEFAULT = 10;
+
+export type TenantAnalysisLimitReason = "daily-limit" | "monthly-limit" | "recently-requested";
+
+export interface TenantAnalysisLimitInput {
+  tenantId: string;
+  /** Server-derived target identity; never a client-supplied request id. */
+  key: string;
+  /** "block" refuses the same key inside the repeat window; "idempotent" lets redeliveries share one slot. */
+  repeat: "block" | "idempotent";
+  now?: Date;
+}
+
+export interface TenantAnalysisLimitDecision {
+  allowed: boolean;
+  enforced: boolean;
+  store: "memory" | "supabase" | "none";
+  reason?: TenantAnalysisLimitReason;
+  limit?: number;
+  retryAfterSeconds?: number;
+}
+
+interface UsageRecordReservation {
+  allowed: boolean;
+  duplicate: boolean;
+}
+
+/** Server-derived identity of one PR version, shared by every interactive analysis path. */
+export function tenantAnalysisTargetKey(repository: string | number, pullRequestNumber: number, headSha: string | undefined): string {
+  return `analysis-target:${String(repository).toLowerCase()}:${pullRequestNumber}:${(headSha ?? "unknown-head").toLowerCase()}`;
+}
+
+/**
+ * Per-tenant daily and monthly analysis limit, enforced before any paid call.
+ * It reuses the usage-record table and atomic reservation RPC of reserveUsageQuota:
+ * daily rows use a YYYY-MM-DD period and monthly rows share the YYYY-MM period.
+ */
+export async function reserveTenantAnalysisLimit(
+  input: TenantAnalysisLimitInput,
+  env = process.env
+): Promise<TenantAnalysisLimitDecision> {
+  if (truthy(env.AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED)) {
+    return { allowed: true, enforced: false, store: "none" };
+  }
+
+  const tenantId = normalizeTenantId(input.tenantId);
+  if (!tenantId || !input.key) {
+    throw new UsageQuotaStoreError("Tenant analysis limit requires a tenant and target.");
+  }
+
+  const settings = readTenantAnalysisLimitSettings(tenantId, env);
+  const now = input.now ?? new Date();
+  const windowMs = settings.repeatWindowMinutes * 60_000;
+  const bucket = Math.floor(now.getTime() / windowMs);
+  const key = input.repeat === "block"
+    ? `${input.key}:repeat:${settings.repeatWindowMinutes}:${bucket}`
+    : input.key;
+  const store = resolveTenantAnalysisLimitStore(env);
+  const reserve = (period: string, limit: number) => store.config
+    ? reserveSupabaseUsageRecord(store.config, tenantId, period, key, limit, now)
+    : reserveMemoryUsageRecord(tenantId, period, key, limit);
+  const storeName = store.config ? "supabase" : "memory";
+
+  const daily = await reserve(usageQuotaDay(now), settings.daily);
+  if (daily.duplicate && input.repeat === "block") {
+    return {
+      allowed: false,
+      enforced: true,
+      store: storeName,
+      reason: "recently-requested",
+      retryAfterSeconds: Math.max(1, Math.ceil(((bucket + 1) * windowMs - now.getTime()) / 1000))
+    };
+  }
+  if (!daily.allowed) {
+    const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    return {
+      allowed: false,
+      enforced: true,
+      store: storeName,
+      reason: "daily-limit",
+      limit: settings.daily,
+      retryAfterSeconds: Math.max(1, Math.ceil((nextDay - now.getTime()) / 1000))
+    };
+  }
+
+  const monthly = await reserve(usageQuotaPeriod(now), settings.monthly);
+  if (!monthly.allowed) {
+    return { allowed: false, enforced: true, store: storeName, reason: "monthly-limit", limit: settings.monthly };
+  }
+
+  return { allowed: true, enforced: true, store: storeName };
+}
+
+/** Closed public text for a refused analysis; no tenant, repository, usage count or store detail. */
+export function tenantAnalysisLimitMessage(
+  decision: Pick<TenantAnalysisLimitDecision, "reason" | "limit" | "retryAfterSeconds">,
+  language: "en" | "ko"
+): string {
+  const minutes = Math.max(1, Math.ceil((decision.retryAfterSeconds ?? 60) / 60));
+  const limit = decision.limit ?? 0;
+  if (decision.reason === "recently-requested") {
+    return language === "ko"
+      ? `같은 PR 버전의 분석을 방금 요청했습니다. 약 ${minutes}분 뒤에 다시 시도하세요. 기존 보고서는 그대로 볼 수 있습니다.`
+      : `This PR version was just submitted for analysis. Try again in about ${minutes} min. Existing reports remain available.`;
+  }
+  if (decision.reason === "daily-limit") {
+    return language === "ko"
+      ? `오늘 분석 한도(${limit}회)에 도달했습니다. 한도는 UTC 0시(한국 오전 9시)에 초기화됩니다. 기존 보고서는 그대로 볼 수 있습니다.`
+      : `Your account reached today's analysis limit (${limit}). It resets at 00:00 UTC. Existing reports remain available.`;
+  }
+  if (decision.reason === "monthly-limit") {
+    return language === "ko"
+      ? `이번 달 분석 한도(${limit}회)에 도달했습니다. 기존 보고서는 그대로 볼 수 있습니다.`
+      : `Your account reached this month's analysis limit (${limit}). Existing reports remain available.`;
+  }
+  return tenantAnalysisLimitUnavailableMessage(language);
+}
+
+export function tenantAnalysisLimitUnavailableMessage(language: "en" | "ko"): string {
+  return language === "ko"
+    ? "분석 한도를 확인하지 못해 분석을 시작하지 않았습니다. 잠시 후 다시 시도하세요."
+    : "Analysis limits could not be checked, so no analysis was started. Try again shortly.";
+}
+
+function readTenantAnalysisLimitSettings(tenantId: string, env: NodeJS.ProcessEnv) {
+  const daily = envLimit(env.AGENTPROOF_TENANT_ANALYSIS_DAILY_LIMIT, TENANT_ANALYSIS_DAILY_LIMIT_DEFAULT, 0, 1_000_000);
+  let monthly = envLimit(env.AGENTPROOF_TENANT_ANALYSIS_MONTHLY_LIMIT, TENANT_ANALYSIS_MONTHLY_LIMIT_DEFAULT, 0, 1_000_000);
+  const repeatWindowMinutes = envLimit(
+    env.AGENTPROOF_TENANT_ANALYSIS_REPEAT_WINDOW_MINUTES,
+    TENANT_ANALYSIS_REPEAT_WINDOW_MINUTES_DEFAULT,
+    1,
+    1440
+  );
+
+  if (truthy(env.AGENTPROOF_USAGE_QUOTA_ENFORCEMENT_ENABLED)) {
+    const limits = readUsageQuotaLimits(env);
+    if (!limits) throw new UsageQuotaStoreError("Usage quota configuration is invalid.");
+    // A plan-specific monthly quota replaces the default for that tenant.
+    const planned = limits.find((item) => item.tenantId === tenantId && item.enabled);
+    if (planned) monthly = planned.monthlyAnalysisLimit;
+  }
+
+  return { daily, monthly, repeatWindowMinutes };
+}
+
+function envLimit(raw: string | undefined, fallback: number, min: number, max: number): number {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new UsageQuotaStoreError("Tenant analysis limit configuration is invalid.");
+  }
+  return value;
+}
+
+function resolveTenantAnalysisLimitStore(env: NodeJS.ProcessEnv): { config: UsageQuotaStoreConfig | null } {
+  const usageConfig = getUsageQuotaStoreConfig(env);
+  if (usageConfig) return { config: usageConfig };
+
+  const shared = getControlPlaneSupabaseEnv(env);
+  if (shared.url && shared.serviceRoleKey) {
+    return {
+      config: {
+        url: trimTrailingSlash(shared.url),
+        serviceRoleKey: shared.serviceRoleKey,
+        recordsTable: env.AGENTPROOF_USAGE_RECORDS_TABLE || DEFAULT_USAGE_RECORDS_TABLE,
+        reservationRpc: env.AGENTPROOF_USAGE_RESERVATION_RPC || DEFAULT_USAGE_RESERVATION_RPC
+      }
+    };
+  }
+
+  // Process memory cannot bound cost across serverless instances.
+  if (env.NODE_ENV === "production") {
+    throw new UsageQuotaStoreError("Tenant analysis limit durable store is not configured.");
+  }
+
+  return { config: null };
+}
+
+function reserveMemoryUsageRecord(tenantId: string, period: string, key: string, limit: number): UsageRecordReservation {
+  const hash = hashQuotaKey(key);
+  const storeKey = `${tenantId}:${period}:github_app_analysis`;
+  const records = usageQuotaMemoryStore().get(storeKey) ?? new Set<string>();
+  usageQuotaMemoryStore().set(storeKey, records);
+
+  if (records.has(hash)) return { allowed: true, duplicate: true };
+  if (records.size >= limit) return { allowed: false, duplicate: false };
+  records.add(hash);
+  return { allowed: true, duplicate: false };
+}
+
+async function reserveSupabaseUsageRecord(
+  config: UsageQuotaStoreConfig,
+  tenantId: string,
+  period: string,
+  key: string,
+  limit: number,
+  now: Date
+): Promise<UsageRecordReservation> {
+  const feature: UsageQuotaFeature = "github_app_analysis";
+  const idempotencyHash = hashQuotaKey(key);
+  const response = await supabaseUsageRpcFetch(config, {
+    p_id: usageRecordId(tenantId, period, feature, idempotencyHash),
+    p_tenant_id: tenantId,
+    p_period: period,
+    p_feature: feature,
+    p_idempotency_key_hash: idempotencyHash,
+    p_limit: limit,
+    p_created_at: now.toISOString(),
+    p_records_table: config.recordsTable
+  });
+
+  if (!response.ok) {
+    throw new UsageQuotaStoreError(`Tenant analysis limit reservation failed with status ${response.status}.`);
+  }
+
+  const result = await parseSupabaseUsageQuotaRpcResult(response);
+  if (normalizeUsageCount(result.used) === null) {
+    throw new UsageQuotaStoreError("Tenant analysis limit reservation returned invalid usage count.");
+  }
+  if (result.allowed === true) return { allowed: true, duplicate: result.duplicate === true };
+  if (result.reason === "quota-exceeded") return { allowed: false, duplicate: false };
+
+  throw new UsageQuotaStoreError("Tenant analysis limit reservation returned invalid result.");
+}
+
+function usageQuotaDay(now: Date): string {
+  return `${usageQuotaPeriod(now)}-${String(now.getUTCDate()).padStart(2, "0")}`;
 }
 
 export function readUsageQuotaLimits(env = process.env): UsageQuotaLimit[] | null {

@@ -1,3 +1,5 @@
+// Repeats one PR many times; the tenant analysis limit has its own tests (usage-quota, tenant-analysis-limit).
+process.env.AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED = "true";
 // Downstream unit fixtures isolate budget; paid-budget*.test.ts checks the real boundary.
 vi.mock('@/lib/paid-budget', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/paid-budget')>(),
@@ -1968,6 +1970,71 @@ describe("POST /api/github/webhook", () => {
     });
     expectAuditEventIsSummaryOnly(audit[0]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks a tenant over its daily analysis limit before idempotency or token fetch", async () => {
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "secret");
+    vi.stubEnv("AGENTPROOF_TENANT_CONTROL_PLANE_ENABLED", "true");
+    vi.stubEnv("AGENTPROOF_GITHUB_APP_AUTOMATION_ENABLED", "true");
+    vi.stubEnv("AGENTPROOF_TENANT_REPOSITORY_GRANTS", tenantGrantJson());
+    vi.stubEnv("AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED", "");
+    vi.stubEnv("AGENTPROOF_TENANT_ANALYSIS_DAILY_LIMIT", "0");
+    vi.stubEnv("GITHUB_APP_ID", "123");
+    vi.stubEnv("GITHUB_PRIVATE_KEY", testPrivateKey());
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const response = await POST(signedRequest(JSON.stringify(automationPayload()), {
+        event: "pull_request", delivery: "delivery-tenant-analysis-limit", secret: "secret"
+      }));
+      const json = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(json).toMatchObject({ ok: true, ignored: true, code: "github_app_tenant_analysis_limit", willAnalyze: false, willComment: false });
+      expect(JSON.stringify(json)).not.toContain("tenant_test");
+      expect(getAuditEventsForTests()[0]).toMatchObject({ action: "github_app_quota_blocked", result: "blocked", metadata: { code: "github_app_tenant_analysis_limit" } });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      clearUsageQuotaForTests();
+    }
+  });
+
+  it("dedupes a signed body replayed with a new delivery id, but accepts a different action", async () => {
+    vi.stubEnv("GITHUB_WEBHOOK_SECRET", "secret");
+    vi.stubEnv("AGENTPROOF_GITHUB_APP_AUTOMATION_ENABLED", "true");
+    vi.stubEnv("AGENTPROOF_ANALYSIS_JOB_QUEUE_ENABLED", "true");
+    vi.stubEnv("AGENTPROOF_ANALYSIS_JOBS_SUPABASE_URL", "https://agentproof-test.supabase.co");
+    vi.stubEnv("AGENTPROOF_ANALYSIS_JOBS_SUPABASE_SERVICE_ROLE_KEY", "service-role-secret");
+    vi.stubEnv("AGENTPROOF_TENANT_CONTROL_PLANE_ENABLED", "true");
+    vi.stubEnv("AGENTPROOF_TENANT_GRANTS_ALLOW_MEMORY", "true");
+    vi.stubEnv("GITHUB_APP_ID", "123");
+    vi.stubEnv("GITHUB_PRIVATE_KEY", testPrivateKey());
+    await createTenantRepositoryGrant({
+      tenantId: "tenant_test", installationId: 321, repositoryId: 100,
+      repositoryFullName: "RengGyu/AgentProof"
+    });
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const { job_payload } = JSON.parse(String(init?.body));
+      return Response.json([{ ...job_payload, status: "queued" }]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const opened = JSON.stringify(automationPayload());
+
+    const first = await POST(signedRequest(opened, { event: "pull_request", delivery: "123e4567-e89b-12d3-a456-426614174501", secret: "secret" }));
+    expect(first.status).toBe(202);
+    expect(await first.json()).not.toHaveProperty("duplicate");
+
+    const replay = await POST(signedRequest(opened, { event: "pull_request", delivery: "123e4567-e89b-12d3-a456-426614174502", secret: "secret" }));
+    expect(await replay.json()).toMatchObject({ duplicate: true, willAnalyze: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const synchronize = await POST(signedRequest(JSON.stringify(automationPayload({ action: "synchronize" })), {
+      event: "pull_request", delivery: "123e4567-e89b-12d3-a456-426614174503", secret: "secret"
+    }));
+    expect(synchronize.status).toBe(202);
+    expect(await synchronize.json()).not.toHaveProperty("duplicate");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("blocks Slack summary side effects before token fetch when the webhook is missing or invalid", async () => {

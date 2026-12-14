@@ -20,6 +20,7 @@ export function WorkspaceSignIn({ message, onSignIn, pending = false, onReviewDe
       <nav aria-label="About DiffEvidence">
         {onReviewDemo ? <button type="button" onClick={onReviewDemo}>View sample report</button> : null}
         {onPrivacy ? <button type="button" onClick={onPrivacy}>Privacy policy</button> : <a href="/privacy">Privacy policy</a>}
+        {onPrivacy ? null : <a href="/terms">Terms of service</a>}
         <a href="/account/delete">Delete account</a>
       </nav>
     </footer>

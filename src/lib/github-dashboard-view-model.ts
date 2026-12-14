@@ -227,6 +227,9 @@ const ANALYSIS_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   soft_stop: "The paid analysis limit has been reached. Wait before starting another analysis.",
   hard_pause: "Paid analysis is temporarily paused. Existing saved reports remain available.",
   duplicate: "Analysis is already in progress. Check saved reports before starting another.",
+  analysis_limit_reached: "Your account reached its analysis limit. Existing saved reports remain available.",
+  analysis_recently_requested: "This PR version was just submitted for analysis. Wait a few minutes before trying again.",
+  analysis_limit_unavailable: "Analysis limits could not be checked, so no analysis was started. Try again shortly.",
   workspace_session_changed: "Sign in again before generating a saved report."
 };
 const ANALYSIS_FAILURE_DEFAULT = "Analysis did not finish. Existing saved reports remain available.";

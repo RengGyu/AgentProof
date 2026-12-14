@@ -322,6 +322,16 @@ describe("github app helpers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("refuses the in-memory webhook idempotency fallback in production", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const env = { NODE_ENV: "production" } as unknown as NodeJS.ProcessEnv;
+
+    await expect(reserveGitHubWebhookDelivery(webhookDeliveryInput(), 1_000, env))
+      .rejects.toThrow("durable store is not configured");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("counts tenant-mapped in-memory webhook deliveries without exposing keys", async () => {
     markGitHubWebhookDelivery("tenant-a-delivery-one", 1_000, "tenant_a");
     markGitHubWebhookDelivery("tenant-a-delivery-two", 1_001, "tenant_a");

@@ -5,7 +5,10 @@ import {
   readUsageQuotaPlanCapabilities,
   readUsageQuotaLimits,
   readUsageQuotaStatus,
+  reserveTenantAnalysisLimit,
   reserveUsageQuota,
+  tenantAnalysisLimitMessage,
+  tenantAnalysisTargetKey,
   usageQuotaPublicReason,
   UsageQuotaStoreError
 } from "./usage-quota";
@@ -395,6 +398,120 @@ describe("usage quota", () => {
       feature: "github_app_analysis",
       idempotencyKey: "first"
     }, env)).rejects.toThrow(UsageQuotaStoreError);
+  });
+});
+
+describe("tenant analysis limit", () => {
+  const originalFetch = global.fetch;
+  const testEnv = (values: Record<string, string> = {}) => ({ NODE_ENV: "test", ...values }) as unknown as NodeJS.ProcessEnv;
+  const at = (iso: string) => new Date(iso);
+  const target = (head: string) => tenantAnalysisTargetKey("acme/repo", 7, head);
+
+  afterEach(() => {
+    clearUsageQuotaForTests();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    global.fetch = originalFetch;
+  });
+
+  it("refuses the same PR version inside the repeat window and allows it after", async () => {
+    const env = testEnv();
+    const first = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block", now: at("2026-12-14T10:01:00Z") }, env);
+    const repeat = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block", now: at("2026-12-14T10:05:00Z") }, env);
+    const otherTenant = await reserveTenantAnalysisLimit({ tenantId: "tenant_b", key: target("a".repeat(40)), repeat: "block", now: at("2026-12-14T10:05:00Z") }, env);
+    const later = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block", now: at("2026-12-14T10:11:00Z") }, env);
+
+    expect(first).toMatchObject({ allowed: true, enforced: true, store: "memory" });
+    expect(repeat).toMatchObject({ allowed: false, reason: "recently-requested", retryAfterSeconds: 300 });
+    expect(otherTenant.allowed).toBe(true);
+    expect(later.allowed).toBe(true);
+  });
+
+  it("enforces the default daily limit per tenant and resets on the next UTC day", async () => {
+    const env = testEnv();
+    for (let index = 0; index < 10; index += 1) {
+      await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target(String(index).padStart(40, "0")), repeat: "block", now: at("2026-12-14T23:00:00Z") }, env))
+        .resolves.toMatchObject({ allowed: true });
+    }
+    const blocked = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("f".repeat(40)), repeat: "block", now: at("2026-12-14T23:00:00Z") }, env);
+    const nextDay = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("f".repeat(40)), repeat: "block", now: at("2026-12-15T00:00:01Z") }, env);
+
+    expect(blocked).toMatchObject({ allowed: false, reason: "daily-limit", limit: 10, retryAfterSeconds: 3600 });
+    expect(nextDay.allowed).toBe(true);
+  });
+
+  it("enforces the monthly limit across days, with a plan quota replacing the default", async () => {
+    const env = testEnv({ AGENTPROOF_TENANT_ANALYSIS_MONTHLY_LIMIT: "2" });
+    await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("1".repeat(40)), repeat: "block", now: at("2026-12-01T00:00:00Z") }, env);
+    await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("2".repeat(40)), repeat: "block", now: at("2026-12-02T00:00:00Z") }, env);
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("3".repeat(40)), repeat: "block", now: at("2026-12-03T00:00:00Z") }, env))
+      .resolves.toMatchObject({ allowed: false, reason: "monthly-limit", limit: 2 });
+
+    const planned = { ...quotaEnv({ monthlyAnalysisLimit: 3 }), NODE_ENV: "test", AGENTPROOF_TENANT_ANALYSIS_MONTHLY_LIMIT: "2" } as unknown as NodeJS.ProcessEnv;
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("4".repeat(40)), repeat: "block", now: at("2026-12-03T00:00:00Z") }, planned))
+      .resolves.toMatchObject({ allowed: true });
+  });
+
+  it("lets webhook redeliveries for one head share a single slot", async () => {
+    const env = testEnv({ AGENTPROOF_TENANT_ANALYSIS_DAILY_LIMIT: "1" });
+    const key = "tenant_a:321:100:7:" + "a".repeat(40);
+    const now = at("2026-12-14T10:00:00Z");
+
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key, repeat: "idempotent", now }, env)).resolves.toMatchObject({ allowed: true });
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key, repeat: "idempotent", now }, env)).resolves.toMatchObject({ allowed: true });
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: key + "b", repeat: "idempotent", now }, env))
+      .resolves.toMatchObject({ allowed: false, reason: "daily-limit" });
+  });
+
+  it("fails closed without a durable store in production and for invalid settings", async () => {
+    const input = { tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block" as const };
+    await expect(reserveTenantAnalysisLimit(input, { NODE_ENV: "production" } as unknown as NodeJS.ProcessEnv)).rejects.toBeInstanceOf(UsageQuotaStoreError);
+    await expect(reserveTenantAnalysisLimit(input, testEnv({ AGENTPROOF_TENANT_ANALYSIS_DAILY_LIMIT: "ten" }))).rejects.toBeInstanceOf(UsageQuotaStoreError);
+    await expect(reserveTenantAnalysisLimit({ ...input, tenantId: "" }, testEnv())).rejects.toBeInstanceOf(UsageQuotaStoreError);
+    await expect(reserveTenantAnalysisLimit(input, { NODE_ENV: "production", AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED: "true" } as unknown as NodeJS.ProcessEnv))
+      .resolves.toEqual({ allowed: true, enforced: false, store: "none" });
+  });
+
+  it("reserves daily then monthly rows through the existing usage RPC on the shared Supabase store", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      expect(String(url)).toBe("https://control.supabase.co/rest/v1/rpc/agentproof_reserve_usage_quota");
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      return Response.json(body.p_period.length === 10
+        ? { allowed: true, duplicate: false, used: 1 }
+        : { allowed: false, reason: "quota-exceeded", used: 50 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const env = { NODE_ENV: "production", SUPABASE_URL: "https://control.supabase.co/", SUPABASE_SERVICE_ROLE_KEY: "service-role-secret" } as unknown as NodeJS.ProcessEnv;
+
+    const decision = await reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block", now: at("2026-12-14T10:00:00Z") }, env);
+
+    expect(decision).toMatchObject({ allowed: false, store: "supabase", reason: "monthly-limit", limit: 50 });
+    expect(bodies.map((body) => [body.p_period, body.p_limit, body.p_feature, body.p_records_table])).toEqual([
+      ["2026-12-14", 10, "github_app_analysis", "agentproof_usage_records"],
+      ["2026-12", 50, "github_app_analysis", "agentproof_usage_records"]
+    ]);
+    expect(bodies[0].p_idempotency_key_hash).toBe(bodies[1].p_idempotency_key_hash);
+    expect(JSON.stringify(bodies)).not.toContain("acme/repo");
+  });
+
+  it("refuses a repeat reported by the durable store and fails closed on store errors", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ allowed: true, duplicate: true, used: 3 })));
+    const env = { SUPABASE_URL: "https://control.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "key" } as unknown as NodeJS.ProcessEnv;
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block" }, env))
+      .resolves.toMatchObject({ allowed: false, reason: "recently-requested" });
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("missing", { status: 404 })));
+    await expect(reserveTenantAnalysisLimit({ tenantId: "tenant_a", key: target("a".repeat(40)), repeat: "block" }, env))
+      .rejects.toBeInstanceOf(UsageQuotaStoreError);
+  });
+
+  it("renders closed ko/en messages without tenant or repository details", () => {
+    expect(tenantAnalysisLimitMessage({ reason: "daily-limit", limit: 10 }, "ko")).toContain("오늘 분석 한도(10회)");
+    expect(tenantAnalysisLimitMessage({ reason: "monthly-limit", limit: 50 }, "en")).toContain("this month's analysis limit (50)");
+    expect(tenantAnalysisLimitMessage({ reason: "recently-requested", retryAfterSeconds: 61 }, "en")).toContain("about 2 min");
+    expect(tenantAnalysisLimitMessage({ reason: "recently-requested", retryAfterSeconds: 61 }, "ko")).toContain("약 2분");
   });
 });
 

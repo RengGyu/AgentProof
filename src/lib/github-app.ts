@@ -504,6 +504,10 @@ export async function reserveGitHubWebhookDelivery(
   const config = getSupabaseWebhookDeliveryConfig(env);
 
   if (!config) {
+    // Per-instance memory cannot stop a replay that lands on another instance.
+    if (env.NODE_ENV === "production") {
+      throw new GitHubWebhookIdempotencyError("GitHub webhook idempotency durable store is not configured.");
+    }
     return {
       accepted: markGitHubWebhookDelivery(input.key, now, input.tenantId),
       store: "memory",

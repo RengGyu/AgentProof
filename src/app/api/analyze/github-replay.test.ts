@@ -1,3 +1,5 @@
+// Repeats one PR many times; the tenant analysis limit has its own tests (usage-quota, tenant-analysis-limit).
+process.env.AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED = "true";
 import { readFileSync } from "fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VerificationReportV2 } from "@/lib/types";

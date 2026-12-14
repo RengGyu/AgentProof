@@ -1,6 +1,7 @@
 import {it,expect,vi,afterEach} from 'vitest';
 import {mkdtempSync,writeFileSync,statSync,existsSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import * as contract from '../purpose-contract';
 import {compilePurposeSpec,buildPurposeSources} from '../purpose-spec';
 // Opt-in isolated v3 lab. Paid steps run only with V3_LAB_STEP; everything else here is no-network.
@@ -38,7 +39,7 @@ const dirs:string[]=[];
 afterEach(()=>{vi.useRealTimers();for(const d of dirs.splice(0))rmSync(d,{recursive:true,force:true});});
 async function lab(cases=['pr-a']){
  const {createV3Lab}=await import('../../../scripts/v3-final-lab');
- const dir=mkdtempSync('/private/tmp/v3-lab-test-');dirs.push(dir);const l=createV3Lab(dir);
+ const dir=mkdtempSync(join(tmpdir(),'v3-lab-test-'));dirs.push(dir);const l=createV3Lab(dir);
  for(const c of cases){writeFileSync(l.factsPath(c),'facts');writeFileSync(l.packetPath(c),JSON.stringify({case:c,url:input.url,headSha:head,repositoryPrivate:false,repositoryId:null,request}),{mode:0o600});}
  return l;
 }
