@@ -44,7 +44,7 @@ export async function POST(request: Request, source: WorkspaceSource = 'web') {
         const key = request.headers.get('x-agentproof-analysis-key');
         if (!pr || !uuid(key))
             return noStoreJson({ error: 'A valid PR URL and request identifier are required.' }, { status: 400 });
-        const credential = await resolveGitHubAnalysisCredential({ prUrl, tenantId: access.tenantId, memberId: access.memberId, cookieHeader: request.headers.get('cookie'), requireSave: true });
+        const credential = await resolveGitHubAnalysisCredential({ prUrl, tenantId: access.tenantId, memberId: access.memberId, cookieHeader: request.headers.get('cookie'), requireSave: true, source });
         if (!credential.ok)
             return noStoreJson({ error: credential.error, code: credential.code }, { status: credential.status });
         if (credential.kind !== 'installation' || !credential.installationId || !credential.repositoryId)

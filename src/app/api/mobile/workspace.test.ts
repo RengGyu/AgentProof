@@ -7,6 +7,8 @@ import { GET as activity } from './activity/route';
 import { GET as pullRequests } from './pull-requests/route';
 import { PATCH as settings } from './repository-settings/route';
 import { PATCH as webSettings } from '../tenants/repositories/route';
+import { POST as analyze } from './analyze/route';
+import { POST as dashboardAnalyze } from './dashboard-analyze/route';
 vi.mock('@/lib/github-installations',async original=>({...await original<typeof import('@/lib/github-installations')>(),listTenantGitHubInstallationStatuses:async()=>[{installationId:321,status:'active'}]}));
 vi.mock('@/lib/github-app',()=>({createGitHubInstallationAccessToken:async()=> 'installation-credential'}));
 let token:string;
@@ -49,4 +51,13 @@ it('persists the same en/ko report setting and rejects an unsupported locale thr
  expect((await (await repositories(request('repositories'))).json()).repositories[0].reportLanguage).toBe('ko');
  expect((await settings(request('repository-settings','PATCH',{...body,settings:{reportLanguage:'ja'}}))).status).toBe(422);
  expect((await (await repositories(request('repositories'))).json()).repositories[0].reportLanguage).toBe('ko');
+});
+it('answers an unconnected repository with a connect step, not a sign-in 401, on both native analysis routes',async()=>{
+ const prUrl='https://github.com/Stranger/repo/pull/7';
+ for(const [route,path] of [[analyze,'analyze'],[dashboardAnalyze,'dashboard-analyze']] as const){
+  const response=await route(request(path,'POST',{prUrl},{'x-agentproof-analysis-key':crypto.randomUUID()}));
+  expect(response.status).toBe(409);expect(await response.json()).toMatchObject({code:'github_install_required'});
+ }
+ expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+ expect((await repositories(request('repositories'))).status).toBe(200);
 });

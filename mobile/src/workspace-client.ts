@@ -16,6 +16,13 @@ const routes: Record<string, { path: string; methods: string[] }> = {
   '/api/analyze': {path:'/api/mobile/analyze',methods:['POST']},
   '/api/mobile/account/deletion': {path:'/api/mobile/account/deletion',methods:['GET','POST']}
 };
+/** A 401 about GitHub access to one repository leaves the app sign-in valid; only other 401s end it. */
+const GITHUB_ACCESS_CODES = new Set(['github_reauth_required']);
+export function endsNativeSession(status: number, data: unknown): boolean {
+  if(status!==401)return false;
+  const code=data&&typeof data==='object'?(data as {code?: unknown}).code:undefined;
+  return !(typeof code==='string'&&GITHUB_ACCESS_CODES.has(code));
+}
 function memoryStorage(): Storage {
   const data = new Map<string,string>();
   return {get length(){return data.size;},getItem:key=>data.get(key)??null,setItem:(key,value)=>{data.set(key,value);},removeItem:key=>{data.delete(key);},clear:()=>data.clear(),key:index=>[...data.keys()][index]??null};
@@ -54,7 +61,7 @@ export function createNativeWorkspaceClient(options: Options): { runtime: Worksp
       });
       if(init.signal?.aborted)throw new DOMException('Aborted','AbortError');
       if(!logout && (token!==session || epoch!==requestEpoch))throw new Error('Session ended');
-      if(response.status===401){close();options.onExpired('expired');}
+      if(endsNativeSession(response.status,response.data)){close();options.onExpired('expired');}
       if(pathname==='/api/mobile/account/deletion' && ['pending','completed'].includes(String((response.data as {status?: unknown})?.status))){deleting=true;epoch++;storage.clear();launchStorage.clear();}
       return new Response(response.status===204?null:JSON.stringify(response.data),{status:response.status,headers:{'Content-Type':'application/json'}});
     }

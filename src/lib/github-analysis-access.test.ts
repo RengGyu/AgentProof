@@ -145,6 +145,15 @@ describe("GitHub PR analysis credential routing", () => {
     expect(result).toMatchObject({ ok: false, code: "github_reauth_required", status: 401 });
   });
 
+  it("asks the native app to connect an unconnected repository instead of re-signing in", async () => {
+    const fetchGitHub = vi.fn();
+    const result = await resolveGitHubAnalysisCredential({ prUrl, tenantId, memberId: "github:123", source: "mobile", dependencies: {
+      listGrants: async () => [], listStatuses: async () => [], issueToken: vi.fn(), readOAuth: () => ({ status: "reauth" }), fetchGitHub
+    } });
+    expect(result).toMatchObject({ ok: false, status: 409, code: "github_install_required" });
+    expect(fetchGitHub).not.toHaveBeenCalled();
+  });
+
   it("denies another account's private repository and never falls back to an anonymous read", async () => {
     const fetchGitHub = vi.fn()
       .mockResolvedValueOnce(json({ id: 456, login: "owner", type: "User" }))
