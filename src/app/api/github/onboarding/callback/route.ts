@@ -25,10 +25,10 @@ export async function GET(request: Request) {
   const setupAction = normalizeSetupAction(url.searchParams.get("setup_action"));
 
   if (!installationId || !setupAction) {
-    return noStoreJson({
+    return terminalFailure(request, "invalid", {
       error: "GitHub App callback is missing installation metadata.",
       code: "github_onboarding_callback_invalid"
-    }, { status: 422, headers: terminalCookieHeaders() });
+    }, 422);
   }
 
   try {
@@ -45,10 +45,10 @@ export async function GET(request: Request) {
         appId: normalizeInstallationId(process.env.GITHUB_APP_ID) ?? 0,
         installationId
       }, oauthConfig)) {
-        return noStoreJson({
+        return terminalFailure(request, "denied", {
           error: "GitHub account cannot access this App installation.",
           code: "github_installation_access_denied"
-        }, { status: 403, headers: terminalCookieHeaders() });
+        }, 403);
       }
       {
         const activation = await activateVerifiedGitHubInstallation({
@@ -73,21 +73,9 @@ export async function GET(request: Request) {
       installationId
     });
     if (prefersBrowserRedirect(request)) {
-      const redirectUrl = new URL("/tenant", request.url);
-      redirectUrl.searchParams.set("githubApp", "pending");
-      // A URL fragment stays client-side. The one-time operator code is not
-      // sent to the server or included in referrers/logs.
-      redirectUrl.hash = `operatorRequestCode=${encodeURIComponent(claim.operatorRequestCode)}`;
-
-      return new Response(null, {
-        status: 303,
-        headers: {
-          Location: redirectUrl.toString(),
-          "Set-Cookie": claim.claimCookie,
-          "Cache-Control": "private, no-store",
-          "Referrer-Policy": "no-referrer"
-        }
-      });
+      // Browsers land on the normal workspace with a plain result. The one-time
+      // operator code stays in the JSON response for operator tooling only.
+      return dashboardResultRedirect(request, "pending", claim.claimCookie);
     }
 
     return noStoreJson({
@@ -103,31 +91,31 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof GitHubInstallationStoreError) {
-      return noStoreJson({
+      return terminalFailure(request, "unavailable", {
         error: "GitHub App installation metadata store is unavailable.",
         code: "github_installation_metadata_store_unavailable"
-      }, { status: 503, headers: terminalCookieHeaders() });
+      }, 503);
     }
 
     if (error instanceof GitHubOnboardingStoreError) {
-      return noStoreJson({
+      return terminalFailure(request, "unavailable", {
         error: "GitHub App onboarding state store is unavailable.",
         code: "github_onboarding_state_store_unavailable"
-      }, { status: 503, headers: terminalCookieHeaders() });
+      }, 503);
     }
 
     if (error instanceof GitHubInstallationClaimStoreError) {
-      return noStoreJson({
+      return terminalFailure(request, "unavailable", {
         error: "GitHub App installation approval storage is unavailable.",
         code: "github_installation_claim_store_unavailable"
-      }, { status: 503, headers: terminalCookieHeaders() });
+      }, 503);
     }
 
     if (error instanceof GitHubOnboardingError) {
-      return noStoreJson({
+      return terminalFailure(request, "expired", {
         error: "GitHub App onboarding state is invalid or expired.",
         code: "github_onboarding_state_invalid"
-      }, { status: 401, headers: terminalCookieHeaders() });
+      }, 401);
     }
 
     throw error;
@@ -236,6 +224,23 @@ async function publicSessionIdentity(
 
 function normalizeSetupAction(value: string | null): "install" | "update" | null {
   return value === "install" || value === "update" ? value : null;
+}
+
+/** Plain post-install results the workspace dashboard explains; see githubAppSetupResultMessage. */
+type GitHubAppSetupResult = "pending" | "invalid" | "denied" | "expired" | "unavailable";
+
+/** Browser navigations get the workspace with a plain result instead of a raw JSON error page. */
+function terminalFailure(request: Request, result: Exclude<GitHubAppSetupResult, "pending">, body: { error: string; code: string }, status: number): Response {
+  if (prefersBrowserRedirect(request)) return dashboardResultRedirect(request, result, clearGitHubOAuthInstallCookie());
+  return noStoreJson(body, { status, headers: terminalCookieHeaders() });
+}
+
+function dashboardResultRedirect(request: Request, result: GitHubAppSetupResult, ...cookies: string[]): Response {
+  const redirectUrl = new URL("/dashboard", request.url);
+  redirectUrl.searchParams.set("githubApp", result);
+  const headers = privateHeadersWithCookies(...cookies);
+  headers.set("Location", redirectUrl.toString());
+  return new Response(null, { status: 303, headers });
 }
 
 function prefersBrowserRedirect(request: Request): boolean {

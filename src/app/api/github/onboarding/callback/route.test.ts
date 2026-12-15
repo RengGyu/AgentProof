@@ -275,7 +275,7 @@ describe("GET /api/github/onboarding/callback", () => {
     });
   });
 
-  it("redirects browser callbacks to integrations without exposing opaque state", async () => {
+  it("lands pending browser callbacks on the workspace dashboard without exposing opaque state or the operator code", async () => {
     stubOnboardingEnv();
     const install = await createGitHubAppInstallSession({ tenantId: "tenant_a" });
     const state = new URL(install.installUrl).searchParams.get("state");
@@ -289,12 +289,89 @@ describe("GET /api/github/onboarding/callback", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("Set-Cookie")).toContain("agentproof_github_installation_claim=");
     expect(response.headers.get("Cache-Control")).toContain("no-store");
-    expect(location).toContain("/tenant?");
-    expect(location).toContain("githubApp=pending");
+    expect(new URL(location).pathname).toBe("/dashboard");
+    expect(new URL(location).searchParams.get("githubApp")).toBe("pending");
+    expect(location).not.toContain("/tenant");
+    expect(location).not.toContain("#");
+    expect(location).not.toContain("operatorRequestCode");
     expect(location).not.toContain("tenantId=");
     expect(location).not.toContain("installationId=");
     expect(location).not.toContain(String(state));
     expect(location).not.toContain("state-secret-value");
+  });
+
+  it("lands failed browser callbacks on the workspace dashboard with a plain result instead of JSON", async () => {
+    const invalid = await GET(new Request(
+      "http://localhost/api/github/onboarding/callback?setup_action=install",
+      { headers: { accept: "text/html" } }
+    ));
+    expect(invalid.status).toBe(303);
+    expect(invalid.headers.get("Location")).toBe("http://localhost/dashboard?githubApp=invalid");
+    expect(invalid.headers.get("Set-Cookie")).toContain("agentproof_github_oauth_install=deleted");
+    expect(invalid.headers.get("Cache-Control")).toContain("no-store");
+
+    stubOnboardingEnv();
+    const install = await createGitHubAppInstallSession({ tenantId: "tenant_a" });
+    const state = new URL(install.installUrl).searchParams.get("state");
+    const request = () => new Request(
+      `http://localhost/api/github/onboarding/callback?installation_id=321&setup_action=install&state=${state}`,
+      { headers: { accept: "text/html", cookie: install.nonceCookie } }
+    );
+    expect((await GET(request())).status).toBe(303);
+    const replay = await GET(request());
+    expect(replay.status).toBe(303);
+    expect(replay.headers.get("Location")).toBe("http://localhost/dashboard?githubApp=expired");
+  });
+
+  it("lands a verified browser install on the dashboard repository picker, and an inaccessible one on a plain denial", async () => {
+    stubOnboardingEnv();
+    stubPublicOAuthEnv();
+    vi.stubEnv("GITHUB_APP_ID", "456");
+    vi.stubEnv("AGENTPROOF_GITHUB_INSTALLATIONS_ALLOW_MEMORY", "true");
+    vi.stubEnv("AGENTPROOF_TENANT_AUTH_ALLOW_MEMORY", "true");
+    vi.stubEnv("AGENTPROOF_TENANT_ACCOUNTS", JSON.stringify([{
+      tenantId: "tenant_a",
+      name: "Tenant A",
+      status: "active",
+      plan: "beta",
+      members: [{ memberId: "github:12345", role: "owner", status: "active" }]
+    }]));
+    const session = await createTenantAuthSessionForMember({ tenantId: "tenant_a", memberId: "github:12345" });
+    const config = getGitHubOAuthConfig();
+    if (!config) throw new Error("Expected OAuth config.");
+    const oauth = beginGitHubOAuth(config);
+    const identity = await finishGitHubOAuth({
+      code: "oauth-code",
+      state: new URL(oauth.authorizationUrl).searchParams.get("state"),
+      cookieHeader: oauth.stateCookie,
+      tenantId: "pending"
+    }, config, vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: "temporary-token" }))
+      .mockResolvedValueOnce(Response.json({ id: 12345 })));
+    const installCookie = bindGitHubInstallationAuthorization({ cookieHeader: identity.installCookie, tenantId: "tenant_a" }, config);
+    if (!installCookie) throw new Error("Expected bound installation authorization.");
+    let installations = [{ id: 321, app_id: 456, account: { id: 12345, login: "private-account", type: "User" } }];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ installations })));
+    const callback = async () => {
+      const install = await createGitHubAppInstallSession({ tenantId: "tenant_a" });
+      const state = new URL(install.installUrl).searchParams.get("state");
+      return GET(new Request(
+        `http://localhost/api/github/onboarding/callback?installation_id=321&setup_action=install&state=${state}`,
+        { headers: { accept: "text/html", cookie: [session.sessionCookie, installCookie, install.nonceCookie].join("; ") } }
+      ));
+    };
+
+    const verified = await callback();
+    expect(verified.status).toBe(303);
+    expect(verified.headers.get("Location")).toBe("http://localhost/dashboard?installation=321");
+    expect(verified.headers.get("Set-Cookie")).toContain("agentproof_github_activation=");
+    expect(verified.headers.get("Set-Cookie")).not.toContain("temporary-token");
+
+    installations = [];
+    const denied = await callback();
+    expect(denied.status).toBe(303);
+    expect(denied.headers.get("Location")).toBe("http://localhost/dashboard?githubApp=denied");
+    expect(denied.headers.get("Set-Cookie")).toContain("agentproof_github_oauth_install=deleted");
   });
 
   it("requires the browser nonce cookie before issuing activation", async () => {

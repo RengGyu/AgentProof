@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   }
 }
 
-function failure(headers: Headers) { return new Response("<!doctype html><title>Sign-in failed</title><p>Sign-in could not be completed. Return to AgentProof and try again.</p>", { status: 401, headers }); }
+function failure(headers: Headers) { return new Response("<!doctype html><title>Sign-in failed</title><p>Sign-in could not be completed. Return to DiffEvidence and try again.</p>", { status: 401, headers }); }
 function navigation(headers: Headers, url: string) {
   headers.set("Location", url);
   headers.delete("Content-Type");

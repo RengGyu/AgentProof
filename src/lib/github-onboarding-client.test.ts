@@ -2,11 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
   createRepositorySelectionGate,
   dashboardRepositoryLoadFailureMessage,
+  githubAppSetupResultMessage,
   githubOnboardingStartFailureMessage,
   githubRepositoryConnectionFailureMessage
 } from "./github-onboarding-client";
 
 describe("github onboarding client errors", () => {
+  it("explains each GitHub App post-install result in plain words and ignores anything else", () => {
+    for (const result of ["pending", "denied", "expired", "invalid", "unavailable"]) {
+      const message = githubAppSetupResultMessage(result);
+      expect(message).not.toBe("");
+      expect(message).not.toMatch(/operator|tenant|claim|github_|AgentProof/i);
+    }
+    for (const result of [undefined, "", "approved", "github_onboarding_state_invalid", ["pending"]]) {
+      expect(githubAppSetupResultMessage(result)).toBe("");
+    }
+  });
+
   it("maps recognized onboarding failures to actions without internal codes", () => {
     expect(githubOnboardingStartFailureMessage("github_onboarding_state_store_unavailable"))
       .toBe("GitHub installation is temporarily unavailable. Try again later.");

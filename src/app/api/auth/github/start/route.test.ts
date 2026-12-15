@@ -47,7 +47,7 @@ describe("POST /api/auth/github/start", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
-      error: "GitHub sign-in must start from the configured AgentProof address.",
+      error: "GitHub sign-in must start from the configured DiffEvidence address.",
       code: "github_oauth_callback_origin_mismatch",
       dashboardUrl: "https://stable-beta.example/dashboard"
     });

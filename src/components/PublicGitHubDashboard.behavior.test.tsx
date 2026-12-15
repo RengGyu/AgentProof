@@ -29,6 +29,7 @@ type Node = ReactElement<any>;
 let tree: Node;
 let runtime: any;
 let initialReportId:string|undefined;
+let githubAppResult:string|undefined;
 const repository = { installationId: 321, repositoryId: 100, repositoryFullName: "Owner/repo", enabled: true, analysisEnabled: true, saveReportsEnabled: true, commentEnabled: false };
 const report = { id: "report-one", repositoryId: 100, pullRequestNumber: 1, headSha: "a".repeat(40), priority: "low", createdAt: "2026-09-29T00:00:00Z", freshness: "current" };
 let reports: any[];
@@ -40,7 +41,7 @@ const focusedReport = { focus: vi.fn(), scrollIntoView: vi.fn(), querySelector: 
 const focusedPrList = { focus: vi.fn(), scrollIntoView: vi.fn() };
 function render() {
   hooks.index = 0;
-  tree = PublicGitHubDashboard({ runtime, initialReportId });
+  tree = PublicGitHubDashboard({ runtime, initialReportId, githubAppResult });
   for (const node of nodes()) if (node.props["aria-label"] === "Selected report" && node.props.ref) node.props.ref.current = focusedReport;
   for (const node of nodes()) if (node.props["aria-label"] === "Pull request list" && node.props.ref) node.props.ref.current = focusedPrList;
   hooks.effects.splice(0).forEach(work => work());
@@ -67,7 +68,7 @@ beforeEach(async () => {
   focusedReport.focus.mockClear(); focusedReport.scrollIntoView.mockClear();
   evidenceToggle.focus.mockClear(); focusedReport.querySelector.mockClear();
   focusedPrList.focus.mockClear(); focusedPrList.scrollIntoView.mockClear();
-  runtime = undefined; initialReportId=undefined; hooks.slots = []; hooks.index = 0; hooks.effects = [];
+  runtime = undefined; initialReportId=undefined; githubAppResult=undefined; hooks.slots = []; hooks.index = 0; hooks.effects = [];
   reports = [report];
   repositories = [repository];
   activity = [{ id: "job:one", kind: "analysis_completed", state: "Analysis completed", occurredAt: report.createdAt, repositoryId: 100, pullRequestNumber: 2 }];
@@ -570,6 +571,35 @@ it("uses the shared sign-in entry when the session is signed out", async () => {
   expect(nodes().some(n => typeof n.type === "function" && n.type.name === "WorkspaceSignIn")).toBe(true);
 });
 
+it("explains a GitHub App setup result on the sign-in screen and drops it from the address", async () => {
+  hooks.slots = []; hooks.effects = [];
+  const replaceState = vi.fn();
+  Object.assign(window as any, { location: { href: "https://diffevidence.example/dashboard?githubApp=pending" }, history: { state: null, replaceState } });
+  githubAppResult = "pending";
+  const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => url === "/api/dashboard/session" ? Response.json({ signedIn: false }) : normal(url, init));
+  render(); await settle(); await settle();
+  const signIn = nodes().find(n => typeof n.type === "function" && n.type.name === "WorkspaceSignIn")!;
+  expect(signIn.props.message).toBe("GitHub finished installing the app, but it is not linked to this DiffEvidence account yet. Choose Add repositories to link it.");
+  expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard");
+});
+
+it("shows a GitHub App setup result to a signed-in user until the next setup attempt, ignoring unknown values", async () => {
+  hooks.slots = []; hooks.effects = [];
+  Object.assign(window as any, { location: { href: "https://diffevidence.example/dashboard?githubApp=denied" }, history: { state: null, replaceState: vi.fn() } });
+  githubAppResult = "denied";
+  render(); await settle(); await settle();
+  const notice = nodes().find(n => n.props.className === "dashboard-message" && n.props.role === "status")!;
+  expect(text(notice)).toBe("This GitHub account cannot access that app installation. Choose Add repositories to try again with an account that can.");
+  await click(nodes().find(n => n.type === "button" && /Add repositories/.test(text(n)))!); await settle();
+  expect(text()).not.toContain("cannot access that app installation");
+
+  hooks.slots = []; hooks.effects = [];
+  githubAppResult = "<script>raw</script>";
+  render(); await settle(); await settle();
+  expect(nodes().some(n => n.props.className === "dashboard-message" && n.props.role === "status")).toBe(false);
+  expect(text()).not.toContain("raw");
+});
 
 it("copies only the selected report on click without fetching, and resets feedback for another selection", async () => {
   const { toQuickSummary } = await import("@/lib/github-dashboard-view-model");

@@ -31,7 +31,7 @@ function oauthUnavailable() {
 
 function oauthCallbackOriginMismatch(callbackUrl: string) {
   return noStoreJson({
-    error: "GitHub sign-in must start from the configured AgentProof address.",
+    error: "GitHub sign-in must start from the configured DiffEvidence address.",
     code: "github_oauth_callback_origin_mismatch",
     dashboardUrl: new URL("/dashboard", callbackUrl).toString()
   }, {
