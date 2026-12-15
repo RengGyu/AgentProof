@@ -27,7 +27,7 @@ export function reportToMarkdown(report: VerificationReport): string {
     : undefined;
   const checkLines = observedCheckResults(report.testing).map((item) => `- ${item.label}: ${item.status}`);
   const lines = [
-    `# AgentProof Evidence Report`,
+    `# DiffEvidence Evidence Report`,
     "",
     `**PR:** ${safeInlineText(report.source.title)}`,
     report.source.url ? `**URL:** ${safeInlineText(report.source.url)}` : undefined,
@@ -206,7 +206,7 @@ export function reportToGitHubComment(
 
   const lines = [
     options.includeMarker === false ? undefined : AGENTPROOF_COMMENT_MARKER,
-    "## AgentProof Evidence Check",
+    "## DiffEvidence Evidence Check",
     "",
     `**Priority:** ${report.summary.priority.toUpperCase()} | **Evidence:** ${report.summary.evidenceCoverage}%${report.testing.ciStatus === "unknown" ? "" : ` | **Test/Build:** ${report.testing.ciStatus}`}`,
     report.planner ? "**Policy:** Enhanced planning policy" : undefined,
@@ -321,7 +321,7 @@ function reportToReviewMarkdown(
     .map((item) => `- ${safeInlineText(item)}`);
   const lines = [
     options.includeMarker === false ? undefined : AGENTPROOF_COMMENT_MARKER,
-    options.full ? "# AgentProof Evidence Report" : "## AgentProof Evidence Check",
+    options.full ? "# DiffEvidence Evidence Report" : "## DiffEvidence Evidence Check",
     "",
     `**PR:** ${safeInlineText(report.source.title)}`,
     report.source.url ? `**URL:** ${safeInlineText(report.source.url)}` : undefined,
@@ -548,5 +548,5 @@ function truncateComment(value: string): string {
     return value;
   }
 
-  return `${value.slice(0, MAX_GITHUB_COMMENT_LENGTH - 80)}\n\n_Comment truncated by AgentProof for safety._`;
+  return `${value.slice(0, MAX_GITHUB_COMMENT_LENGTH - 80)}\n\n_Comment truncated by DiffEvidence for safety._`;
 }

@@ -14,7 +14,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBac
     <section id="privacy-ko" lang="ko" aria-labelledby="privacy-ko-title">
       <h2 id="privacy-ko-title">개인정보처리방침</h2>
       <p>운영자: Renggyu (개인 개발자, Google Play 개발자명: Renggyu). 개인정보 문의 및 삭제 요청: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
-      <p>시행일: <time dateTime="2026-11-16">2026년 11월 16일</time> (대한민국 표준시, Asia/Seoul). 이 방침은 DiffEvidence 운영 서비스(Production)와 모바일 앱에 적용되며, 아래 2026년 12월 변경 사항은 각 항목에 적힌 때부터 적용됩니다.</p>
+      <p>시행일: <time dateTime="2026-11-16">2026년 11월 16일</time> (대한민국 표준시, Asia/Seoul). 이 방침은 DiffEvidence 서비스와 모바일 앱에 적용되며, 아래 2026년 12월 변경 사항은 각 항목에 적힌 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 보고서 문제 신고의 수집 항목과 보관 방법을 추가했습니다. 이 변경은 신고 기능이 서비스에 게시되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: AI 분석·작성 처리업체를 OpenAI에서 Anthropic으로 바꿨습니다. 이 변경은 Anthropic 경로가 서비스에 게시되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 모바일 앱이 다시 시작해도 로그인을 유지하도록 세션 bearer를 기기 보안 저장소에 보관합니다. 이 변경은 해당 앱 버전이 배포되는 때부터 적용됩니다.</p>
@@ -46,7 +46,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBac
     <section id="privacy-en" lang="en" aria-labelledby="privacy-en-title">
       <h2 id="privacy-en-title">Privacy Policy</h2>
       <p>Operator: Renggyu, an individual developer (Google Play developer name: Renggyu). Privacy questions and deletion requests: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
-      <p>Effective date: <time dateTime="2026-11-16">November 16, 2026</time> (Korea Standard Time, Asia/Seoul). This policy applies to the DiffEvidence Production service and mobile app; the December 2026 updates below each apply from the point stated in that update.</p>
+      <p>Effective date: <time dateTime="2026-11-16">November 16, 2026</time> (Korea Standard Time, Asia/Seoul). This policy applies to the DiffEvidence service and mobile app; the December 2026 updates below each apply from the point stated in that update.</p>
       <p>December 2026 update: added what is collected and kept when you report a problem with a report. It applies when that feature is published to the service.</p>
       <p>December 2026 update: the AI analysis and writing processor changed from OpenAI to Anthropic. It applies when the Anthropic route is published to the service.</p>
       <p>December 2026 update: the mobile app keeps its session bearer in device secure storage so sign-in survives app restarts. It applies when that app version is released.</p>

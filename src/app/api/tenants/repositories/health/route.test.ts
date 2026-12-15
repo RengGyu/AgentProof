@@ -303,7 +303,7 @@ describe("GET /api/tenants/repositories/health", () => {
         repositoryId: 100,
         status: "github-accessible",
         githubAccess: "accessible",
-        nextAction: "Repository is ready for AgentProof evidence reports."
+        nextAction: "Repository is ready for DiffEvidence evidence reports."
       }),
       expect.objectContaining({
         repositoryId: 101,

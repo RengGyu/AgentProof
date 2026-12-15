@@ -1680,7 +1680,7 @@ function classifyWorkerFailure(error: unknown): { retryable: boolean; code: stri
     return {
       retryable: false,
       code: "github_app_pr_head_changed",
-      summary: "GitHub pull request head or base changed during evidence collection; AgentProof did not save or publish a report."
+      summary: "GitHub pull request head or base changed during evidence collection; DiffEvidence did not save or publish a report."
     };
   }
 
@@ -1724,7 +1724,7 @@ function safeOpenAISemanticSummary(code: string): string {
     return "OpenAI semantic analysis is temporarily unavailable and may be retried.";
   }
   if (code === "openai_output_rejected" || code === "openai_output_invalid") {
-    return "OpenAI semantic output did not pass AgentProof validation.";
+    return "OpenAI semantic output did not pass DiffEvidence validation.";
   }
   return "OpenAI background semantic analysis could not be completed.";
 }

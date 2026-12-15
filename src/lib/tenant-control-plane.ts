@@ -521,7 +521,7 @@ export function tenantGrantPublicReason(reason: TenantRepositoryGrantDecision["r
   }
 
   if (reason === "analysis-disabled") {
-    return "Repository grant exists, but AgentProof analysis is disabled for this repository.";
+    return "Repository grant exists, but DiffEvidence analysis is disabled for this repository.";
   }
 
   if (reason === "private-consent-required") {

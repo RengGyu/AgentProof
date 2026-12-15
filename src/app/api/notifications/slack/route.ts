@@ -68,7 +68,7 @@ export async function POST(request: Request) {
 
   const reportUrl = normalizeSlackReportUrl(body.reportUrl, request.url);
   if (body.reportUrl && !reportUrl) {
-    return noStoreJson({ error: "reportUrl must be an HTTPS URL or a same-origin AgentProof report URL." }, { status: 400 });
+    return noStoreJson({ error: "reportUrl must be an HTTPS URL or a same-origin DiffEvidence report URL." }, { status: 400 });
   }
 
   try {

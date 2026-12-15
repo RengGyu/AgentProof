@@ -33,7 +33,7 @@ it.each([['en', ['Sample evidence report', 'Fictional sample · Read only', 'Sou
 });
 it('publishes both languages, confirmed operator/contact/date and a usable deletion link without placeholders', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  for (const text of ['lang="ko"', 'lang="en"', '개인정보처리방침', 'Privacy Policy', 'Renggyu', 'mailto:wjdrb3434@gmail.com', '2026-11-16', 'href="/privacy"', 'href="/account/delete"', '30일 이내', 'within 30 days', 'Production']) expect(html).toContain(text);
+  for (const text of ['lang="ko"', 'lang="en"', '개인정보처리방침', 'Privacy Policy', 'Renggyu', 'mailto:wjdrb3434@gmail.com', '2026-11-16', 'href="/privacy"', 'href="/account/delete"', '30일 이내', 'within 30 days']) expect(html).toContain(text);
   expect(html).not.toMatch(/Draft|NOT CONFIRMED|information still required|\[[A-Z ]+\]/);
 });
 it('discloses what a problem report collects and when it is removed, in both languages', () => {

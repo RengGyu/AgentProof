@@ -1,5 +1,4 @@
 import { Github } from "lucide-react";
-import { BetaNote } from "./BetaNote";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
 import { HomeSampleReport } from "./HomeSampleReport";
 
@@ -12,7 +11,6 @@ export function WorkspaceSignIn({ message, onSignIn, pending = false, onReviewDe
     <div className="workspace-sign-in-body">
       <div className="workspace-sign-in-panel">
         <span className="workspace-sign-in-mark"><DiffEvidenceMark size={30} /></span>
-        <BetaNote />
         <h1 id="github-sign-in-title">Sign in to DiffEvidence</h1>
         <p className="workspace-sign-in-lede">Understand a pull request’s purpose and key changes.</p>
         <button type="button" className="dashboard-primary-action front-primary" disabled={pending} aria-busy={pending} onClick={() => { void onSignIn(); }}><Github size={18} aria-hidden="true" /> {pending ? "Connecting GitHub…" : "Continue with GitHub"}</button>

@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     expiresAt: saved.expiresAt,
     privacy: "summary-only",
     authenticity: saved.report.authenticity?.trust ?? "imported_unverified",
-    authenticityNotice: "Caller-supplied reports are saved as imported, unverified summaries. They are not server-verified AgentProof artifacts.",
+    authenticityNotice: "Caller-supplied reports are saved as imported, unverified summaries. They are not server-verified DiffEvidence artifacts.",
     durability: status.durability,
     durabilityWarning: status.durabilityWarning
   });

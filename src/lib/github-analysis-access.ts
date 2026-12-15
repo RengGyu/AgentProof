@@ -57,7 +57,7 @@ export async function resolveGitHubAnalysisCredential(input: {
   const matches = grants.filter((grant) => grant.tenantId === input.tenantId && grant.repositoryFullName.toLowerCase() === fullName);
   if (matches.length > 0) {
     const active = matches.filter((grant) => grant.enabled && grant.analysisEnabled);
-    if (active.length !== 1) return failure(409, "github_connection_required", "This repository needs a valid AgentProof connection.", "Open the dashboard and connect or enable this repository.");
+    if (active.length !== 1) return failure(409, "github_connection_required", "This repository needs a valid DiffEvidence connection.", "Open the dashboard and connect or enable this repository.");
     const selected = active[0];
     if (selected.repositoryPrivate === true && selected.privateAnalysisConsentVersion !== PRIVATE_ANALYSIS_CONSENT_VERSION) {
       return failure(409, "github_private_consent_required", "Private repository analysis is off until its code-analysis notice is accepted.", "Open Repository settings, select “Allow private PR analysis”, then turn on Automatic analysis.");
@@ -112,7 +112,7 @@ export async function resolveGitHubAnalysisCredential(input: {
     return failure(409, "github_install_required", "Connect this repository to analyze it in the app.", "You are still signed in. Set up the GitHub App for this repository in your browser with the same GitHub account, then return here and refresh.");
   }
   if (!oauth || input.memberId !== `github:${oauth.githubUserId}`) {
-    return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "Your AgentProof session is still active; GitHub authorization must be renewed for this request.");
+    return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "Your DiffEvidence session is still active; GitHub authorization must be renewed for this request.");
   }
   const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${oauth.accessToken}`, "X-GitHub-Api-Version": "2022-11-28" };
   const fetchJson = async (path: string): Promise<{ status: number; body: Record<string, unknown> | null }> => {
@@ -125,7 +125,7 @@ export async function resolveGitHubAnalysisCredential(input: {
     if (owner.status === 401) return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "GitHub authorization has expired or was revoked.");
     if (owner.status !== 200 || !owner.body) return failure(503, "github_classification_unavailable", "Repository ownership could not be verified.", "Retry when GitHub is available.");
     if (owner.body.type === "User" && String(owner.body.id) === oauth.githubUserId) {
-      return failure(409, "github_install_required", "Install AgentProof for your repository before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
+      return failure(409, "github_install_required", "Install DiffEvidence for your repository before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
     }
 
     if (owner.body.type === "Organization") {
@@ -136,7 +136,7 @@ export async function resolveGitHubAnalysisCredential(input: {
         if (response.status === 401) return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "GitHub authorization has expired or was revoked.");
         if (!response.ok || !Array.isArray(body)) return failure(503, "github_classification_unavailable", "Organization ownership could not be verified.", "Retry when GitHub organization access is available.");
         if (body.some((membership) => membership?.state === "active" && membership?.role === "admin" && membership?.organization?.id === owner.body?.id)) {
-          return failure(409, "github_install_required", "Install AgentProof for this organization before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
+          return failure(409, "github_install_required", "Install DiffEvidence for this organization before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
         }
         if (body.length < 100) { complete = true; break; }
       }
@@ -147,10 +147,10 @@ export async function resolveGitHubAnalysisCredential(input: {
 
     const repository = await fetchJson(`/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`);
     if (repository.status === 401) return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "GitHub authorization has expired or was revoked.");
-    if (repository.status === 404 || repository.status === 403) return failure(403, "github_repository_unavailable", "GitHub could not show this repository to AgentProof.", "Check the URL and your GitHub access. If you administer it, install or reconnect the GitHub App from the dashboard.");
+    if (repository.status === 404 || repository.status === 403) return failure(403, "github_repository_unavailable", "GitHub could not show this repository to DiffEvidence.", "Check the URL and your GitHub access. If you administer it, install or reconnect the GitHub App from the dashboard.");
     if (repository.status !== 200 || !repository.body) return failure(503, "github_classification_unavailable", "Repository access could not be verified.", "Retry when GitHub is available.");
     const permissions = repository.body.permissions as { admin?: unknown } | undefined;
-    if (permissions?.admin === true) return failure(409, "github_install_required", "Install AgentProof for a repository you administer before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
+    if (permissions?.admin === true) return failure(409, "github_install_required", "Install DiffEvidence for a repository you administer before analysis.", "Open the dashboard to install the GitHub App and connect this repository.");
     if (repository.body.private === true) return failure(403, "github_private_denied", "This private repository is not connected for PR URL analysis.", "Install or connect the GitHub App if you administer it; otherwise use a public PR URL.");
     if (repository.body.private !== false) return failure(503, "github_classification_unavailable", "Repository visibility could not be verified.", "Retry when GitHub provides repository visibility.");
     return { ok: true, token: oauth.accessToken, kind: "user" };

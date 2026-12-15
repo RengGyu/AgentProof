@@ -407,13 +407,13 @@ export function getPublicGitHubAppReadinessStatus(env = process.env): PublicGitH
     capabilities: [
       "Manual PR URL analysis remains available from the main workspace.",
       publicMode === "event-mode"
-        ? "Signed PR events can trigger AgentProof evidence reports for configured repositories."
+        ? "Signed PR events can trigger DiffEvidence evidence reports for configured repositories."
         : "Signed PR events are accepted as bounded metadata unless automation is explicitly enabled.",
       "Saved report links and marker comments remain separate opt-in controls."
     ],
     cautions: [
       "Public readiness status does not expose secret names, values, allowlists, or private-key validity.",
-      "AgentProof produces evidence reports for human decisions; it does not auto-merge."
+      "DiffEvidence produces evidence reports for human decisions; it does not auto-merge."
     ]
   };
 }
@@ -429,13 +429,13 @@ export async function getPublicGitHubAppReadinessStatusAsync(env = process.env):
     capabilities: [
       "Manual PR URL analysis remains available from the main workspace.",
       publicMode === "event-mode"
-        ? "Signed PR events can trigger AgentProof evidence reports for configured repositories."
+        ? "Signed PR events can trigger DiffEvidence evidence reports for configured repositories."
         : "Signed PR events are accepted as bounded metadata unless automation is explicitly enabled.",
       "Saved report links and marker comments remain separate opt-in controls."
     ],
     cautions: [
       "Public readiness status does not expose secret names, values, allowlists, or private-key validity.",
-      "AgentProof produces evidence reports for human decisions; it does not auto-merge."
+      "DiffEvidence produces evidence reports for human decisions; it does not auto-merge."
     ]
   };
 }

@@ -422,7 +422,7 @@ function copyPortablePlannerProvenance(planner: PortableHybridPlannerProvenance)
 function appendPortableTrustLimitation(limitations: string[], version: 1 | 2 | 3): string[] {
   const limitation = version === 1
     ? "Legacy portable share links are unverified summaries; deterministic scope state was not preserved by the legacy envelope."
-    : "Portable share links are imported, unverified summaries. Do not treat them as server-verified AgentProof artifacts.";
+    : "Portable share links are imported, unverified summaries. Do not treat them as server-verified DiffEvidence artifacts.";
   return limitations.includes(limitation) ? limitations : [...limitations, limitation];
 }
 

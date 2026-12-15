@@ -243,7 +243,7 @@ describe("reportToGitHubComment", () => {
     const comment = reportToGitHubComment(report);
 
     expect(comment).toContain(AGENTPROOF_COMMENT_MARKER);
-    expect(comment).toContain("## AgentProof Evidence Check");
+    expect(comment).toContain("## DiffEvidence Evidence Check");
     expect(comment).toContain("**Priority:** HIGH");
     expect(comment).toContain("### Requirement Coverage");
     expect(comment).toContain("### Verification Priority");

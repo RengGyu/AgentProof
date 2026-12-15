@@ -108,7 +108,7 @@ export async function postGitHubAppMarkerComment(
   if (!response.ok) {
     throw new GitHubAppCommentError(
       response.status,
-      `GitHub App could not ${existing ? "update" : "create"} the AgentProof marker comment: HTTP ${response.status}.`
+      `GitHub App could not ${existing ? "update" : "create"} the DiffEvidence marker comment: HTTP ${response.status}.`
     );
   }
 

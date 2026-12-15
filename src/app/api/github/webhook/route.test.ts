@@ -330,7 +330,7 @@ describe("POST /api/github/webhook", () => {
       installationId: 321,
       disabledGrantCount: 1,
       privacy: "grant-metadata-only",
-      note: "GitHub App installation lifecycle disabled matching AgentProof repository grants."
+      note: "GitHub App installation lifecycle disabled matching DiffEvidence repository grants."
     });
     expect(grants[0]).toMatchObject({
       enabled: false,

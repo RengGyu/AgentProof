@@ -343,8 +343,8 @@ async function handleInstallationLifecycle(
       disabledGrantCount: result.updatedCount,
       privacy: "grant-metadata-only",
       note: lifecycle.repositoryIds
-        ? "Removed GitHub App repository access disabled matching AgentProof repository grants."
-        : "GitHub App installation lifecycle disabled matching AgentProof repository grants."
+        ? "Removed GitHub App repository access disabled matching DiffEvidence repository grants."
+        : "GitHub App installation lifecycle disabled matching DiffEvidence repository grants."
     });
   } catch (error) {
     if (error instanceof GitHubInstallationStoreError) {
@@ -403,7 +403,7 @@ async function handlePullRequestAutomation(
       automationEnabled: true,
       willAnalyze: false,
       willComment: false,
-      note: "Pull request action ignored by AgentProof automation."
+      note: "Pull request action ignored by DiffEvidence automation."
     });
   }
 
@@ -1017,7 +1017,7 @@ async function handlePullRequestAutomation(
       finalAnchor.headSha !== input.sourceProvenance?.headSha ||
       finalAnchor.baseSha !== input.sourceProvenance?.baseSha
     ) {
-      throw new Error("GitHub pull request head or base changed during evidence collection; AgentProof did not save or publish a report.");
+      throw new Error("GitHub pull request head or base changed during evidence collection; DiffEvidence did not save or publish a report.");
     }
 
     const publicationSuppressed = "publicationSuppressed" in semanticResult &&

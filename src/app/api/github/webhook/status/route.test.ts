@@ -54,7 +54,7 @@ describe("GET /api/github/webhook/status", () => {
       mode: "event-mode",
       label: "Event mode ready",
       capabilities: expect.arrayContaining([
-        "Signed PR events can trigger AgentProof evidence reports for configured repositories."
+        "Signed PR events can trigger DiffEvidence evidence reports for configured repositories."
       ])
     }));
     expect(serialized).not.toContain("webhook-secret-value");

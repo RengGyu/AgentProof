@@ -88,7 +88,7 @@ export class GitHubPullRequestHeadChangedError extends Error {
     public readonly phase: "initial" | "final",
     public readonly anchor: "head" | "base" = "head"
   ) {
-    super(`GitHub pull request ${anchor} changed while AgentProof was collecting evidence.`);
+    super(`GitHub pull request ${anchor} changed while DiffEvidence was collecting evidence.`);
     this.name = "GitHubPullRequestHeadChangedError";
   }
 }
@@ -100,7 +100,7 @@ export class GitHubPullRequestHeadChangedError extends Error {
 export class GitHubPullRequestSourceChangedError extends Error {
   readonly code = "github_source_changed";
   constructor() {
-    super("GitHub pull request source changed while AgentProof was collecting evidence.");
+    super("GitHub pull request source changed while DiffEvidence was collecting evidence.");
     this.name = "GitHubPullRequestSourceChangedError";
   }
 }

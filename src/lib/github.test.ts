@@ -257,7 +257,7 @@ describe("buildPullRequestInput", () => {
     await expect(buildPullRequestInput({
       prUrl: "https://github.com/acme/repo/pull/12",
       changedFiles: "src/fallback-should-not-be-used.ts"
-    })).rejects.toThrow("GitHub pull request source changed while AgentProof was collecting evidence.");
+    })).rejects.toThrow("GitHub pull request source changed while DiffEvidence was collecting evidence.");
   });
 
   it("fails closed when the selected linked Issue source drifts during collection", async () => {
@@ -290,7 +290,7 @@ describe("buildPullRequestInput", () => {
 
     await expect(buildPullRequestInput({
       prUrl: "https://github.com/acme/repo/pull/12"
-    })).rejects.toThrow("GitHub pull request source changed while AgentProof was collecting evidence.");
+    })).rejects.toThrow("GitHub pull request source changed while DiffEvidence was collecting evidence.");
   });
 
   it("redacts token-looking values from GitHub check and status summaries", async () => {

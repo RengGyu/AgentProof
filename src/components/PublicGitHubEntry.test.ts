@@ -21,10 +21,10 @@ describe("PublicGitHubEntry", () => {
     expect(source).toContain('window.location.replace("/dashboard")');
   });
 
-  it("marks the home page and the sign-in screen as a beta with core report features", () => {
+  it("shows no beta label on the home page or the sign-in screen", () => {
     for (const html of [renderToStaticMarkup(createElement(PublicGitHubEntry)), renderToStaticMarkup(createElement(WorkspaceSignIn, { message: "", onSignIn: async () => {} }))]) {
-      expect(html).toContain('<span class="beta-pill">Beta</span>');
-      expect(html).toContain("Core report features for now.");
+      expect(html).not.toContain("beta-pill");
+      expect(html).not.toContain("Core report features for now.");
     }
   });
 

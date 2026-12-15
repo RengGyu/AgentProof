@@ -53,13 +53,13 @@ export function reportToSlackPayload(report: VerificationReport, reportUrl?: str
     .join("\n");
 
   return {
-    text: `AgentProof ${safeReport.summary.priority.toUpperCase()}: ${neutralizeSlackMentions(safeReport.summary.oneLine)}`,
+    text: `DiffEvidence ${safeReport.summary.priority.toUpperCase()}: ${neutralizeSlackMentions(safeReport.summary.oneLine)}`,
     blocks: [
       {
         type: "header",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`AgentProof ${safeReport.summary.priority.toUpperCase()} evidence check`, 150)
+          text: truncateSlackText(`DiffEvidence ${safeReport.summary.priority.toUpperCase()} evidence check`, 150)
         }
       },
       {
@@ -153,13 +153,13 @@ export function analysisQueueAlertsToSlackPayload(input: {
     .join("\n");
 
   return {
-    text: `AgentProof analysis queue ${severity}: ${warnings} warning, ${infos} info alert(s)`,
+    text: `DiffEvidence analysis queue ${severity}: ${warnings} warning, ${infos} info alert(s)`,
     blocks: [
       {
         type: "header",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`AgentProof analysis queue ${severity}`, 150)
+          text: truncateSlackText(`DiffEvidence analysis queue ${severity}`, 150)
         }
       },
       {

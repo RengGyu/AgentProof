@@ -411,7 +411,7 @@ function healthStatus(input: {
 }
 
 function nextActionForStatus(status: GrantHealthStatus): string {
-  if (status === "disabled") return "Enable this repository grant before AgentProof can verify PRs.";
+  if (status === "disabled") return "Enable this repository grant before DiffEvidence can verify PRs.";
   if (status === "analysis-disabled") return "Enable evidence report analysis for this repository.";
   if (status === "installation-deleted") return "Reconnect the GitHub App installation before verifying this repository.";
   if (status === "installation-suspended") return "Resume the GitHub App installation before verifying this repository.";
@@ -421,7 +421,7 @@ function nextActionForStatus(status: GrantHealthStatus): string {
   if (status === "github-unavailable") return "Retry the GitHub access probe or check provider status.";
   if (status === "github-not-checked") return "Run a GitHub access probe when you need live installation verification.";
 
-  return "Repository is ready for AgentProof evidence reports.";
+  return "Repository is ready for DiffEvidence evidence reports.";
 }
 
 function repositoryHealthKey(grant: TenantRepositoryGrant): string {
