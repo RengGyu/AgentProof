@@ -1,19 +1,30 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { MobileApp } from './MobileApp';
 import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
 import { StoreReviewDemo } from '../../src/components/StoreReviewDemo';
 import { storeReviewSampleLocale } from '../../src/lib/store-review-demo';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
+import { nativeSessionStore } from './session-store';
 
 type Screen = 'welcome' | 'workspace' | 'demo' | 'privacy' | 'deletion';
 /** A review build can open its sample without ever mounting the native auth/push shell. */
 export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }: { apiOrigin: string; reviewDemoEnabled?: boolean; publicUrls?: { privacy: string; deletion: string } }) {
-  const [screen, setScreen] = useState<Screen>(reviewDemoEnabled ? 'welcome' : 'workspace');
+  const [screen, setScreenState] = useState<Screen>(reviewDemoEnabled ? 'welcome' : 'workspace');
+  // Read by the stored-session check, which must see a choice made before React re-renders.
+  const current = useRef(screen);
+  const setScreen = (next: Screen) => { current.current = next; setScreenState(next); };
   const [started, setStarted] = useState(!reviewDemoEnabled);
   const [returnTo, setReturnTo] = useState<Screen>('welcome');
   const [deletionReturn, setDeletionReturn] = useState<Screen>('welcome');
   const [deletionRequest, setDeletionRequest] = useState(0);
+  // A device that kept its sign-in skips the welcome choice; MobileApp then restores without a browser.
+  useEffect(() => {
+    if (!reviewDemoEnabled) return;
+    let live = true;
+    void nativeSessionStore().load(apiOrigin).then(token => { if (live && token && current.current === 'welcome') { setStarted(true); setScreen('workspace'); } }, () => undefined);
+    return () => { live = false; };
+  }, []);
   const privacy = (from: Screen) => { setReturnTo(from); setScreen('privacy'); };
   function openPublicLink(event: MouseEvent<HTMLDivElement>) {
     if (screen === 'workspace') return;

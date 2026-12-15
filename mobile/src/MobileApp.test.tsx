@@ -1,23 +1,27 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {MobileApp,NATIVE_BACK_TARGETS} from './MobileApp';
-const hooks=vi.hoisted(()=>({slots:[] as any[],index:0,effects:[] as Array<()=>void>,listeners:{} as Record<string,(value:any)=>unknown>,requests:[] as any[]}));
+const hooks=vi.hoisted(()=>({slots:[] as any[],index:0,effects:[] as Array<()=>void>,listeners:{} as Record<string,(value:any)=>unknown>,requests:[] as any[],vault:new Map<string,string>()}));
 vi.mock('react',async original=>({...await original<typeof import('react')>(),useState(initial:any){const i=hooks.index++;if(!(i in hooks.slots))hooks.slots[i]=typeof initial==='function'?initial():initial;return [hooks.slots[i],(value:any)=>hooks.slots[i]=typeof value==='function'?value(hooks.slots[i]):value];},useRef(initial:any){const i=hooks.index++;return hooks.slots[i]??={current:initial};},useCallback(fn:any){return fn;},useEffect(work:any,deps:any[]){const i=hooks.index++,prior=hooks.slots[i];if(!prior||deps.some((v,j)=>v!==prior.deps[j]))hooks.effects.push(()=>{prior?.cleanup?.();hooks.slots[i]={deps,cleanup:work()};});}}));
 vi.mock('@capacitor/app',()=>({App:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};}}}));
 vi.mock('@capacitor/push-notifications',()=>({PushNotifications:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};},unregister:vi.fn(async()=>{}),removeAllDeliveredNotifications:vi.fn(async()=>{}),removeDeliveredNotifications:vi.fn(async()=>{}),checkPermissions:vi.fn(async()=>({receive:'prompt'}))}}));
 vi.mock('@capacitor/browser',()=>({Browser:{open:vi.fn(async()=>{}),close:vi.fn(async()=>{}),addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};}}}));
 vi.mock('@capacitor/core',()=>({Capacitor:{getPlatform:()=> 'ios'},registerPlugin:()=>({displayAllowed:async()=>({allowed:true})}),CapacitorHttp:{post:vi.fn(async(options:any)=>{hooks.requests.push(options);return {status:200,data:{token:'apm_'+'a'.repeat(43)}};}),request:vi.fn(async(options:any)=>{hooks.requests.push(options);return {status:200,data:options.url.endsWith('/deletion')?{status:'ready'}:{signedIn:true}};})}}));
+// OS secure storage (Android Keystore / iOS Keychain) is the only place a bearer may persist.
+vi.mock('@aparajita/capacitor-secure-storage',()=>({SecureStorage:{getItem:vi.fn(async(key:string)=>hooks.vault.get(key)??null),setItem:vi.fn(async(key:string,value:string)=>{hooks.vault.set(key,value);}),removeItem:vi.fn(async(key:string)=>{hooks.vault.delete(key);})}}));
 // Child screens retain their own consumer tests; this harness exercises the actual shell lifecycle.
 vi.mock('../../src/components/PublicGitHubDashboard',()=>({PublicGitHubDashboard:()=>null,WorkspaceSignIn:()=>null}));
 vi.mock('../../src/components/AnalyzeWorkspace',()=>({AnalyzeWorkspace:()=>null}));
 vi.mock('../../src/components/AccountDeletionPanel',()=>({default:()=>null,parseDeletionResult:(value:any)=>value}));
 import {Browser} from '@capacitor/browser';
 import {CapacitorHttp} from '@capacitor/core';
+import {SecureStorage} from '@aparajita/capacitor-secure-storage';
+import {SESSION_STORAGE_TIMEOUT_MS} from './session-store';
 let tree:any;
 function nodes(value:any=tree):any[]{return Array.isArray(value)?value.flatMap(nodes):value?.props?[value,...nodes(value.props.children??null)]:[];}
 function render(options:Partial<Parameters<typeof MobileApp>[0]>={}){hooks.index=0;tree=MobileApp({apiOrigin:'https://agentproof-pearl.vercel.app',...options});hooks.effects.splice(0).forEach(fn=>fn());return tree;}
 async function settle(){await new Promise(r=>setTimeout(r,0));render();}
 function screen(name:string){return nodes().find(n=>typeof n.type==='function'&&n.type.name===name);}
-beforeEach(()=>{hooks.slots=[];hooks.index=0;hooks.effects=[];hooks.listeners={};hooks.requests=[];vi.clearAllMocks();vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});render();});
+beforeEach(async()=>{hooks.slots=[];hooks.index=0;hooks.effects=[];hooks.listeners={};hooks.requests=[];hooks.vault.clear();vi.clearAllMocks();vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()});render();await settle();});
 afterEach(()=>{hooks.slots.forEach(item=>item?.cleanup?.());vi.unstubAllGlobals();});
 it('keeps the signed-in dashboard locally bundled after a native callback and routes PR launch into the shared analysis screen',async()=>{
  await screen('WorkspaceSignIn')?.props.onSignIn();await settle();
@@ -89,4 +93,65 @@ it('opens deletion from privacy with the existing signed-in runtime instead of a
  const panel=nodes().find(n=>n.props.request&&n.props.signIn);expect(panel).toBeDefined();
  expect(await panel.props.request(false)).toEqual({status:'ready'});
  expect(CapacitorHttp.request).toHaveBeenLastCalledWith(expect.objectContaining({url:'https://agentproof-pearl.vercel.app/api/mobile/account/deletion',method:'GET'}));
+});
+
+const ORIGIN='https://agentproof-pearl.vercel.app',TOKEN='apm_'+'a'.repeat(43),STORED='apm_'+'s'.repeat(43),KEY='agentproof.mobile-session.v1';
+async function signInThroughBrowser(){await screen('WorkspaceSignIn').props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();}
+/** Simulates a cold launch: the previous process is gone, only the secure-storage entry remains. */
+async function relaunch(options:Partial<Parameters<typeof MobileApp>[0]>={}){hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];hooks.listeners={};hooks.requests=[];vi.clearAllMocks();render(options);await settle();await settle();}
+
+it('keeps the bearer only in OS secure storage, bound to the server origin',async()=>{
+ await signInThroughBrowser();
+ expect(SecureStorage.setItem).toHaveBeenCalledWith(KEY,JSON.stringify({origin:ORIGIN,token:TOKEN}));
+ expect(vi.mocked(localStorage.setItem).mock.calls.flat().join()).not.toContain(TOKEN);
+});
+it('restores the signed-in workspace after the app is closed without opening GitHub again',async()=>{
+ await signInThroughBrowser();
+ await relaunch();
+ expect(screen('PublicGitHubDashboard')).toBeDefined();
+ expect(Browser.open).not.toHaveBeenCalled();expect(CapacitorHttp.post).not.toHaveBeenCalled();
+ expect(hooks.requests[0]).toMatchObject({url:ORIGIN+'/api/mobile/account/deletion',headers:{Authorization:'Bearer '+TOKEN}});
+});
+it('does not start an automatic browser sign-in when a stored session exists',async()=>{
+ hooks.vault.set(KEY,JSON.stringify({origin:ORIGIN,token:STORED}));
+ await relaunch({autoSignIn:true});
+ expect(Browser.open).not.toHaveBeenCalled();expect(screen('PublicGitHubDashboard')).toBeDefined();
+});
+it('returns an expired or revoked stored session to sign-in and erases it',async()=>{
+ hooks.vault.set(KEY,JSON.stringify({origin:ORIGIN,token:STORED}));
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async(options:any)=>{hooks.requests.push(options);return {status:401,data:{status:'unauthorized'},headers:{},url:options.url};});
+ hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
+ expect(screen('WorkspaceSignIn')).toBeDefined();expect(screen('PublicGitHubDashboard')).toBeUndefined();
+ expect(nodes().find(n=>n.props.role==='status')?.props.children).toBe('Session expired. Sign in again.');
+ expect(hooks.vault.has(KEY)).toBe(false);
+});
+it('falls back to sign-in when stored data is unreadable, malformed or from another server',async()=>{
+ for(const prepare of [()=>vi.mocked(SecureStorage.getItem).mockRejectedValueOnce(new Error('key invalidated')),()=>hooks.vault.set(KEY,'not json'),()=>hooks.vault.set(KEY,JSON.stringify({origin:'https://other.example',token:STORED}))]){
+  hooks.vault.clear();hooks.vault.set(KEY,'placeholder');prepare();
+  await relaunch();
+  expect(screen('WorkspaceSignIn')).toBeDefined();expect(hooks.requests).toEqual([]);expect(hooks.vault.has(KEY)).toBe(false);
+ }
+});
+it('shows sign-in instead of hanging when secure storage never answers',async()=>{
+ vi.useFakeTimers();
+ try{
+  hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];
+  vi.mocked(SecureStorage.getItem).mockImplementationOnce(()=>new Promise(()=>{}));
+  render();expect(screen('WorkspaceSignIn')).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(SESSION_STORAGE_TIMEOUT_MS);render();
+  expect(screen('WorkspaceSignIn')).toBeDefined();expect(hooks.requests).toEqual([]);
+ }finally{vi.useRealTimers();}
+});
+it('erases the stored session on sign-out even when server revocation fails',async()=>{
+ await signInThroughBrowser();expect(hooks.vault.has(KEY)).toBe(true);
+ vi.mocked(CapacitorHttp.request).mockRejectedValueOnce(new Error('offline'));
+ await expect(screen('PublicGitHubDashboard').props.runtime.request('/api/tenants/auth/session',{method:'DELETE'})).rejects.toThrow();await settle();
+ expect(hooks.vault.has(KEY)).toBe(false);
+ await relaunch();expect(screen('WorkspaceSignIn')).toBeDefined();
+});
+it('erases the stored session when account deletion completes',async()=>{
+ await signInThroughBrowser();
+ render({openDeletion:1});render({openDeletion:1});
+ const panel=nodes().find(n=>n.props.request&&n.props.signIn);panel.props.onCompleted();await settle();
+ expect(hooks.vault.has(KEY)).toBe(false);expect(screen('WorkspaceSignIn')).toBeDefined();
 });
