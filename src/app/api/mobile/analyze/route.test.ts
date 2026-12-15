@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {POST} from './route';
-import {POST as webAnalyze} from '../../analyze/route';
+import {POST,maxDuration} from './route';
+import {POST as webAnalyze,maxDuration as webMaxDuration} from '../../analyze/route';
 import {createMobileHandoff,exchangeMobileHandoff,hashMobileVerifier,clearMobileCodesForTests} from '@/lib/mobile-auth';
 import {clearTenantAuthSessionsForTests} from '@/lib/tenant-auth';
 import {clearTenantRepositoryGrantsForTests,createTenantRepositoryGrant} from '@/lib/tenant-control-plane';
@@ -46,4 +46,8 @@ it('preserves private-analysis consent checks before collecting PR evidence',asy
  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({id:100,private:true})));
  const response=await POST(request());expect(response.status).toBe(409);expect(await response.json()).toMatchObject({code:'github_private_consent_required'});
  expect(github.buildPullRequestInput).not.toHaveBeenCalled();
+});
+
+it('gives the web and mobile synchronous analyze routes the same 300-second limit as the queued analyze routes',()=>{
+ expect(maxDuration).toBe(300);expect(webMaxDuration).toBe(300);
 });
