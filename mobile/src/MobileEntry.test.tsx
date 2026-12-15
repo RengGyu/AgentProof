@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const hooks = vi.hoisted(() => ({ slots: [] as any[], index: 0 }));
-vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useState(initial: any) { const i = hooks.index++; if (!(i in hooks.slots)) hooks.slots[i] = initial; return [hooks.slots[i], (v: any) => hooks.slots[i] = v]; } }));
+const hooks = vi.hoisted(() => ({ slots: [] as any[], index: 0, stored: null as string | null }));
+vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useState(initial: any) { const i = hooks.index++; if (!(i in hooks.slots)) hooks.slots[i] = initial; return [hooks.slots[i], (v: any) => hooks.slots[i] = v]; }, useRef(initial: any) { const i = hooks.index++; return hooks.slots[i] ??= { current: initial }; }, useEffect(work: any) { const i = hooks.index++; if (!(i in hooks.slots)) { hooks.slots[i] = true; work(); } } }));
+vi.mock('./session-store', () => ({ nativeSessionStore: () => ({ load: async () => hooks.stored }) }));
 vi.mock('./MobileApp', () => ({ MobileApp: vi.fn(() => null) }));
 import { MobileEntry } from './MobileEntry';
 import { MobileApp } from './MobileApp';
@@ -11,7 +12,7 @@ import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 function nodes(n: any): any[] { return Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : []; }
 function render(enabled = true) { hooks.index = 0; return MobileEntry({ apiOrigin: 'https://example.invalid', reviewDemoEnabled: enabled }); }
 function find(tree: any, type: any) { return nodes(tree).find(n => n.type === type); }
-beforeEach(() => { hooks.slots = []; hooks.index = 0; vi.clearAllMocks(); });
+beforeEach(() => { hooks.slots = []; hooks.index = 0; hooks.stored = null; vi.clearAllMocks(); });
 it('keeps default native auth behavior and offers no sample when the build flag is off', () => {
   const tree = render(false); expect(find(tree, MobileApp)).toBeDefined(); expect(find(tree, StoreReviewDemo)).toBeUndefined();
 });
@@ -43,4 +44,17 @@ it('resolves absolute public-origin policy/deletion links without leaving the na
   tree = render(); expect(preventDefault).toHaveBeenCalledOnce();
   expect(await find(tree, AccountDeletionPanel).props.request()).toEqual({ status: 'unauthorized' });
   expect(find(tree, MobileApp)).toBeUndefined();
+});
+
+it('skips the welcome choice when this device kept its sign-in', async () => {
+  hooks.stored = 'apm_' + 'a'.repeat(43);
+  render(); await new Promise(r => setTimeout(r, 0)); const tree = render();
+  expect(find(tree, MobileApp)?.props.autoSignIn).toBe(true); expect(find(tree, WorkspaceSignIn)).toBeUndefined();
+});
+it('keeps the welcome choice without a stored sign-in and does not interrupt an opened sample', async () => {
+  let tree = render(); await new Promise(r => setTimeout(r, 0)); tree = render();
+  expect(find(tree, MobileApp)).toBeUndefined(); expect(find(tree, WorkspaceSignIn)).toBeDefined();
+  hooks.slots = []; hooks.stored = 'apm_' + 'a'.repeat(43);
+  tree = render(); find(tree, WorkspaceSignIn).props.onReviewDemo(); await new Promise(r => setTimeout(r, 0)); tree = render();
+  expect(find(tree, StoreReviewDemo)).toBeDefined(); expect(find(tree, MobileApp)).toBeUndefined();
 });

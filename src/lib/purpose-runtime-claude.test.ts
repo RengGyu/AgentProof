@@ -8,6 +8,7 @@ import {capturePurposeDiffIndex} from './purpose-github';
 import {purposeRuntimeFetch,joinClaudeUserBlocks} from './test-support/purpose-runtime-fixture';
 import {withPaidAnalysis} from './paid-budget';
 import {purposeFailureDiagnostic} from './purpose-failure';
+import {isDualSampleFatal} from './purpose-dual-consensus';
 import {isPurposeReview} from './purpose-summary';
 import {withPurposeMeasurement} from './purpose-measurement';
 import {purposeVerdict,purposeVerdictState} from './shared-report-copy';
@@ -259,6 +260,48 @@ it('retries one 529 overloaded generation and settles only the answered call',as
  expect(await withPaidAnalysis('claude-529',()=>p(req,signal()))).toEqual({goals:[],ambiguities:[]});
  expect(calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL)).toHaveLength(2);
  expect(actions.filter(a=>a.p_action==='settle').map(a=>a.p_charge).filter(c=>c!==null&&c!==0)).toEqual([Math.ceil((100*.1+2*.5)*1500/1000)]);
+});
+
+it('records the 529 retry as retry_planned with its status for the ledger',async()=>{
+ const overloaded=()=>Response.json({type:'error',error:{type:'overloaded_error',message:'PRIVATE_MESSAGE_CANARY'}},{status:529});
+ const actions=remoteBudget(),{p}=provider([overloaded(),Response.json(message())]);
+ await withPaidAnalysis('claude-529-ledger',()=>p(req,signal()));
+ expect(actions.filter(a=>a.p_action==='settle').map(a=>a.p_retry)).toEqual([
+  {decision:'retry_planned',status:529,dispatched:true},{decision:'processed',status:200,dispatched:true}]);
+ expect(actions.find(a=>a.p_action==='retry_wait').p_retry).toMatchObject({outcome:'elapsed'});
+});
+
+const rateLimited=(retryAfter?:string)=>Response.json({type:'error',error:{type:'rate_limit_error',message:'PRIVATE_MESSAGE_CANARY'}},{status:429,headers:retryAfter===undefined?{}:{'retry-after':retryAfter}});
+it('retries one 429 after its retry-after and settles only the answered call',async()=>{
+ const actions=remoteBudget(),{p,calls}=provider([rateLimited('1'),Response.json(message())]);
+ expect(await withPaidAnalysis('claude-429',()=>p(req,signal()))).toEqual({goals:[],ambiguities:[]});
+ const sent=calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL);
+ expect(sent).toHaveLength(2);expect(sent[1].body).toEqual(sent[0].body);
+ expect(actions.filter(a=>a.p_action==='settle').map(a=>a.p_retry)).toEqual([
+  {decision:'retry_planned',status:429,dispatched:true},{decision:'processed',status:200,dispatched:true}]);
+ expect(actions.find(a=>a.p_action==='retry_wait').p_retry.waitMs).toBeGreaterThanOrEqual(1000);
+ expect(actions.filter(a=>a.p_action==='settle').map(a=>a.p_charge).filter(c=>c!==null&&c!==0)).toEqual([Math.ceil((100*.1+2*.5)*1500/1000)]);
+});
+
+it('fails as before when the one 429 retry is rate limited again',async()=>{
+ const actions=remoteBudget(),{p,calls}=provider([rateLimited('0'),rateLimited('0')]),s=signal();let error:any;
+ try{await withPaidAnalysis('claude-429-twice',()=>p(req,s));}catch(e){error=e;}
+ expect(purposeFailureDiagnostic(error)).toMatchObject({stage:'purpose',providerHTTPStatus:429,code:'provider_rate_limit_exceeded'});
+ expect(isDualSampleFatal(error,s)).toBe(true);
+ expect(calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL)).toHaveLength(2);
+ expect(actions.filter(a=>a.p_action==='settle').map(a=>[a.p_retry.decision,a.p_retry.status,a.p_charge])).toEqual([['retry_planned',429,null],['processed',429,null]]);
+ expect(JSON.stringify(error)+String(error?.message)).not.toContain('PRIVATE_MESSAGE_CANARY');
+});
+
+it('does not send the 429 retry once the analysis is aborted during the retry-after wait',async()=>{
+ const actions=remoteBudget(),{p,calls}=provider([rateLimited('10'),Response.json(message())]);
+ const controller=new AbortController(),abort=new DOMException('fixture deadline','TimeoutError');
+ const run=withPaidAnalysis('claude-429-deadline',()=>p(req,controller.signal));
+ setTimeout(()=>controller.abort(abort),50);
+ await expect(run).rejects.toBe(abort);
+ expect(calls.filter(c=>c.url===ANTHROPIC_MESSAGES_URL)).toHaveLength(1);
+ expect(actions.find(a=>a.p_action==='retry_wait').p_retry).toMatchObject({outcome:'aborted'});
+ expect(actions.find(a=>a.p_action==='retry_wait').p_retry.waitMs).toBeLessThan(5000);
 });
 
 it('maps Anthropic error types to the existing closed provider codes without reading the message',()=>{

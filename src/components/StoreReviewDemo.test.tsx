@@ -34,6 +34,11 @@ it('discloses what a problem report collects and when it is removed, in both lan
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   for (const text of ['보고서 ID, 행 ID, 신고 당시 표시된 판정', '500자 이내', '소스 코드와 PR 본문을 신고에 복사하지 않습니다', '신고 기록은 계정 삭제 시 함께 삭제', 'the report ID, row ID, the verdict shown at that time', 'up to 500 characters', 'Source code and PR text are not copied', 'Problem reports you send are removed on account deletion']) expect(html).toContain(text);
 });
+it('states that the mobile sign-in is kept in device secure storage and erased on sign-out, in both languages', () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  for (const text of ['기기 보안 저장소(Android Keystore 키로 암호화, iOS 키체인)', '로그아웃·계정 삭제 시', 'device&#x27;s secure storage (encrypted with an Android Keystore key, or the iOS Keychain)', 'erases them from the device on sign-out, account deletion']) expect(html).toContain(text);
+  expect(html).not.toMatch(/메모리에만|process memory only|restarting the app requires sign-in/);
+});
 it('grounds provider retention and training qualifications in direct official links', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   for (const url of ['https://platform.claude.com/docs/en/manage-claude/api-and-data-retention', 'https://supabase.com/kb/faqs/platform/free-plan-backups', 'https://supabase.com/docs/guides/platform/backups']) expect(html).toContain(`href="${url}"`);

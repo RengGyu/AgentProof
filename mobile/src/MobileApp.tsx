@@ -10,6 +10,7 @@ import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/
 import { createLoginAttempt } from './auth-flow';
 import { createNativeWorkspaceClient } from './workspace-client';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
+import { nativeSessionStore } from './session-store';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
@@ -35,11 +36,15 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const epoch = useRef(0);
   const login = useRef(createLoginAttempt());
   const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
+  const publicOpen=useRef(publicPage);publicOpen.current=publicPage;
+  const [restoring, setRestoring] = useState(true);
 
   const clearLocal = useCallback(() => {
     epoch.current++;
     session.current?.close(); session.current = null;
     login.current.finish();
+    // Sign-out, expiry and completed deletion all end here: the stored bearer goes with them.
+    void nativeSessionStore().erase();
     setClient(null); setNotificationReport(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
   }, []);
   const completed = useCallback(() => { clearLocal(); setMessage('Your DiffEvidence account and associated live data have been deleted.'); }, [clearLocal]);
@@ -74,6 +79,25 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     } catch { if (session.current === active) setMessage('Account status could not be verified. Try again.'); }
   }, [completed]);
 
+  function startSession(token: string) {
+    session.current?.close();
+    const next = createNativeWorkspaceClient({
+      origin: apiOrigin, token,
+      send: options => CapacitorHttp.request(options),
+      navigate: destination => setPath(destination),
+      onClose:()=>{push.current?.dispose();push.current=null;setPushState('off');setPushPending(false);},
+      onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'Session expired. Sign in again.'); }
+    });
+    next.runtime.signIn = signIn;
+    next.runtime.connectRepository = async () => {
+      setMessage('Repository setup opens in your browser. Use the same GitHub account, then return here and refresh.');
+      await Browser.open({ url: `${apiOrigin}/dashboard` });
+    };
+    session.current = next;
+    setClient(next); setPath('/dashboard'); setMessage('');
+    void checkDeletion(next);
+  }
+
   useEffect(() => {
     let disposed = false;
     const listeners: Array<{ remove(): Promise<void> }> = [];
@@ -89,22 +113,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
         if (disposed || epoch.current !== attemptEpoch) return;
         const value = response.data as { token?: unknown };
         if (response.status !== 200 || typeof value.token !== 'string' || !/^apm_[A-Za-z0-9_-]{43}$/.test(value.token)) throw new Error('Sign-in could not be completed.');
-        session.current?.close();
-        const next = createNativeWorkspaceClient({
-          origin: apiOrigin, token: value.token,
-          send: options => CapacitorHttp.request(options),
-          navigate: destination => setPath(destination),
-          onClose:()=>{push.current?.dispose();push.current=null;setPushState('off');setPushPending(false);},
-          onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'Session expired. Sign in again.'); }
-        });
-        next.runtime.signIn = signIn;
-        next.runtime.connectRepository = async () => {
-          setMessage('Repository setup opens in your browser. Use the same GitHub account, then return here and refresh.');
-          await Browser.open({ url: `${apiOrigin}/dashboard` });
-        };
-        session.current = next;
-        setClient(next); setPath('/dashboard'); setMessage('');
-        void checkDeletion(next);
+        startSession(value.token);
+        void nativeSessionStore().save(apiOrigin, value.token);
       } catch { if (!disposed && epoch.current === attemptEpoch) setMessage('Sign-in could not be completed.'); }
       finally { if (!disposed && epoch.current === attemptEpoch) { login.current.finish(); setBusy(false); } }
     }).then(keep);
@@ -116,6 +126,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(isActive){session.current?.resume();void push.current?.resume();}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
+      // The bundled privacy / deletion pages sit above every other screen: back closes them first.
+      if(publicOpen.current){setPublicPage(null);return;}
       const back=NATIVE_BACK_TARGETS.map(selector=>document.querySelector<HTMLElement>(selector)).find(Boolean);
       if(back){back.click();return;}
       if(route.current!=='/dashboard'){setPath('/dashboard');return;}
@@ -136,7 +148,20 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     return ()=>{registration.dispose();if(push.current===registration)push.current=null;};
   },[client]);
 
-  useEffect(() => { if (autoSignIn) void signIn(); }, []);
+  // A stored sign-in is checked by the server like any request: an expired or revoked bearer
+  // gets 401, which clears it and returns to sign-in. Auto sign-in runs only without one.
+  useEffect(() => {
+    let live = true;
+    const attemptEpoch = epoch.current;
+    void nativeSessionStore().load(apiOrigin).catch(() => null).then(token => {
+      if (!live) return;
+      setRestoring(false);
+      if (attemptEpoch !== epoch.current || session.current || login.current.active()) return;
+      if (token) { try { startSession(token); return; } catch { void nativeSessionStore().erase(); } }
+      if (autoSignIn) void signIn();
+    });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     if (!openDeletion) return;
     if (client) { setPublicPage(null); setPath('/account/delete'); }
@@ -171,7 +196,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>
     </section>}
     {message && <p className="native-message" role="status">{message}</p>}
-    {!client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
+    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">Checking sign-in…</p></section> : !client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
       <nav className="native-navigation">{!deletionPending && <button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
       <AccountDeletionPanel request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>

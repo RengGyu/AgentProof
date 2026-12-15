@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, Plug, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { OpsDashboardPanel } from "@/components/OpsDashboardPanel";
+import { requireInternalPage } from "@/lib/internal-pages";
+
+export const dynamic = "force-dynamic";
 
 export default function OpsDashboardPage() {
+  requireInternalPage();
   return (
     <main className="shared-layout">
       <header className="integration-head">

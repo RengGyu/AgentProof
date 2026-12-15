@@ -155,7 +155,7 @@ it('keeps the profile request hash equal to the verified lab profile and preserv
  expect(purposeProviderInput(req)[0].role).toBe('developer');
 });
 
-it.each([502,503,504])('retries the exact Luna request and a Terra writer request once on eligible headers (%i)',async status=>{
+it.each([429,502,503,504])('retries the exact Luna request and a Terra writer request once on eligible headers (%i)',async status=>{
  const path='queue.py',patch='@@ -1 +1 @@\n-pending = discard()\n+pending = retain()',head='a'.repeat(40),base='b'.repeat(40);
  const input:any={title:'Retain pending work',taskText:'',description:'Keep pending work.',repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7',changedFiles:[{path,status:'modified',patch}],checks:[],logs:[],sourceProvenance:{version:1,origin:'github_snapshot',headSha:head,baseSha:base,evidenceCapturedAt:new Date().toISOString(),inputFingerprint:{version:1,algorithm:'sha256',value:'c'.repeat(64),coverage:'github_metadata'}}};
  capturePurposeDiffIndex(input,[{filename:path,patch}],{baseRefSha:base,diffBaseSha:base,headSha:head});
@@ -202,7 +202,7 @@ it.each([502,503,504])('retries the exact Luna request and a Terra writer reques
  for(const reader of unread)expect(reader).not.toHaveBeenCalled();
 });
 
-it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed','terminal-503','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'] as const)('blocks additional generation outside the bounded header rule (%s)',async kind=>{
+it.each([401,403,404,408,500,501,'transport-timeout','malformed','consumed','terminal-503','terminal-429','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'] as const)('blocks additional generation outside the bounded header rule (%s)',async kind=>{
  const input:any={repositoryPrivate:false,url:'https://github.com/owner/repo/pull/7'};
  const actions=remoteBudget(),budget=fetch,deadline=purposeDeadline(kind==='deadline'?100:kind==='retry-reserve-deadline'?600:3500,'analysis_deadline');
  let calls=0,counts=0;
@@ -227,16 +227,16 @@ it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed',
   if(kind==='consumed'){
    const response=new Response('{}',{status:503});await response.text();return response;
   }
-  return Response.json({error:{code:'fixture'}},{status:typeof kind==='number'?kind:503});
+  return Response.json({error:{code:'fixture'}},{status:typeof kind==='number'?kind:kind==='terminal-429'?429:503});
  });
  try{
   const options=createRuntimePurposeOptions(input,{env,readCurrentInput:async()=>input}); options.dualJudgment=false; // single-sample path under test
   const error=await withPaidAnalysis('bounded-retry-'+kind,()=>options.provider!(req,deadline.signal)).catch(e=>e);
   expect(error).toBeInstanceOf(Error);
-  expect(calls).toBe(kind==='terminal-503'?2:1);
+  expect(calls).toBe(kind==='terminal-503'||kind==='terminal-429'?2:1);
   expect(counts).toBe(1);
   const decisions=actions.filter(a=>a.p_action==='settle').map(a=>[a.p_retry.decision,a.p_charge]);
-  if(kind==='terminal-503')expect(decisions).toEqual([['retry_planned',null],['processed',null]]);
+  if(kind==='terminal-503'||kind==='terminal-429')expect(decisions).toEqual([['retry_planned',null],['processed',null]]);
   if(kind==='deadline'){
    expect(purposeTimeoutMetadata(error)?.timeoutOrigin).toBe('analysis_deadline');
    expect(actions.find(a=>a.p_action==='retry_wait')?.p_retry).toMatchObject({outcome:'aborted',waitMs:expect.any(Number)});
@@ -247,7 +247,7 @@ it.each([401,403,404,408,429,500,501,'transport-timeout','malformed','consumed',
    expect(actions.filter(a=>a.p_action==='reserve')).toHaveLength(2);
   }
   if(kind==='ledger-wait-failure'||kind==='denied-retry')expect(error).toMatchObject({code:'hard_pause'});
-  if(!['terminal-503','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'].includes(String(kind))){
+  if(!['terminal-503','terminal-429','deadline','ledger-wait-failure','denied-retry','retry-reserve-deadline'].includes(String(kind))){
    expect(actions.some(a=>a.p_action==='retry_wait')).toBe(false);
    expect(decisions).toHaveLength(1);
    expect(decisions[0][1]).toBeNull();

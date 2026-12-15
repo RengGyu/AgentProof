@@ -4,14 +4,26 @@ import {observePurposeMeasurement,type PurposeGenerationObservation,type Purpose
 import {checkPurposeDeadline,untilSourceAbort} from './purpose-timeout';
 
 export const PURPOSE_GENERATION_FIRST_BACKOFF_MS=200;
-// 529 is Claude's overloaded status; GPT does not send it.
-const gatewayStatus=new Set([502,503,504,529]);
+/** Longest wait a provider's retry-after can ask for before the one retry. */
+export const PURPOSE_GENERATION_RETRY_AFTER_CAP_MS=10_000;
+/** Statuses retried once. 529 is Claude's overloaded status; GPT does not send it. 429 is a rate limit.
+ * The paid ledger accepts retry_planned only for these (supabase/migrations/202612150001_*). */
+export const PURPOSE_GENERATION_RETRY_STATUSES=[429,502,503,504,529] as const;
+const retryStatus=new Set<number>(PURPOSE_GENERATION_RETRY_STATUSES);
 
-/** Bounded exponential schedule at its first (and only) retry delay. */
-async function waitForRetry(signal:AbortSignal) {
+/** Delay before the one retry: a 429's retry-after seconds, capped; otherwise the first backoff step. */
+export function purposeGenerationRetryDelayMs(status:number,headers:Headers):number {
+    if(status!==429)return PURPOSE_GENERATION_FIRST_BACKOFF_MS;
+    const value=headers.get('retry-after')?.trim()??'';
+    if(!/^\d+(?:\.\d+)?$/.test(value))return PURPOSE_GENERATION_FIRST_BACKOFF_MS;
+    return Math.min(PURPOSE_GENERATION_RETRY_AFTER_CAP_MS,Math.max(PURPOSE_GENERATION_FIRST_BACKOFF_MS,Math.ceil(Number(value)*1000)));
+}
+
+/** Wait the planned delay before the first (and only) retry; the analysis deadline aborts it. */
+async function waitForRetry(signal:AbortSignal,delayMs:number) {
     let timer:ReturnType<typeof setTimeout>|undefined;
     try{
-        await untilSourceAbort(signal,()=>new Promise<void>(resolve=>{timer=setTimeout(resolve,PURPOSE_GENERATION_FIRST_BACKOFF_MS);}));
+        await untilSourceAbort(signal,()=>new Promise<void>(resolve=>{timer=setTimeout(resolve,delayMs);}));
     }finally{clearTimeout(timer);}
 }
 
@@ -35,7 +47,7 @@ export async function paidPurposeGeneration<T>(options:{
         if(requestId)observePurposeMeasurement(()=>({kind:'generation',stage:options.stage,requestId,attempt,...data}));
     };
     const send=async(attempt:1|2)=>{
-        let status:number|null=null,callId:string|undefined;
+        let status:number|null=null,callId:string|undefined,retryDelayMs=PURPOSE_GENERATION_FIRST_BACKOFF_MS;
         let decision:'processed'|'failed'|'retry_planned'='failed';
         checkPurposeDeadline(signal);
         try{
@@ -57,14 +69,15 @@ export async function paidPurposeGeneration<T>(options:{
                     const response=await options.fetchHeaders(joined);
                     status=response.status;
                     observe(attempt,{transition:'headers',status});
-                    if(retryExposureCeiling&&attempt===1&&gatewayStatus.has(status)&&!response.bodyUsed&&!response.body?.locked){
-                        // No usage is assumed for a gateway response. Keep the first reservation
+                    if(retryExposureCeiling&&attempt===1&&retryStatus.has(status)&&!response.bodyUsed&&!response.body?.locked){
+                        // No usage is assumed for a gateway or rate-limit response. Keep the first reservation
                         // and discard the unread body without waiting on its stream or cancellation.
                         if(response.body)void response.body.cancel().catch(()=>{});
                         checkPurposeDeadline(signal);
                         joined.throwIfAborted();
                         decision='retry_planned';
-                        observe(attempt,{transition:'retry_planned',status,plannedWaitMs:PURPOSE_GENERATION_FIRST_BACKOFF_MS});
+                        retryDelayMs=purposeGenerationRetryDelayMs(status,response.headers);
+                        observe(attempt,{transition:'retry_planned',status,plannedWaitMs:retryDelayMs});
                         return {retry:true as const,status};
                     }
                     const value=await options.process(response,joined);
@@ -76,7 +89,7 @@ export async function paidPurposeGeneration<T>(options:{
                 usage:result=>result.retry?null:options.usage(result.value),
             });
             observe(attempt,{transition:'finished',reason:result.retry?'retry_planned':'processed',...(status===null?{}:{status})});
-            return {...result,callId};
+            return {...result,callId,retryDelayMs};
         }catch(error){
             observe(attempt,{transition:'finished',reason:'failed',...(status===null?{}:{status})});
             throw error;
@@ -86,7 +99,7 @@ export async function paidPurposeGeneration<T>(options:{
     if(!first.retry)return first.value;
     const started=performance.now();
     let waited=false;
-    try{await waitForRetry(signal);waited=true;}
+    try{await waitForRetry(signal,first.retryDelayMs);waited=true;}
     finally{
         const waitMs=Math.max(0,Math.ceil(performance.now()-started));
         const outcome=waited?'elapsed':'aborted';

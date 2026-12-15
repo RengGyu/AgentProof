@@ -24,6 +24,7 @@ describe.skipIf(!modulePath)('durable paid budget SQL',()=>{
   await db.exec('create role anon; create role authenticated; create role service_role;');
   await db.exec(readFileSync('supabase/migrations/202609220001_paid_analysis_budget.sql','utf8'));
   await db.exec(readFileSync('supabase/migrations/202611200001_paid_generation_retry.sql','utf8'));
+  await db.exec(readFileSync('supabase/migrations/202612150001_paid_generation_retry_rate_limit.sql','utf8'));
  });
  beforeEach(async()=>{
   await db.exec('truncate public.agentproof_paid_generation_attempts,public.agentproof_paid_budget_calls,public.agentproof_paid_budget_runs,public.agentproof_paid_budget_months;');
@@ -164,6 +165,16 @@ describe.skipIf(!modulePath)('durable paid budget SQL',()=>{
   const attempts=await Promise.all([randomUUID(),randomUUID()].map(id=>rpc('reserve',id,{...identity,attempt:2},1000)));
   expect(attempts.filter(result=>result.allowed)).toHaveLength(1);
   expect(attempts).toContainEqual({allowed:false,reason:'duplicate'});
+ });
+ it.each([[429,true],[529,true],[503,true],[500,false],[408,false]] as const)('accepts retry_planned for status %i: %s',async(status,allowed)=>{
+  const id=randomUUID(),run=key('generation-status-'+status);
+  const rpc=async(action:string,retry:object,reserve:number|null=null)=>{
+   const {rows}=await db.query('select public.agentproof_paid_generation_budget($1,$2,$3,$4,$5,null,$6,$7) as result',
+    [action,run,owner,id,reserve,config,retry]);
+   return rows[0].result;
+  };
+  expect((await rpc('reserve',{requestId:randomUUID(),attempt:1,stage:'analysis'},1000)).allowed).toBe(true);
+  expect((await rpc('settle',{decision:'retry_planned',status,dispatched:true})).allowed).toBe(allowed);
  });
  it('prevents unauthenticated roles from calling the money RPC or reading ledger rows',async()=>{
   await db.exec('set role anon');
