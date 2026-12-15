@@ -16,6 +16,11 @@ const GITHUB_SESSION_COOKIE_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 const GITHUB_SESSION_RENEW_BELOW_MS = 29 * 24 * 60 * 60 * 1000;
 const GITHUB_ACCESS_EXPIRY_SKEW_MS = 60 * 1000;
 const GITHUB_REFRESH_LEASE_MS = 30 * 1000;
+// Mobile bearers live in OS secure storage. They slide 90 days from last use,
+// are written back at most about once a day, and stop one year after sign-in.
+const MOBILE_SESSION_IDLE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MOBILE_SESSION_RENEW_BELOW_MS = 89 * 24 * 60 * 60 * 1000;
+const MOBILE_SESSION_ABSOLUTE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 export type TenantAuthAccessMethod = "durable-session";
 
@@ -201,7 +206,11 @@ export async function createTenantAuthSessionForMember(
   };
 }
 
-/** Mobile sessions have separate credentials and never receive GitHub OAuth tokens. */
+/**
+ * Mobile sessions have separate credentials and never receive GitHub OAuth tokens.
+ * They expire after 90 days without use (renewed on authenticated requests) and at
+ * most one year after creation; revocation still ends them immediately.
+ */
 export async function createTenantAuthSessionForMobileMember(
   input: { tenantId?: unknown; memberId?: unknown },
   env = process.env,
@@ -213,7 +222,7 @@ export async function createTenantAuthSessionForMobileMember(
   const member = await readActiveTenantMember({ tenantId, memberId, allowDeletionResume: true }, env);
   if (!member) throw new TenantAuthError("Mobile session member is not active.");
   const token = randomToken();
-  const expiresAt = new Date(now + TENANT_AUTH_SESSION_TTL_MS).toISOString();
+  const expiresAt = new Date(now + MOBILE_SESSION_IDLE_TTL_MS).toISOString();
   const id = randomToken();
   await storeTenantAuthSession({ id, tokenHash: hashToken(token), tenantId, memberId, createdAt: new Date(now).toISOString(), expiresAt, authSource: "mobile" }, env);
   return { sessionId: id, tenantId, memberId, role: member.role, expiresAt, sessionCookie: buildCookie(MOBILE_AUTH_SESSION_COOKIE, token, expiresAt, now) };
@@ -237,7 +246,7 @@ export async function verifyTenantAuthAccess(
   const member = await readActiveTenantMember({ tenantId, memberId: record.memberId }, env);
   if (!member) return { authorized: false };
 
-  if (!await renewGitHubSessionIfNeeded(record, env, now)) return { authorized: false };
+  if (!await renewSessionIfNeeded(record, env, now)) return { authorized: false };
 
   return {
     authorized: true,
@@ -264,7 +273,7 @@ export async function resolveTenantAuthAccess(
   const member = await readActiveTenantMember({ tenantId: record.tenantId, memberId: record.memberId }, env);
   if (!member) return { authorized: false };
 
-  if (!await renewGitHubSessionIfNeeded(record, env, now)) return { authorized: false };
+  if (!await renewSessionIfNeeded(record, env, now)) return { authorized: false };
 
   return {
     authorized: true,
@@ -484,14 +493,29 @@ export function tenantAuthUnavailableResponse() {
   }, { status: 503 });
 }
 
-async function renewGitHubSessionIfNeeded(record: TenantAuthSessionRecord, env: NodeJS.ProcessEnv, now: number): Promise<boolean> {
-  if (record.authSource !== "github" || Date.parse(record.expiresAt) - now > GITHUB_SESSION_RENEW_BELOW_MS) return true;
-  const expiresAt = new Date(now + GITHUB_SESSION_IDLE_TTL_MS).toISOString();
+/** Sliding renewal for GitHub web and mobile sessions; bootstrap sessions keep their fixed 12 hours. */
+async function renewSessionIfNeeded(record: TenantAuthSessionRecord, env: NodeJS.ProcessEnv, now: number): Promise<boolean> {
+  const source = record.authSource;
+  if (source !== "github" && source !== "mobile") return true;
+  const remaining = Date.parse(record.expiresAt) - now;
+  let next: number;
+  if (source === "github") {
+    if (remaining > GITHUB_SESSION_RENEW_BELOW_MS) return true;
+    next = now + GITHUB_SESSION_IDLE_TTL_MS;
+  } else {
+    if (remaining > MOBILE_SESSION_RENEW_BELOW_MS) return true;
+    const createdAt = Date.parse(record.createdAt);
+    if (!Number.isFinite(createdAt)) return true;
+    next = Math.min(now + MOBILE_SESSION_IDLE_TTL_MS, createdAt + MOBILE_SESSION_ABSOLUTE_TTL_MS);
+    // Near the absolute cap there is nothing left to extend; the current expiry stands.
+    if (next <= Date.parse(record.expiresAt)) return true;
+  }
+  const expiresAt = new Date(next).toISOString();
   const config = getTenantAuthSessionStoreConfig(env);
   if (config) {
-    const params = new URLSearchParams({ token_hash: `eq.${record.tokenHash}`, revoked_at: "is.null", auth_source: "eq.github", expires_at: `gt.${new Date(now).toISOString()}`, select: "id" });
+    const params = new URLSearchParams({ token_hash: `eq.${record.tokenHash}`, revoked_at: "is.null", auth_source: `eq.${source}`, expires_at: `gt.${new Date(now).toISOString()}`, select: "id" });
     const response = await tenantAuthFetch(config, `?${params.toString()}`, { method: "PATCH", headers: { "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify({ expires_at: expiresAt }) });
-    if (!response.ok) throw new TenantAuthStoreError(`GitHub session renewal failed with HTTP ${response.status}.`);
+    if (!response.ok) throw new TenantAuthStoreError(`Session renewal failed with HTTP ${response.status}.`);
     const rows = await response.json().catch(() => null);
     return Array.isArray(rows) && rows.length === 1;
   }

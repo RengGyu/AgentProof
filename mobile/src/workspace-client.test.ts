@@ -42,6 +42,17 @@ describe('native workspace account boundary',()=>{
   await expect(client.runtime.request('/api/dashboard/reports')).rejects.toThrow('Session ended');
   expect(calls).toBe(2);
  });
+ it('keeps a long-lived sign-in through temporary server outages but ends it cleanly on any 401',async()=>{
+  const replies=[{status:503,data:{code:'mobile_session_unavailable'}},{status:200,data:{signedIn:true}},{status:401,data:{code:'github_reauth_required'}}];
+  const reasons:string[]=[];let closed=0;
+  const client=createNativeWorkspaceClient({origin,token:'apm_long-lived',send:async()=>replies.shift()!,onExpired:reason=>{reasons.push(reason);},onClose:()=>{closed++;},navigate:()=>{}});
+  expect((await client.runtime.request('/api/dashboard/session')).status).toBe(503);
+  expect((await client.runtime.request('/api/dashboard/session')).status).toBe(200);
+  expect(reasons).toEqual([]);expect(closed).toBe(0);
+  expect((await client.runtime.request('/api/analyze',{method:'POST',body:'{}'})).status).toBe(401);
+  expect(reasons).toEqual(['expired']);expect(closed).toBe(1);
+  await expect(client.runtime.request('/api/dashboard/session')).rejects.toThrow('Session ended');
+ });
  it('keeps launch and report data isolated across clients and clears it on logout',async()=>{
   const options={origin,send:async()=>({status:200,data:{ok:true}}),onExpired:()=>{},navigate:()=>{}};
   const a=createNativeWorkspaceClient({...options,token:'apm_account-a'}), b=createNativeWorkspaceClient({...options,token:'apm_account-b'});
