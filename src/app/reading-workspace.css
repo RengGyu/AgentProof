@@ -894,6 +894,26 @@
 .report-hierarchy .report-verdict-counts .state-core i { color: #167472; }
 .report-hierarchy .report-verdict-counts .state-check i { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-verdict-counts .state-conflict i { color: #a73135; }
+/* A fit row with open conditions or requests: the fit colour as a ring, so it reads apart from a fully confirmed fit. */
+.report-hierarchy .report-verdict-counts .state-fit-open i { color: #217345; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+/* What to check: one line per row that is not fully confirmed; a line opens its row. Clamped for a phone; the row holds the full text. */
+.report-hierarchy .report-check-list { margin-top: 12px; }
+.github-dashboard .report-workspace .report-hierarchy .report-check-list > h4, .report-hierarchy .report-check-list > h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; line-height: 1.4; letter-spacing: 0; color: var(--workspace-muted, #5c5a56); }
+.report-hierarchy .report-check-list > ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.report-hierarchy .report-check-item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; align-items: start; width: 100%; min-height: 44px; margin: 0; padding: 8px 12px 8px 10px; border: 1px solid var(--workspace-line, #e2e1de); border-radius: 12px; background: var(--workspace-panel, #fff); color: var(--workspace-ink, #1d1c1a); font: inherit; text-align: left; cursor: pointer; }
+.report-hierarchy .report-check-item:hover { border-color: var(--workspace-muted, #5c5a56); }
+.report-hierarchy .report-check-number { grid-row: span 2; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 650; line-height: 1; background: var(--verdict-none-soft); }
+.report-hierarchy .report-check-item.state-conflict .report-check-number { background: var(--verdict-conflict-soft); color: #a73135; }
+.report-hierarchy .report-check-item.state-check .report-check-number { background: var(--verdict-check-soft); color: var(--workspace-amber, #8a5a12); }
+.report-hierarchy .report-check-item.state-core .report-check-number { background: var(--verdict-core-soft); color: #167472; }
+.report-hierarchy .report-check-item.state-fit-open .report-check-number { background: var(--verdict-fit-soft); color: #217345; box-shadow: inset 0 0 0 1.5px currentColor; }
+.report-hierarchy .report-check-purpose { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap; text-overflow: ellipsis; }
+.report-hierarchy .report-check-text { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 1.45; color: var(--workspace-muted, #5c5a56); overflow-wrap: anywhere; }
+.report-hierarchy .report-check-item.state-conflict .report-note-kind { color: #a73135; }
+.report-hierarchy .report-check-item.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
+.report-hierarchy .report-check-item.state-core .report-note-kind { color: #167472; }
+.report-hierarchy .report-check-item.state-fit-open .report-note-kind { color: #217345; }
+.report-hierarchy .report-purpose-row { scroll-margin-top: 12px; }
 .github-dashboard .report-workspace .report-hierarchy.report-top-summary .report-purpose-table-caption > h3, .report-hierarchy.report-top-summary .report-purpose-table-caption > h3 { margin: 0; font: inherit; letter-spacing: 0; }
 .report-hierarchy .report-purpose-table thead th { text-align: left; font-size: 12px; font-weight: 600; color: var(--workspace-muted, #5c5a56); padding: 14px var(--comparison-cell-gap) 10px 0; border-bottom: 1px solid var(--workspace-line, #e2e1de); }
 .report-hierarchy .report-purpose-table thead th:first-child { width: 42%; padding-left: 20px; }

@@ -4,7 +4,7 @@ import { ChevronDown, ExternalLink, CircleCheck, CircleDashed, CircleX, CircleHe
 import { presentEvidenceLimitation } from '@/lib/tenant-report-language';
 import type { DashboardReportDetail } from '@/lib/github-dashboard-view-model';
 import type { ExecutionEvidenceItem } from '@/lib/execution-evidence';
-import {purposeChangeParts, purposeClauseDisplay, purposeNoteShownInRow, purposeOpenConditions, purposeReferenceLabel, purposeSampleConflictText, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
+import {purposeChangeParts, purposeClauseDisplay, purposeConflictingRequests, purposeDisplayedFit, purposeNoteShownInRow, purposeOpenConditions, purposeOpenSplit, purposeReferenceLabel, purposeSampleConflictText, purposeUnboundReferences, purposeTableRows, purposeVerdict, purposeVerdictState, type PurposeRowNote, type PurposeVerdictState} from '@/lib/shared-report-copy';
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 import {ReportRowFeedback} from './ReportRowFeedback';
@@ -26,6 +26,30 @@ function rowNoteLabel(note:PurposeRowNote,state:PurposeVerdictState,t:ReportCopy
   if(note.kind==='request_conflict'||note.kind==='description')return note.label;
   if(state==='conflict')return t.rowNoteConflict;
   return note.kind==='condition'||note.kind==='focus'||note.kind==='unconfirmed'?t.rowNoteLeft:note.label;
+}
+type PurposeRow=ReturnType<typeof purposeTableRows>[number];
+/** Screen-only count group of a row: its verdict state, except that a fit row whose core was confirmed with conditions or additional
+ *  requests still open (E86 promotion) is counted apart from a fully confirmed fit. The row itself keeps its fit display. */
+type CountGroup=PurposeVerdictState|'open';
+const COUNT_ORDER:readonly CountGroup[]=['conflict','check','core','open','fit'];
+function countGroup(c:PurposeClause):CountGroup{const state=purposeVerdictState(c);return state==='fit'&&purposeDisplayedFit(c).promoted&&purposeOpenConditions(c).length?'open':state;}
+/** Name of the open group: conditions, additional requests, or both, summed over its rows (purposeOpenSplit). */
+function openGroupName(rows:PurposeRow[],t:ReportCopy){
+  const split=rows.filter(r=>countGroup(r.clause)==='open').map(r=>purposeOpenSplit(r.clause));
+  const conditions=split.some(x=>x.conditions>0),requests=split.some(x=>x.requests>0);
+  return t.openStateName[conditions&&requests?'mixed':requests?'requests':'conditions'];
+}
+/** One "what to check" line per row that is not fully confirmed, most urgent first, then in row order. Only text the row already
+ *  shows is used: its first row note under the same label; a list note (open conditions, contradicted requests) gives its first item
+ *  and how many more. A row with no note (a conflict without a stored reason) shows its change as the table does. */
+function checkItems(rows:PurposeRow[],t:ReportCopy,references:PurposeReview['references']){
+  return rows.map(row=>({row,group:countGroup(row.clause)})).filter(x=>x.group!=='fit')
+    .sort((a,b)=>COUNT_ORDER.indexOf(a.group)-COUNT_ORDER.indexOf(b.group)||a.row.number-b.row.number)
+    .map(({row,group})=>{const c=row.clause,state=purposeVerdictState(c),note=row.verdictNotes[0];
+      if(!note)return {row,group,state,label:'',text:changeCell(c,references)?.label??row.change};
+      const list=note.kind==='condition'?purposeOpenConditions(c).map(x=>x.text):note.kind==='request_conflict'?purposeConflictingRequests(c).map(x=>x.text):[];
+      const more=list.length-1,text=list.length?list[0]+(more>0?' '+t.moreConditions.replace('{n}',String(more)):''):note.text;
+      return {row,group,state,label:rowNoteLabel(note,state,t),text};});
 }
 /** E90: a file path in row text may break after a slash instead of inside a file name; the text itself is unchanged. */
 function pathBreaks(text:string):ReactNode{const out:ReactNode[]=[];let last=0;for(const m of text.matchAll(/\S\/(?=\S)/g)){const end=m.index+2;out.push(text.slice(last,end),<wbr key={end}/>);last=end;}return out.length?[...out,text.slice(last)]:text;}
@@ -89,13 +113,20 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   const saved=report?.purposeReview;
   // Row disclosure state; a row holding the selected code origin is opened and stays open so its trigger remains focusable.
   const [openRows,setOpenRows]=useState<ReadonlySet<string>>(()=>new Set());
+  const tableRef=useRef<HTMLTableElement>(null);
   const selectedClause=readCode?.selected?.origin?.clauseId;
   useEffect(()=>{if(selectedClause)setOpenRows(rows=>rows.has(selectedClause)?rows:new Set([...rows,selectedClause]));},[selectedClause]);
   if(!saved?.clauses.length)return <LegacySummary report={report} review={review}/>;
   // Every row note shows on screen as in the exports, including the plain line that nothing specific was named to check.
   const t=reportCopy(saved.locale),rows=purposeTableRows(saved);
-  // Screen-only count per verdict state, most urgent first; derived from the same rows the table shows.
-  const counts=(['conflict','check','core','fit'] as const).map(state=>[state,rows.filter(r=>purposeVerdictState(r.clause)===state).length] as const).filter(([,n])=>n>0);
+  // Screen-only count per verdict state, most urgent first; derived from the same rows the table shows. A fit row with open items counts apart.
+  const counts=COUNT_ORDER.map(group=>[group,rows.filter(r=>countGroup(r.clause)===group).length] as const).filter(([,n])=>n>0);
+  // What to check before opening rows; shown with the counts, so a single-row report keeps its row note only.
+  const toCheck=rows.length>1?checkItems(rows,t,saved.references):[],titleId='purpose-table-title-'+rows[0].clause.clauseId;
+  // A line opens its row (same state as the row toggle) and brings it into view with focus on the row's toggle.
+  const goToRow=(clauseId:string)=>{setOpenRows(current=>current.has(clauseId)?current:new Set([...current,clauseId]));
+    requestAnimationFrame(()=>{const row=[...tableRef.current?.querySelectorAll<HTMLElement>('tr[data-purpose-clause]')??[]].find(r=>r.dataset.purposeClause===clauseId);if(!row)return;
+      row.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});row.querySelector<HTMLElement>('.report-row-toggle')?.focus({preventScroll:true});});};
   const toggleRow=(clauseId:string)=>setOpenRows(current=>{const next=new Set(current);if(next.has(clauseId)&&selectedClause!==clauseId)next.delete(clauseId);else next.add(clauseId);return next;});
   const refs=(ids:string[],origin?:CodeOrigin)=><PurposeReferences ids={ids} saved={saved} review={review} t={t} readCode={readCode} origin={origin}/>;
   const originIndex=(c:PurposeClause,kind:'change'|'test'|'scope'|'unconfirmed',item:{text:string;evidenceRefs:string[]})=>(kind==='change'?c.changeDescriptions:kind==='test'?c.testDescriptions:kind==='unconfirmed'?c.unconfirmed??[]:c.scopeNotes??[]).indexOf(item);
@@ -181,8 +212,13 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {saved.completionFallbacks?.some(f=>f.origin==='writer_cannot_write')?<section className="report-writer-limitation" aria-label={t.writerLimited}><h3>{t.writerLimited}</h3><p>{saved.completionFallbacks.some(f=>f.origin==='writer_cannot_write'&&f.reason==='provider_refusal')?t.writerRefusedNote:t.writerLimitedNote}</p></section>:null}
       {/* Table first: every assessed purpose, its exact saved modification and its own verdict; details open per row. */}
       {/* Explicit table roles: the narrow layout stacks cells with display, which would otherwise drop the table semantics. */}
-      <table className="report-purpose-table" role="table">
-        <caption className="report-purpose-table-caption"><h3>{t.purposeTable}</h3>{counts.length>0&&rows.length>1?<p className="report-verdict-counts" aria-label={t.verdictCounts}>{counts.map(([state,n])=><span className={`state-${state}`} key={state}><i aria-hidden="true"/>{t.stateName[state]} <b>{n}</b></span>)}</p>:null}</caption>
+      {/* With the check list in the caption, the table is named by its heading alone. */}
+      <table ref={tableRef} className="report-purpose-table" role="table" aria-labelledby={toCheck.length?titleId:undefined}>
+        <caption className="report-purpose-table-caption"><h3 id={toCheck.length?titleId:undefined}>{t.purposeTable}</h3>{counts.length>0&&rows.length>1?<p className="report-verdict-counts" aria-label={t.verdictCounts}>{counts.map(([group,n])=><span className={`state-${group==='open'?'fit-open':group}`} key={group}><i aria-hidden="true"/>{group==='open'?openGroupName(rows,t):t.stateName[group]} <b>{n}</b></span>)}</p>:null}
+          {toCheck.length?<div className="report-check-list"><h4>{t.checkList}</h4><ol>{toCheck.map(({row,group,state,label,text})=><li key={row.clause.clauseId}>
+            <button type="button" className={`report-check-item state-${group==='open'?'fit-open':state}`} aria-controls={row.detailId} onClick={()=>goToRow(row.clause.clauseId)}>
+              <span className="report-check-number">{row.number}</span><span className="report-check-purpose">{row.purpose}</span>
+              <span className="report-check-text">{label?<span className="report-note-kind">{label}: </span>:null}{text}</span></button></li>)}</ol></div>:null}</caption>
         <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">{t.purposeColumn}</th><th scope="col" role="columnheader">{t.changeColumn}</th><th scope="col" role="columnheader">{t.verdictColumn}</th></tr></thead>
         <tbody role="rowgroup">{rows.map(row=>{const c=row.clause,state=purposeVerdictState(c),cell=changeCell(c,saved.references),open=openRows.has(c.clauseId)||selectedClause===c.clauseId,[tone,label]=row.verdict,rowName=t.purposeRow.replace('{n}',String(row.number));return [
           <tr className={`report-purpose-row${open?' is-open':''}`} key={c.clauseId} data-purpose-clause={c.clauseId} role="row">
