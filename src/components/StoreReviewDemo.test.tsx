@@ -25,11 +25,11 @@ it.each([['en', ['Sample evidence report', 'Fictional sample · Read only', 'Sou
   for (const text of texts) expect(html).toContain(text);
   expect(html.match(/class="report-row-toggle [^"]*state-(fit|core|check|conflict)"/g)?.map(m => m.match(/state-(\w+)/)![1])).toEqual(['fit', 'fit', 'check', 'conflict']);
   expect(html).toContain('report-purpose-row-context note-condition state-fit');
-  // The top counts keep the promoted row apart from the fully confirmed one; what to check lists rows 4, 3, 2, most urgent first.
+  // The top counts keep the promoted row apart from the fully confirmed one; each count is a closed toggle and no row list shows at first.
   const counts = html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0].replace(/<[^>]+>/g, '|').split('|').filter(s => s.trim());
   expect(counts).toEqual(locale === 'ko' ? ['불일치 ', '1', '확인 필요 ', '1', '조건 미확인 ', '1', '코드 일치 ', '1'] : ['Conflicts ', '1', 'Needs confirmation ', '1', 'Conditions open ', '1', 'Source aligned ', '1']);
-  expect(html).toContain(locale === 'ko' ? '<h4>확인할 것</h4>' : '<h4>What to check</h4>');
-  expect([...html.matchAll(/<span class="report-check-number">(\d)<\/span>/g)].map(m => m[1])).toEqual(['4', '3', '2']);
+  expect(html.match(/<button type="button" id="purpose-count-[^"]*" class="report-count-toggle" aria-expanded="false"/g)).toHaveLength(4);
+  expect(html).not.toContain('report-check-number');
 });
 it('publishes both languages, confirmed operator/contact/date and a usable deletion link without placeholders', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);

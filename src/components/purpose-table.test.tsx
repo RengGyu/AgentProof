@@ -20,11 +20,9 @@ function review(locale:'en'|'ko'='en'):any{return {version:1,flow:'explore_final
 const render=(r:any,readCode?:any)=>renderToStaticMarkup(<ReportTopSummary report={{purposeReview:r} as any} readCode={readCode}/>);
 const rowOf=(h:string,c:string)=>h.match(new RegExp('<tr class="report-purpose-row-detail" id="purpose-row-'+c+'"[^>]*>[\\s\\S]*?</tr>'))![0];
 const top=(h:string)=>h.replace(/<tr class="report-purpose-row-detail"[\s\S]*?<\/tr>/g,'');
-// The top check list repeats row titles and notes on purpose; the table's own once-only checks read the page without it.
-const withoutCheckList=(h:string)=>h.replace(/<div class="report-check-list">[\s\S]*?<\/div>/,'');
 
 it('shows every assessed purpose with its own change title and verdict, in stored order, before any detail',()=>{
- const r=review();expect(isPurposeReview(r)).toBe(true);const html=withoutCheckList(render(r)),first=top(html);
+ const r=review();expect(isPurposeReview(r)).toBe(true);const html=render(r),first=top(html);
  const order=['Reject unsupported formats | early','Retry failed jobs','Speed up parsing','Legacy flat purpose'].map(p=>first.indexOf(p));expect(order.every((n,i)=>n>0&&(i===0||n>order[i-1]))).toBe(true);
  for(const t of ['>Purpose</th>','>Change</th>','>Source fit</th>','Format gate before handler','Retry loop removed','Parser cache added','2 change descriptions in details','>Source aligned</span>','>Conflicts</span>','>Needs confirmation</span>'])expect(first).toContain(t);
  // Details are per row, collapsed with an associated keyboard control; nothing beyond the three columns is shown at first glance.
@@ -86,7 +84,7 @@ it.each(['en','ko'] as const)('without a stored label, shows the exact reader ch
  expect(rowOf(html,B)).toContain(locale==='ko'?'반대 근거':'Counterevidence');expect(rowOf(html,B)).toContain('c.ts:2-5');
  expect(rowOf(html,C)).not.toContain('Reader note for first purpose.');expect(main).toContain(locale==='ko'?'확인 필요':'Needs confirmation');expect(main).toContain(locale==='ko'?'불일치':'Conflicts');
  expect(purposeTableRows(r).slice(0,3).map(x=>x.change)).toEqual(r.clauses.slice(0,3).map((c:any)=>c.readerRow.change.text));
- for(const c of r.clauses){expect(rowOf(html,c.clauseId)).not.toContain(c.readerRow.change.text);expect(withoutCheckList(html).split(c.readerRow.change.text)).toHaveLength(2);}expect(r).toEqual(JSON.parse(before));
+ for(const c of r.clauses){expect(rowOf(html,c.clauseId)).not.toContain(c.readerRow.change.text);expect(html.split(c.readerRow.change.text)).toHaveLength(2);}expect(r).toEqual(JSON.parse(before));
 });
 it.each(['en','ko'] as const)('E97: with a stored label, a closed row shows the label and the opened row keeps the reader change once, in its details fold (%s)',locale=>{
  const r=withReaderRows(locale),before=JSON.stringify(r),closed=top(render(r));
@@ -301,7 +299,7 @@ it('keeps each visible context note once while the opened details keep only its 
  for(const note of purposeTableRows(r)[2].verdictNotes){
   const target=`purpose-context-${C}-${note.kind}-${note.index}`;
   expect(top(html)).toContain(`id="${target}"`);expect(details).not.toContain(`href="#${target}"`);
-  expect(withoutCheckList(html).split(note.text)).toHaveLength(2);expect(details).not.toContain(note.text);
+  expect(html.split(note.text)).toHaveLength(2);expect(details).not.toContain(note.text);
   for(const format of ['text','markdown'] as const){expect(formatPurposeReview(r,{format}).split(note.text)).toHaveLength(2);expect(formatPurposeReview(r,{part:'details',format})).toContain(note.text);}
  }
  expect(details).toContain('Keep the cache on disk.');expect(details).toContain('Cache in memory.');expect(details).toContain('aria-pressed="true"');
