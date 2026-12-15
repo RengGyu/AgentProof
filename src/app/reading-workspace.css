@@ -971,8 +971,7 @@
 .report-hierarchy .report-purpose-row-context.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-purpose-row-context.state-conflict .report-note-kind { color: #a73135; }
 .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: 6px; color: var(--workspace-muted); }
-/* An opened row says each thing once: the verdict stays in the row, the open conditions in their own list. */
-.report-hierarchy .report-purpose-row-context.note-condition.is-open { display: none; }
+/* An opened row says each thing once: since E91 the open conditions its row note shows are left out of the opened list, so the note stays visible. */
 .report-hierarchy .report-row-toggle:focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
 .report-hierarchy .report-row-chevron { flex: none; transition: transform 160ms cubic-bezier(.2,.7,.2,1); }
 .report-hierarchy .report-row-toggle[aria-expanded="true"] .report-row-chevron { transform: rotate(180deg); }

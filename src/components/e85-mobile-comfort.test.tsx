@@ -23,8 +23,8 @@ describe("E85 fix 1: a closed phone card keeps its stored row note", () => {
     expect(narrow).not.toMatch(/\.report-purpose-row-context\.note-condition\s*\{\s*display:\s*none/);
     expect(narrow).toMatch(/\.report-purpose-row-context:not\(\.is-open\) \.report-row-text \{[^}]*line-clamp: 3/);
     expect(narrow).toMatch(/tr\.report-purpose-row:not\(\.is-open\):has\(\+ tr\.report-purpose-row-context\) \{[^}]*border-bottom: 0/);
-    // An opened core card still says its open conditions once, in the list at the top of the card.
-    expect(css).toMatch(/\.report-purpose-row-context\.note-condition\.is-open \{ display: none; \}/);
+    // An opened core card still says its open conditions once: since E91 the list leaves out those the row note shows, so the note stays.
+    expect(css).not.toMatch(/\.report-purpose-row-context\.note-condition\.is-open \{ display: none; \}/);
   });
   it("renders the stored note as its own row beside the closed card (a-26: one-check mismatch, b-01: open condition)", () => {
     const a26 = fixture("a-26"), b01 = fixture("b-01");
