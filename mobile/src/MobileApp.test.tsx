@@ -13,7 +13,7 @@ vi.mock('../../src/components/PublicGitHubDashboard',()=>({PublicGitHubDashboard
 vi.mock('../../src/components/AnalyzeWorkspace',()=>({AnalyzeWorkspace:()=>null}));
 vi.mock('../../src/components/AccountDeletionPanel',()=>({default:()=>null,parseDeletionResult:(value:any)=>value}));
 import {Browser} from '@capacitor/browser';
-import {CapacitorHttp} from '@capacitor/core';
+import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {SecureStorage} from '@aparajita/capacitor-secure-storage';
 import {SESSION_STORAGE_TIMEOUT_MS} from './session-store';
 let tree:any;
@@ -85,6 +85,18 @@ it('opens bundled privacy and pre-login deletion without a browser or service re
  const root=tree;root.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});render();
  expect(await screen('default').props.request()).toEqual({status:'unauthorized'});
  expect(CapacitorHttp.request).not.toHaveBeenCalled();expect(CapacitorHttp.post).not.toHaveBeenCalled();expect(Browser.open).not.toHaveBeenCalled();
+});
+
+it('closes the bundled privacy and deletion pages on native back instead of exiting the app',async()=>{
+ const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
+ vi.stubGlobal('document',{querySelector:()=>null});
+ for(const open of [()=>screen('WorkspaceSignIn').props.onPrivacy(),()=>tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()})]){
+  open();render();expect(nodes().some(n=>n.props.children==='Back to sign in')).toBe(true);
+  const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
+  hooks.listeners.backButton({});platform.mockRestore();render();
+  expect(nodes().some(n=>n.props.children==='Back to sign in')).toBe(false);expect(screen('WorkspaceSignIn')).toBeDefined();
+ }
+ expect((App as any).exitApp).not.toHaveBeenCalled();
 });
 
 it('opens deletion from privacy with the existing signed-in runtime instead of a synthetic signed-out panel',async()=>{
