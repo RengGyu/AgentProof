@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ notFound: () => { throw Error("404"); } }));
 import { internalPagesEnabled, requireInternalPage } from "./internal-pages";
 import OpsDashboardPage from "@/app/ops/page";
+import TenantDashboardPage from "@/app/tenant/page";
 
 const env = (values: Record<string, string>) => values as unknown as NodeJS.ProcessEnv;
 
@@ -42,7 +43,18 @@ describe("internal page gate", () => {
     expect(OpsDashboardPage()).toBeTruthy();
   });
 
-  it("evaluates the /ops gate per request instead of at build time", () => {
-    expect(readFileSync("src/app/ops/page.tsx", "utf8")).toMatch(/export const dynamic = "force-dynamic";/);
+  it("returns 404 for /tenant in production and renders it with the opt-in flag", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("AGENTPROOF_INTERNAL_PAGES_ENABLED", "");
+    expect(() => TenantDashboardPage()).toThrow("404");
+    vi.stubEnv("AGENTPROOF_INTERNAL_PAGES_ENABLED", "true");
+    expect(TenantDashboardPage()).toBeTruthy();
+  });
+
+  it("evaluates the /ops and /tenant gates per request instead of at build time", () => {
+    for (const page of ["src/app/ops/page.tsx", "src/app/tenant/page.tsx"]) {
+      expect(readFileSync(page, "utf8")).toMatch(/export const dynamic = "force-dynamic";/);
+    }
   });
 });

@@ -1,8 +1,13 @@
 import Link from "next/link";
-import { ArrowLeft, Plug, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { TenantSetupPanel } from "@/components/TenantSetupPanel";
+import { requireInternalPage } from "@/lib/internal-pages";
 
+export const dynamic = "force-dynamic";
+
+/** Operator-only invite setup. Users finish GitHub App setup on /dashboard; this page is hidden on production. */
 export default function TenantDashboardPage() {
+  requireInternalPage();
   return (
     <main className="shared-layout">
       <header className="integration-head">
@@ -17,10 +22,6 @@ export default function TenantDashboardPage() {
           <Link className="button" href="/">
             <ArrowLeft size={16} />
             Workspace
-          </Link>
-          <Link className="button" href="/integrations">
-            <Plug size={16} />
-            Readiness
           </Link>
         </div>
       </header>

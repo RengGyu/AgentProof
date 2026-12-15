@@ -4,12 +4,9 @@ import { webWorkspaceClient, type WorkspaceClient } from "@/lib/workspace-client
 import {
   AlertTriangle,
   ClipboardCheck,
-  CreditCard,
   Database,
   GitPullRequest,
   History,
-  LifeBuoy,
-  Plug,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -19,46 +16,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { readAnalyzeResponse } from "@/lib/analyze-response";
 import { ReportView } from "@/components/ReportView";
 import { clearReportHistory, readReportHistory, saveReportToHistory, type StoredReport } from "@/lib/report-history";
-import type { AnalyzeRequest, DemoScenarioId, VerificationReport } from "@/lib/types";
-
-const scenarioOptions: { id: DemoScenarioId; label: string; summary: string; expected: string }[] = [
-  {
-    id: "clean",
-    label: "Clean PR",
-    summary: "Password reset validation with matching tests and passing checks.",
-    expected: "Low risk; most requirements met."
-  },
-  {
-    id: "scope-creep",
-    label: "Scope creep",
-    summary: "Password reset work that also touches shared auth session and permissions files.",
-    expected: "Out-of-scope risk plus priority files."
-  },
-  {
-    id: "missing-tests",
-    label: "Missing tests",
-    summary: "Invoice CSV export changes with lint/typecheck only.",
-    expected: "Missing targeted test evidence."
-  },
-  {
-    id: "failed-ci",
-    label: "Failed CI",
-    summary: "Workspace invite validation with a failing unit-test log.",
-    expected: "Blocker from failed execution evidence."
-  },
-  {
-    id: "vague-task",
-    label: "Vague task",
-    summary: "Dashboard polish request without concrete acceptance criteria.",
-    expected: "No verified requirement result."
-  }
-];
+import type { AnalyzeRequest, VerificationReport } from "@/lib/types";
 
 type AnalysisLaunch = { prUrl: string; listedHeadSha: string };
 
 export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = webWorkspaceClient }: { initialReport?: VerificationReport | null; launchNonce?: string; runtime?: WorkspaceClient }) {
-  const [mode, setMode] = useState<"demo" | "manual">("manual");
-  const [demoScenario, setDemoScenario] = useState<DemoScenarioId>("scope-creep");
   const [form, setForm] = useState<AnalyzeRequest>({
     prUrl: "",
     taskText: "",
@@ -83,10 +45,6 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
     if (!report) return "No report";
     return `${report.summary.priority.toUpperCase()} - ${report.summary.evidenceCoverage}% evidence`;
   }, [report]);
-  const selectedScenario = useMemo(
-    () => scenarioOptions.find((scenario) => scenario.id === demoScenario) ?? scenarioOptions[0],
-    [demoScenario]
-  );
 
   useEffect(() => {
     try {
@@ -138,7 +96,7 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
       if (!response.ok || typeof body?.authorizationUrl !== "string") throw new Error("Sign-in unavailable");
       runtime.navigate(body.authorizationUrl);
     } catch {
-      setError({ message: "GitHub sign-in is temporarily unavailable.", hint: "Try again from the configured AgentProof address. Demos and pasted evidence remain available.", loginRequired: true });
+      setError({ message: "GitHub sign-in is temporarily unavailable.", hint: "Please try again in a moment.", loginRequired: true });
     } finally {
       setLoading(false);
     }
@@ -171,7 +129,7 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
     if (!launchedPrUrl) setLaunchContext(null);
 
     try {
-      const payload: AnalyzeRequest = launchedPrUrl ? { ...form, prUrl: launchedPrUrl } : mode === "demo" ? { demoScenario } : form;
+      const payload: AnalyzeRequest = launchedPrUrl ? { ...form, prUrl: launchedPrUrl } : form;
       const response = await runtime.request("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-agentproof-csrf": "same-origin", "x-agentproof-analysis-key": crypto.randomUUID() },
@@ -232,19 +190,9 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
           </div>
           <div className="brand-copy">
             <span>DiffEvidence</span>
-            <small>Evidence verifier</small>
           </div>
         </div>
         <div className="topbar-actions">
-          <a className="icon-link" href="/billing" aria-label="Billing beta boundary">
-            <CreditCard size={15} />
-          </a>
-          <a className="icon-link" href="/status" aria-label="Status and support">
-            <LifeBuoy size={15} />
-          </a>
-          <a className="icon-link" href="/integrations" aria-label="Integration readiness">
-            <Plug size={15} />
-          </a>
           <span className="status-chip">
             <ClipboardCheck size={14} />
             {statusLabel}
@@ -262,128 +210,82 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
             <Database size={18} aria-hidden="true" />
           </div>
 
-          <div className="mode-tabs" role="group" aria-label="Analysis source">
-            <button
-              type="button"
-              className={mode === "demo" ? "mode-tab active" : "mode-tab"}
-              onClick={() => setMode("demo")}
-              aria-pressed={mode === "demo"}
-            >
-              Demo
-            </button>
-            <button
-              type="button"
-              className={mode === "manual" ? "mode-tab active" : "mode-tab"}
-              onClick={() => setMode("manual")}
-              aria-pressed={mode === "manual"}
-            >
-              PR URL
-            </button>
-          </div>
+          <section className="input-section" aria-labelledby="pull-request-title">
+            <h3 id="pull-request-title">Pull request</h3>
+            <div className="field">
+              <label htmlFor="prUrl">PR URL</label>
+              <input
+                id="prUrl"
+                className="input"
+                value={form.prUrl}
+                disabled={loading}
+                onChange={(event) => updateForm("prUrl", event.target.value)}
+                placeholder="https://github.com/org/repo/pull/123"
+              />
+            </div>
+          </section>
 
-          {mode === "demo" ? (
-            <section className="input-section" aria-labelledby="demo-source-title">
-              <h3 id="demo-source-title">Scenario</h3>
-              <div className="field">
-                <label htmlFor="scenario">Demo case</label>
-                <select
-                  id="scenario"
-                  className="select"
-                  value={demoScenario}
-                  onChange={(event) => setDemoScenario(event.target.value as DemoScenarioId)}
-                >
-                  {scenarioOptions.map((scenario) => (
-                    <option key={scenario.id} value={scenario.id}>
-                      {scenario.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="scenario-note" aria-live="polite">
-                <strong>{selectedScenario.summary}</strong>
-                <span>{selectedScenario.expected}</span>
-              </div>
-            </section>
-          ) : (
-            <>
-              <section className="input-section" aria-labelledby="pull-request-title">
-                <h3 id="pull-request-title">Pull request</h3>
-                <div className="field">
-                  <label htmlFor="prUrl">PR URL</label>
-                  <input
-                    id="prUrl"
-                    className="input"
-                    value={form.prUrl}
-                    disabled={loading}
-                    onChange={(event) => updateForm("prUrl", event.target.value)}
-                    placeholder="https://github.com/org/repo/pull/123"
-                  />
-                </div>
-              </section>
+          <section className="input-section" aria-labelledby="request-evidence-title">
+            <h3 id="request-evidence-title">Request evidence</h3>
+            <p className="muted small input-privacy-note">
+              Optional context only. Use issue/task summaries, not private code, secrets, tokens, or full logs.
+            </p>
+            <div className="field">
+              <label htmlFor="taskText">Issue or task text</label>
+              <textarea
+                id="taskText"
+                className="textarea"
+                value={form.taskText}
+                onChange={(event) => updateForm("taskText", event.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="prDescription">PR description</label>
+              <textarea
+                id="prDescription"
+                className="textarea"
+                value={form.prDescription}
+                onChange={(event) => updateForm("prDescription", event.target.value)}
+              />
+            </div>
+          </section>
 
-              <section className="input-section" aria-labelledby="request-evidence-title">
-                <h3 id="request-evidence-title">Request evidence</h3>
-                <p className="muted small input-privacy-note">
-                  Optional context only. Use issue/task summaries, not private code, secrets, tokens, or full logs.
-                </p>
-                <div className="field">
-                  <label htmlFor="taskText">Issue or task text</label>
-                  <textarea
-                    id="taskText"
-                    className="textarea"
-                    value={form.taskText}
-                    onChange={(event) => updateForm("taskText", event.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="prDescription">PR description</label>
-                  <textarea
-                    id="prDescription"
-                    className="textarea"
-                    value={form.prDescription}
-                    onChange={(event) => updateForm("prDescription", event.target.value)}
-                  />
-                </div>
-              </section>
-
-              <section className="input-section" aria-labelledby="execution-evidence-title">
-                <h3 id="execution-evidence-title">Execution evidence</h3>
-                <p className="muted small input-privacy-note">
-                  Prefer file paths and check summaries. Do not paste raw diffs, full logs, or secret-bearing output.
-                </p>
-                <div className="field">
-                  <label htmlFor="changedFiles">Changed files</label>
-                  <textarea
-                    id="changedFiles"
-                    className="textarea"
-                    value={form.changedFiles}
-                    onChange={(event) => updateForm("changedFiles", event.target.value)}
-                    placeholder="One file path per line"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="checks">Checks</label>
-                  <textarea
-                    id="checks"
-                    className="textarea compact-textarea"
-                    value={form.checks}
-                    onChange={(event) => updateForm("checks", event.target.value)}
-                    placeholder="test: passed"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="logs">Logs</label>
-                  <textarea
-                    id="logs"
-                    className="textarea compact-textarea"
-                    value={form.logs}
-                    onChange={(event) => updateForm("logs", event.target.value)}
-                    placeholder="Short result summary only; no full logs"
-                  />
-                </div>
-              </section>
-            </>
-          )}
+          <section className="input-section" aria-labelledby="execution-evidence-title">
+            <h3 id="execution-evidence-title">Execution evidence</h3>
+            <p className="muted small input-privacy-note">
+              Prefer file paths and check summaries. Do not paste raw diffs, full logs, or secret-bearing output.
+            </p>
+            <div className="field">
+              <label htmlFor="changedFiles">Changed files</label>
+              <textarea
+                id="changedFiles"
+                className="textarea"
+                value={form.changedFiles}
+                onChange={(event) => updateForm("changedFiles", event.target.value)}
+                placeholder="One file path per line"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="checks">Checks</label>
+              <textarea
+                id="checks"
+                className="textarea compact-textarea"
+                value={form.checks}
+                onChange={(event) => updateForm("checks", event.target.value)}
+                placeholder="test: passed"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="logs">Logs</label>
+              <textarea
+                id="logs"
+                className="textarea compact-textarea"
+                value={form.logs}
+                onChange={(event) => updateForm("logs", event.target.value)}
+                placeholder="Short result summary only; no full logs"
+              />
+            </div>
+          </section>
 
           <div className="button-row">
             <button className="button primary" onClick={() => runAnalysis()} disabled={loading}>
@@ -407,7 +309,6 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
                 {error.installRequired ? <button className="button primary" disabled={loading} onClick={installForAnalysis}>Install GitHub App</button> : null}
                 {error.connectionRequired ? <a className="button primary" href="/dashboard">Open repository settings</a> : null}
                 <button className="button" disabled={loading} onClick={() => {
-                  setMode("manual");
                   setForm((current) => ({ ...current, prUrl: "" }));
                   setError(null);
                 }}>Use pasted evidence instead</button>
@@ -474,7 +375,7 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
               <GitPullRequest size={36} />
               <h1>Paste a GitHub PR URL</h1>
               <p>
-                DiffEvidence will show the top risk, missing proof, first files, test/build status, and next agent ask in one 30-second card. Demo is optional if you do not have a PR ready.
+                DiffEvidence will show the top risk, missing proof, first files, test/build status, and next agent ask in one 30-second card.
               </p>
             </div>
           </section>

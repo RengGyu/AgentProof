@@ -1,6 +1,7 @@
 import {reportCopy} from './report-copy';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
+// useState slots by call order: 0 form, 1 report, 2 historyWarning, 3 isHistoryReport, 4 history, 5 loading, 6 error, 7 focusReportAfterLoad, 8 launchContext.
 const hooks = vi.hoisted(() => ({updates:[] as unknown[],effects:[] as Array<()=>void>,stateIndex:0,states:[] as unknown[]}));
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
@@ -43,7 +44,7 @@ afterEach(()=>vi.unstubAllGlobals());
 
 describe('analysis and share failure states',()=>{
  it('shows when a browser-local summary was saved in Recent',()=>{
-  hooks.states[6]=[{id:'local-report',savedAt:'2026-09-30T01:00:00.000Z',title:'PR 12',priority:'medium',evidenceCoverage:50,report}];
+  hooks.states[4]=[{id:'local-report',savedAt:'2026-09-30T01:00:00.000Z',title:'PR 12',priority:'medium',evidenceCoverage:50,report}];
   const copy=visibleText(AnalyzeWorkspace({}));
   expect(copy).toContain('PR 12');
   expect(copy).toContain('Saved');
@@ -87,7 +88,7 @@ describe('analysis and share failure states',()=>{
 describe('analysis login handlers',()=>{
  it('starts existing OAuth with only an allowlisted return destination',async()=>{
   // Error is the ninth state slot in this handler-only harness.
-  hooks.states[8]={message:'Sign in',loginRequired:true};
+  hooks.states[6]={message:'Sign in',loginRequired:true};
   const assign=vi.fn();window.location.assign=assign;
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({authorizationUrl:'https://github.com/login/oauth/authorize?state=test'})));
   await button(AnalyzeWorkspace({}), 'Sign in with GitHub').onClick();
@@ -95,14 +96,14 @@ describe('analysis login handlers',()=>{
   expect(assign).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=test');
  });
  it('keeps sign-in failure bounded and retryable',async()=>{
-  hooks.states[8]={message:'Sign in',loginRequired:true};
+  hooks.states[6]={message:'Sign in',loginRequired:true};
   vi.stubGlobal('fetch',vi.fn(async()=>new Response('PRIVATE_OAUTH_ERROR',{status:503})));
   await button(AnalyzeWorkspace({}), 'Sign in with GitHub').onClick();
   expect(hooks.updates).toContainEqual(expect.objectContaining({loginRequired:true,message:'GitHub sign-in is temporarily unavailable.'}));
   expect(JSON.stringify(hooks.updates)).not.toContain('PRIVATE_OAUTH_ERROR');
  });
  it('starts GitHub App installation for an owned repository',async()=>{
-  hooks.states[8]={message:'Install',installRequired:true};
+  hooks.states[6]={message:'Install',installRequired:true};
   const assign=vi.fn();window.location.assign=assign;
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({installUrl:'https://github.com/apps/agentproof/installations/new?state=test'})));
   await button(AnalyzeWorkspace({}), 'Install GitHub App').onClick();
@@ -138,7 +139,7 @@ describe('selected PR analysis handoff',()=>{
  });
  it('shows the captured head separately when the PR advanced after the list was read',()=>{
   const matched={...report,source:{...report.source,url:prUrl,provenance:{...report.source.provenance!,origin:'github_snapshot' as const,headSha:capturedHead}}};
-  hooks.states[10]={prUrl,listedHeadSha:listedHead};
+  hooks.states[8]={prUrl,listedHeadSha:listedHead};
   const text=visibleText(AnalyzeWorkspace({initialReport:matched}));
   expect(text).toContain(listedHead);
   expect(text).toContain(capturedHead);

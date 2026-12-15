@@ -11,7 +11,9 @@ describe("web beta guided reviewer UX copy", () => {
 
     expect(page).not.toContain("generateVerificationReport");
     expect(page).not.toContain("demoScenarios");
-    expect(workspace).toContain('useState<"demo" | "manual">("manual")');
+    // The canned demo scenarios were a development aid; the signed-in workspace starts on the PR URL only.
+    expect(workspace).not.toContain("demoScenario");
+    expect(workspace).not.toContain('aria-label="Analysis source"');
     expect(workspace).toContain('htmlFor="prUrl"');
     expect(workspace).toContain("https://github.com/org/repo/pull/123");
     expect(workspace).not.toContain("Guided beta steps");

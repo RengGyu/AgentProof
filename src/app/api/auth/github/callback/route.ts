@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       const headers = privateHeadersWithCookies(clearGitHubOAuthStateCookie(), clearGitHubOAuthInstallCookie(), clearTenantAuthSessionCookie());
       if (!isDocumentNavigation(request)) return noStoreJson({ ok: true, next: "account_not_found" }, { headers });
       headers.set("Content-Type", "text/html; charset=utf-8");
-      return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Account status</title></head><body><h1>No AgentProof account found</h1><p>No account is linked to the GitHub identity you just verified. No new account was created.</p><a href="/">Return to AgentProof</a></body></html>', { headers });
+      return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Account status</title></head><body><h1>No DiffEvidence account found</h1><p>No account is linked to the GitHub identity you just verified. No new account was created.</p><a href="/">Return to DiffEvidence</a></body></html>', { headers });
     }
     if (owner.deletionPending || deletionLogin) {
       const session = await createTenantAuthSessionForMember(owner);
@@ -62,7 +62,7 @@ function isDocumentNavigation(request: Request) {
 
 function dashboardNavigationResponse(headers: Headers, returnTo: "/analyze" | "/dashboard" | "/account/delete") {
   headers.set("Content-Type", "text/html; charset=utf-8");
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${returnTo}"><title>Continuing to AgentProof</title></head><body><p>Continuing to <a href="${returnTo}">AgentProof</a>…</p></body></html>`, { headers });
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${returnTo}"><title>Continuing to DiffEvidence</title></head><body><p>Continuing to <a href="${returnTo}">DiffEvidence</a>…</p></body></html>`, { headers });
 }
 
 function oauthFailure(code: string, status: number) {

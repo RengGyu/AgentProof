@@ -55,6 +55,7 @@ import { buildDashboardPrEvidenceReview, buildDashboardCodeItems } from "@/lib/p
 import {
   createRepositorySelectionGate,
   dashboardRepositoryLoadFailureMessage,
+  githubAppSetupResultMessage,
   githubOnboardingStartFailureMessage,
   githubRepositoryConnectionFailureMessage
 } from "@/lib/github-onboarding-client";
@@ -146,7 +147,7 @@ const PREVIEW_DEMO_ACTIVITY: DashboardActivityEvent[] = [{
   reportId: "preview-report-stale"
 }];
 
-export function PublicGitHubDashboard({ installationId, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId }: { installationId?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string }) {
+export function PublicGitHubDashboard({ installationId, githubAppResult, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId }: { installationId?: string; githubAppResult?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string }) {
   const [demoMode] = useState(previewDemoEnabled);
   const [signedIn, setSignedIn] = useState(previewDemoEnabled);
   const [sessionStatus, setSessionStatus] = useState<"checking" | "ready" | "error">(previewDemoEnabled ? "ready" : "checking");
@@ -173,6 +174,8 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const [hybridPlannerConsentOnConnect, setHybridPlannerConsentOnConnect] = useState(false);
   const [privateAnalysisConsentOnConnect, setPrivateAnalysisConsentOnConnect] = useState(false);
   const [message, setMessage] = useState("");
+  // The GitHub App callback's plain post-install result (?githubApp=); shown until the next setup attempt.
+  const [setupNotice, setSetupNotice] = useState(() => githubAppSetupResultMessage(githubAppResult));
   const [reportsError, setReportsError] = useState("");
   const [activityError, setActivityError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -207,6 +210,14 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
   // Load the per-browser read set after mount so server and first client render match.
   useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
+  useEffect(() => {
+    // Drop the one-time result from the address so a reload does not repeat it.
+    if (!githubAppResult || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("githubApp")) return;
+    url.searchParams.delete("githubApp");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [githubAppResult]);
   const selectedReportRef = useRef<HTMLElement>(null);
   const focusSelectedReport = useRef(false);
   const prListRef = useRef<HTMLDivElement>(null);
@@ -326,7 +337,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
       return;
     }
     let cancelled = false;
-    setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your AgentProof App installation." });
+    setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your GitHub App installation." });
     runtime.request(`/api/github/onboarding/repositories?installationId=${encodeURIComponent(activeInstallationId)}`, { cache: "no-store" })
       .then(async (response) => ({
         status: response.status,
@@ -569,6 +580,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   async function install() {
     if (installStarted.current) return;
     installStarted.current = true;
+    setSetupNotice("");
     try { await startInstall(); }
     catch { setMessage("Repository setup could not be opened. Try again."); }
     finally { installStarted.current = false; }
@@ -591,7 +603,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
       setExistingInstallations([]);
       repositorySelectionGate.current.reset();
       setRepositorySelectionPending(false);
-      if (repositorySelectionCache.current?.installationId !== String(existing.installationId)) setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your AgentProof App installation." });
+      if (repositorySelectionCache.current?.installationId !== String(existing.installationId)) setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your GitHub App installation." });
       setActiveInstallationId(String(existing.installationId));
       setMessage("");
       return;
@@ -623,7 +635,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
       setExistingInstallations([]);
       repositorySelectionGate.current.reset();
       setRepositorySelectionPending(false);
-      if (repositorySelectionCache.current?.installationId !== String(body.installationId)) setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your AgentProof App installation." });
+      if (repositorySelectionCache.current?.installationId !== String(body.installationId)) setRepositorySelection({ status: "loading", repositories: [], message: "Loading repositories from your GitHub App installation." });
       setActiveInstallationId(String(body.installationId));
       setMessage("");
     } else setMessage("That GitHub App installation could not be verified. Reconnect GitHub and try again.");
@@ -877,7 +889,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
   if (sessionStatus === "checking") return <section className="github-dashboard github-session-loading" role="status"><Loader2 size={22} className="spin" aria-hidden="true" /><p>Opening your workspace…</p></section>;
   if (sessionStatus === "error") return <section className="github-dashboard github-session-loading" role="alert"><p>We couldn’t load your session.</p><button className="dashboard-secondary-action" onClick={() => window.location.reload()}>Try again</button></section>;
 
-  if (!signedIn) return <WorkspaceSignIn message={message} onSignIn={login} pending={loginPending} />;
+  if (!signedIn) return <WorkspaceSignIn message={message || setupNotice} onSignIn={login} pending={loginPending} />;
   const reportBackAction = runtime.inPlacePrReports && !splitReader ? <button className="dashboard-back-action" data-report-action="back" aria-label={reportCopy(detail?.report?.purposeReview?.locale).backToPrList} onClick={returnToPrList} title={reportCopy(detail?.report?.purposeReview?.locale).backToPrList}><ArrowLeft size={20} aria-hidden="true" /></button> : null;
 
   return <section className={`github-dashboard${readingReport && screen === "repositories" ? " is-reading-report" : ""}`} onClickCapture={(event) => {
@@ -899,7 +911,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
         </details>
         <details className="dashboard-tools" data-menu><summary ref={menuTriggerRef} aria-label="Workspace menu" title="Workspace menu" aria-busy={refreshing || undefined}>{refreshing ? <Loader2 size={21} className="spin" aria-hidden="true" /> : <MoreHorizontal size={21} aria-hidden="true" />}{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</summary><div className="dashboard-top-actions"><button className="dashboard-icon-button dashboard-inbox-action" aria-label="Open Inbox" title="Inbox" aria-expanded={inboxOpen} onClick={toggleInbox}><Bell size={18} aria-hidden="true" />{unreadActivityCount > 0 ? <span className="dashboard-unread-badge">{Math.min(unreadActivityCount, 9)}</span> : null}</button><button className="dashboard-icon-button dashboard-settings-action" aria-label={screen === "settings" ? "Show reports" : "Open settings"} title={screen === "settings" ? "Show reports" : "Open settings"} aria-pressed={screen === "settings"} onClick={() => setScreen(screen === "settings" ? "repositories" : "settings")}><Settings size={18} aria-hidden="true" /></button><button className="dashboard-icon-button" aria-label="Refresh reports and activity" title="Refresh reports and activity" disabled={refreshing} aria-busy={refreshing} onClick={refreshWorkspace}><RotateCw size={18} /></button></div></details>
       </header>
-      {!demoMode && message ? <p className="dashboard-message" role="alert">{message}</p> : null}
+      {!demoMode && message ? <p className="dashboard-message" role="alert">{message}</p> : !demoMode && setupNotice ? <p className="dashboard-message" role="status">{setupNotice}</p> : null}
       {failedReads.length > 0 ? <div className="dashboard-message" role="status" aria-label="Workspace refresh status"><p>{workspaceSessionExpired ? sessionExpiredMessage : workspaceAccessDenied ? accessDeniedMessage : `Some workspace data could not be refreshed: ${failedReads.map(([name]) => name).join(", ")}. Previously loaded data is unchanged.`}</p>{workspaceSessionExpired ? <button className="dashboard-secondary-action" onClick={() => { void login(); }}>Continue with GitHub</button> : <button className="dashboard-secondary-action" aria-label="Retry workspace loading" disabled={refreshing} onClick={() => { void refreshWorkspace(); }}>Try again</button>}</div> : null}
       {githubReauthRequired && !showConnectGuide ? <p className="dashboard-reauth" role="status">GitHub needs to confirm your App installation access before adding repositories. You are still signed in. <button className="dashboard-text-action" onClick={() => { void login(); }}>Confirm with GitHub</button></p> : null}
       {demoMode ? <p className="dashboard-demo-banner"><Info size={15} /> Preview demo · sample data only · GitHub, database, and comments are disabled.</p> : null}
@@ -918,7 +930,7 @@ export function PublicGitHubDashboard({ installationId, previewDemoEnabled = fal
              return <button key={repository.id} className="dashboard-list-row" disabled={repositorySelectionPending || connected} onClick={(event) => { if (repository.private) { privateChoiceTrigger.current = event?.currentTarget ?? null; setPrivateRepositoryChoice(repository); } else void selectRepository(repository, "enhanced"); }}><FolderGit2 size={17} /><span className="repository-tab-name">{repository.fullName}</span>{repository.private ? <span className="dashboard-chip">Private</span> : null}{connected ? <span className="dashboard-status tone-ok"><i aria-hidden="true" />Connected</span> : <span className="dashboard-picker-add">Connect</span>}</button>;
            })}</div>{shown.length === 0 ? <p className="dashboard-empty">No matching repository.</p> : null}</>;
          })() : null}{repositorySelection.status === "empty" ? <p className="dashboard-empty">{repositorySelection.message}</p> : null}{repositorySelection.status === "error" ? <div className="dashboard-empty"><p>{repositorySelection.message}</p><button className="dashboard-secondary-action" onClick={() => setRepositorySelectionReload((current) => current + 1)}>Try again</button></div> : null}</section> : null}
-         {privateRepositoryChoice ? <section ref={privateChoiceRef} tabIndex={-1} className="analysis-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="analysis-choice-title" onKeyDown={(event) => { if (event.key === "Escape" && !repositorySelectionPending) cancelPrivateChoice(); }}><div><p className="dashboard-eyebrow">PRIVATE REPOSITORY</p><h3 id="analysis-choice-title">Choose private analysis</h3><p>With analysis ON, AgentProof sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references. With analysis OFF, PR events do not run model analysis and this repository stays out of the active list.</p><label className="dashboard-toggle-row"><span><strong>I approve private PR analysis</strong><small>Required to turn analysis ON for this repository.</small></span><input type="checkbox" checked={privateAnalysisConsentOnConnect} onChange={(event) => setPrivateAnalysisConsentOnConnect(event.target.checked)} /></label><label className="dashboard-toggle-row"><span><strong>Private enhanced planning consent</strong><small>Separately allow bounded redacted private Issue and PR source spans for enhanced planning.</small></span><input type="checkbox" checked={hybridPlannerConsentOnConnect} onChange={(event) => setHybridPlannerConsentOnConnect(event.target.checked)} /></label></div><div className="analysis-choice-actions"><button className="dashboard-text-action" disabled={repositorySelectionPending} onClick={cancelPrivateChoice}>Cancel</button><button className="dashboard-secondary-action" disabled={repositorySelectionPending} onClick={() => { void selectRepository(privateRepositoryChoice, "essential"); }}>Connect with analysis OFF</button><button className="dashboard-primary-action" disabled={repositorySelectionPending || !privateAnalysisConsentOnConnect} onClick={() => { void selectRepository(privateRepositoryChoice, "enhanced", true); }}>Connect with analysis ON</button></div></section> : null}
+         {privateRepositoryChoice ? <section ref={privateChoiceRef} tabIndex={-1} className="analysis-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="analysis-choice-title" onKeyDown={(event) => { if (event.key === "Escape" && !repositorySelectionPending) cancelPrivateChoice(); }}><div><p className="dashboard-eyebrow">PRIVATE REPOSITORY</p><h3 id="analysis-choice-title">Choose private analysis</h3><p>With analysis ON, DiffEvidence sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references. With analysis OFF, PR events do not run model analysis and this repository stays out of the active list.</p><label className="dashboard-toggle-row"><span><strong>I approve private PR analysis</strong><small>Required to turn analysis ON for this repository.</small></span><input type="checkbox" checked={privateAnalysisConsentOnConnect} onChange={(event) => setPrivateAnalysisConsentOnConnect(event.target.checked)} /></label><label className="dashboard-toggle-row"><span><strong>Private enhanced planning consent</strong><small>Separately allow bounded redacted private Issue and PR source spans for enhanced planning.</small></span><input type="checkbox" checked={hybridPlannerConsentOnConnect} onChange={(event) => setHybridPlannerConsentOnConnect(event.target.checked)} /></label></div><div className="analysis-choice-actions"><button className="dashboard-text-action" disabled={repositorySelectionPending} onClick={cancelPrivateChoice}>Cancel</button><button className="dashboard-secondary-action" disabled={repositorySelectionPending} onClick={() => { void selectRepository(privateRepositoryChoice, "essential"); }}>Connect with analysis OFF</button><button className="dashboard-primary-action" disabled={repositorySelectionPending || !privateAnalysisConsentOnConnect} onClick={() => { void selectRepository(privateRepositoryChoice, "enhanced", true); }}>Connect with analysis ON</button></div></section> : null}
 
         {showConnectGuide ? null : <>
         <div className={`dashboard-history-layout${splitReader ? " is-split" : ""}${codeWorkspaceOpen ? " is-code-open" : ""}`}>

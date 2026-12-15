@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Plug, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { OpsDashboardPanel } from "@/components/OpsDashboardPanel";
 import { requireInternalPage } from "@/lib/internal-pages";
 
@@ -21,10 +21,6 @@ export default function OpsDashboardPage() {
           <Link className="button" href="/">
             <ArrowLeft size={16} />
             Workspace
-          </Link>
-          <Link className="button" href="/integrations">
-            <Plug size={16} />
-            Readiness
           </Link>
           <Link className="button" href="/tenant">
             <SlidersHorizontal size={16} />
