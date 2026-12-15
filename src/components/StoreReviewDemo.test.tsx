@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { StoreReviewDemo } from './StoreReviewDemo';
 import { PrivacyPolicy } from './PrivacyPolicy';
 import { TermsOfService } from './TermsOfService';
+import { WorkspaceSignIn } from './WorkspaceSignIn';
 
 afterEach(() => vi.unstubAllGlobals());
 it('reuses the saved report renderer without auth, network, mutation or storage controls', () => {
@@ -24,6 +25,11 @@ it.each([['en', ['Sample evidence report', 'Fictional sample · Read only', 'Sou
   for (const text of texts) expect(html).toContain(text);
   expect(html.match(/class="report-row-toggle [^"]*state-(fit|core|check|conflict)"/g)?.map(m => m.match(/state-(\w+)/)![1])).toEqual(['fit', 'fit', 'check', 'conflict']);
   expect(html).toContain('report-purpose-row-context note-condition state-fit');
+  // The top counts keep the promoted row apart from the fully confirmed one; each count is a closed toggle and no row list shows at first.
+  const counts = html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0].replace(/<[^>]+>/g, '|').split('|').filter(s => s.trim());
+  expect(counts).toEqual(locale === 'ko' ? ['불일치 ', '1', '확인 필요 ', '1', '조건 미확인 ', '1', '코드 일치 ', '1'] : ['Conflicts ', '1', 'Needs confirmation ', '1', 'Conditions open ', '1', 'Source aligned ', '1']);
+  expect(html.match(/<button type="button" id="purpose-count-[^"]*" class="report-count-toggle" aria-expanded="false"/g)).toHaveLength(4);
+  expect(html).not.toContain('report-check-number');
 });
 it('publishes both languages, confirmed operator/contact/date and a usable deletion link without placeholders', () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
@@ -58,4 +64,11 @@ it('keeps native public policy and deletion links on the configured API origin',
   expect(html).toContain('href="https://preview.example/privacy"');
   expect(html).toContain('href="https://preview.example/account/delete"');
   expect(html).not.toMatch(/agentproof-pearl|capacitor:\/\/|localhost/);
+});
+it('shows the terms link on the sign-in screen on the web and in the app', () => {
+  const sign = (props: Partial<Parameters<typeof WorkspaceSignIn>[0]>) => renderToStaticMarkup(<WorkspaceSignIn message="" onSignIn={async () => undefined} {...props} />);
+  expect(sign({})).toContain('<a href="/terms">Terms of service</a>');
+  // In the app (onPrivacy set) the link stays; the signed-in shell opens a relative /terms link in the browser, the pre-login entry passes the web origin.
+  expect(sign({ onPrivacy: () => undefined })).toContain('<a href="/terms">Terms of service</a>');
+  expect(sign({ onPrivacy: () => undefined, publicOrigin: 'https://preview.example/' })).toContain('<a href="https://preview.example/terms">Terms of service</a>');
 });

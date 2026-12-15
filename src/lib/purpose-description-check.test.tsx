@@ -205,9 +205,10 @@ describe('E87 display', () => {
   it('puts the reason in the closed card, the opened row, the counts and the Markdown and text exports', () => {
     const r = checked([1, 3]), t = reportCopy('en');
     const html = renderToStaticMarkup(<ReportTopSummary report={asReport(r)} stored />);
-    // Counts follow the displayed state: 2 lowered + 1 already needing confirmation; 1 promoted fit; no conflict left.
+    // Counts follow the displayed state: 2 lowered + 1 already needing confirmation; 1 promoted fit, counted apart with its open condition; no conflict left.
     expect(html).toContain('<span class="state-check"><i aria-hidden="true"></i>Needs confirmation <b>3</b></span>');
-    expect(html).toContain('<span class="state-fit"><i aria-hidden="true"></i>Source aligned <b>1</b></span>');
+    expect(html).toContain('<span class="state-fit-open"><i aria-hidden="true"></i>Conditions open <b>1</b></span>');
+    expect(html).not.toContain('<span class="state-fit">');
     expect(html).not.toContain('state-conflict"><i');
     expect(html.match(/report-purpose-row-context note-description state-check/g)).toHaveLength(2);
     expect(html).toContain('<span class="report-note-kind">Differs from the description: </span>The PR body keeps pending work; this row drops it instead.');

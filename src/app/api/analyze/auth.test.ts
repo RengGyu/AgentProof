@@ -4,6 +4,7 @@ import * as github from '@/lib/github';
 import * as observation from '@/lib/general-pr-observation-service';
 import { resolveGitHubAnalysisCredential } from '@/lib/github-analysis-access';
 import { demoScenarios } from '@/lib/sample-data';
+import { settingsCopy } from '@/components/settings-copy';
 import { clearTenantAuthSessionsForTests, createTenantAuthSessionForMember, revokeTenantAuthSession } from '@/lib/tenant-auth';
 // The core purpose analysis is isolated here; retained-analysis.test.ts exercises it through the same route.
 vi.mock('@/lib/purpose-runtime', async original => ({ ...await original<typeof import('@/lib/purpose-runtime')>(), createRuntimePurposeOptions: () => undefined }));
@@ -36,7 +37,12 @@ describe('paid public analysis authentication boundary', () => {
     stubInput({ ...demoScenarios.clean, repositoryPrivate: true, sourceProvenance: { version: 1, origin: 'github_snapshot', headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), evidenceCapturedAt: '2026-09-24T00:00:00Z', inputFingerprint: { version: 1, algorithm: 'sha256', value: 'c'.repeat(64), coverage: 'github_metadata' } } });
     const response = await POST(request(payload, { cookie: (await session()).sessionCookie }));
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: 'github_private_consent_required' });
+    expect(await response.clone().json()).toMatchObject({ code: 'github_private_consent_required' });
+    // The hint names the controls the repository settings screen shows, not the internal product name.
+    const { hint } = await response.json();
+    const c = settingsCopy('en');
+    expect(hint).toBe(`Open ${c.repositorySettings}, select “${c.approvePrivate}”, then turn on ${c.automaticAnalysis}.`);
+    expect(hint).not.toContain('AgentProof');
   });
   it('wires approved private GitHub snapshots into the public navigation contract', async () => {
     vi.mocked(resolveGitHubAnalysisCredential).mockResolvedValueOnce({ ok: true, token: 'installation-test-token', kind: 'installation', privateAnalysisApproved: true, installationId: 42, repositoryId: 9 });

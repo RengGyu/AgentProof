@@ -76,11 +76,11 @@ describe("E86 additional requests in a promoted row", () => {
         for (const r of requests) expect(md).toContain(`- ${r.text}`);
         for (const r of requests) expect(md).not.toContain(`- ${t.conditionState.open}: ${r.text}`);
       } else expect(md).not.toContain(labels[locale].heading);
-      // Counts: such a row counts as fit, like a condition row.
+      // Counts: such a row keeps its fit display but counts apart from a fully confirmed fit, named by what is open (conditions, requests or both).
       const counts = html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)?.[0] ?? "";
       const fitRows = purposeTableRows(review).filter(r => r.verdict[0] === "fit").length;
       expect(fitRows).toBeGreaterThan(0);
-      if (counts) expect(counts).toContain(`state-fit`);
+      if (counts) expect(counts).toContain(`class="state-fit-open"><i aria-hidden="true"></i>${t.openStateName[shape === "requests" ? "requests" : shape === "mixed" ? "mixed" : "conditions"]} <b>`);
     }
   });
 

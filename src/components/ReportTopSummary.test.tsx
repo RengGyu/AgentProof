@@ -136,10 +136,10 @@ it('shows what is left to check on its own line after the verdict, with one scre
  expect(note('pc_2')).toMatch(/note-unconfirmed state-conflict/);expect(note('pc_2')).toContain('Why it conflicts: </span>The cited retry branch was removed.');
  expect(rowHtml(html,'pc_blocked')).not.toContain('Left to confirm:');
 });
-it.each([['en',['Conflicts','Needs confirmation','Core aligned','Source aligned']],['ko',['불일치','확인 필요','핵심 일치','코드 일치']]] as const)('counts the verdicts above the table, most urgent first (%s)',(locale,names)=>{
+it.each([['en',['Conflicts','Needs confirmation','Core aligned','Conditions open','Source aligned']],['ko',['불일치','확인 필요','핵심 일치','조건 미확인','코드 일치']]] as const)('counts the verdicts above the table, most urgent first, a fit row with open conditions apart (%s)',(locale,names)=>{
  const html=summary(stateReport(locale)),counts=html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0];
  expect(html.indexOf(counts)).toBeGreaterThan(html.indexOf('<caption'));expect(html.indexOf(counts)).toBeLessThan(html.indexOf('</caption>'));
- expect([...counts.matchAll(/class="state-(\w+)"><i aria-hidden="true"><\/i>([^<]*) <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2],m[3]])).toEqual([['conflict',names[0],'1'],['check',names[1],'2'],['core',names[2],'1'],['fit',names[3],'2']]);
+ expect([...counts.matchAll(/class="state-([\w-]+)"><i aria-hidden="true"><\/i>([^<]*) <b>(\d+)<\/b>/g)].map(m=>[m[1],m[2],m[3]])).toEqual([['conflict',names[0],'1'],['check',names[1],'2'],['core',names[2],'1'],['fit-open',names[3],'1'],['fit',names[4],'1']]);
  expect(summary(purposeReport([clauses[0]],refs))).not.toContain('report-verdict-counts');
 });
 it('puts conditions past the third and the PR\'s own wording behind their own disclosure',()=>{

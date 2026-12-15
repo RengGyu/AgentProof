@@ -58,3 +58,10 @@ it('keeps the welcome choice without a stored sign-in and does not interrupt an 
   tree = render(); find(tree, WorkspaceSignIn).props.onReviewDemo(); await new Promise(r => setTimeout(r, 0)); tree = render();
   expect(find(tree, StoreReviewDemo)).toBeDefined(); expect(find(tree, MobileApp)).toBeUndefined();
 });
+it('gives the pre-login sign-in screen the web origin, so its terms link leaves the app like the privacy page terms link', () => {
+  const tree = render(); expect(find(tree, WorkspaceSignIn).props.publicOrigin).toBe('https://example.invalid');
+  // The entry does not intercept the absolute terms link; the native web view hands it to the browser.
+  const preventDefault = vi.fn();
+  tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => 'https://example.invalid/terms' }) }, preventDefault });
+  expect(preventDefault).not.toHaveBeenCalled(); expect(find(render(), WorkspaceSignIn)).toBeDefined();
+});

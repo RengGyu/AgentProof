@@ -60,7 +60,7 @@ export async function resolveGitHubAnalysisCredential(input: {
     if (active.length !== 1) return failure(409, "github_connection_required", "This repository needs a valid AgentProof connection.", "Open the dashboard and connect or enable this repository.");
     const selected = active[0];
     if (selected.repositoryPrivate === true && selected.privateAnalysisConsentVersion !== PRIVATE_ANALYSIS_CONSENT_VERSION) {
-      return failure(409, "github_private_consent_required", "Private repository analysis is off until its code-analysis notice is accepted.", "Open repository settings and turn on AgentProof analysis.");
+      return failure(409, "github_private_consent_required", "Private repository analysis is off until its code-analysis notice is accepted.", "Open Repository settings, select “Allow private PR analysis”, then turn on Automatic analysis.");
     }
     if (input.requireSave && !selected.saveReportsEnabled) {
       return failure(409, "github_save_reports_disabled", "Saved reports are off for this repository.", "Turn on Saved reports in repository settings before generating a saved report.");
@@ -86,7 +86,7 @@ export async function resolveGitHubAnalysisCredential(input: {
         return failure(409, "github_connection_required", "This repository connection needs to be refreshed.", "Open the dashboard and reconnect this repository.");
       }
       if (repository.private === true && (selected.repositoryPrivate !== true || selected.privateAnalysisConsentVersion !== PRIVATE_ANALYSIS_CONSENT_VERSION)) {
-        return failure(409, "github_private_consent_required", "Private repository analysis is off until its code-analysis notice is accepted.", "Open repository settings and turn on AgentProof analysis.");
+        return failure(409, "github_private_consent_required", "Private repository analysis is off until its code-analysis notice is accepted.", "Open Repository settings, select “Allow private PR analysis”, then turn on Automatic analysis.");
       }
       if (repository.private === false && selected.repositoryPrivate === true) {
         return failure(409, "github_connection_required", "Repository visibility changed.", "Reconnect this repository from the dashboard.");
