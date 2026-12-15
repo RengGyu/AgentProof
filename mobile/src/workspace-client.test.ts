@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNativeWorkspaceClient } from './workspace-client';
+import { createNativeWorkspaceClient, endsNativeSession } from './workspace-client';
 
 const origin='https://agentproof-pearl.vercel.app';
 describe('native workspace account boundary',()=>{
@@ -41,6 +41,34 @@ describe('native workspace account boundary',()=>{
   resolve({status:200,data:{reports:['old account']}});await rejected;
   await expect(client.runtime.request('/api/dashboard/reports')).rejects.toThrow('Session ended');
   expect(calls).toBe(2);
+ });
+ it('keeps a long-lived sign-in through temporary server outages but ends it cleanly on a session 401',async()=>{
+  const replies=[{status:503,data:{code:'mobile_session_unavailable'}},{status:200,data:{signedIn:true}},{status:401,data:{code:'mobile_auth_required'}}];
+  const reasons:string[]=[];let closed=0;
+  const client=createNativeWorkspaceClient({origin,token:'apm_long-lived',send:async()=>replies.shift()!,onExpired:reason=>{reasons.push(reason);},onClose:()=>{closed++;},navigate:()=>{}});
+  expect((await client.runtime.request('/api/dashboard/session')).status).toBe(503);
+  expect((await client.runtime.request('/api/dashboard/session')).status).toBe(200);
+  expect(reasons).toEqual([]);expect(closed).toBe(0);
+  expect((await client.runtime.request('/api/analyze',{method:'POST',body:'{}'})).status).toBe(401);
+  expect(reasons).toEqual(['expired']);expect(closed).toBe(1);
+  await expect(client.runtime.request('/api/dashboard/session')).rejects.toThrow('Session ended');
+ });
+ it.each(['/api/analyze','/api/dashboard/analyze'])('keeps the sign-in when %s answers 401 github_reauth_required for one repository',async path=>{
+  const sent:any[]=[];
+  const replies=[{status:401,data:{error:'Reconnect GitHub to analyze this repository.',code:'github_reauth_required'}},{status:200,data:{signedIn:true}}];
+  const reasons:string[]=[];let closed=0;
+  const client=createNativeWorkspaceClient({origin,token:'apm_long-lived',send:async options=>{sent.push(options);return replies.shift()!;},onExpired:reason=>{reasons.push(reason);},onClose:()=>{closed++;},navigate:()=>{}});
+  client.runtime.storage.setItem('report','kept');
+  const response=await client.runtime.request(path,{method:'POST',body:'{}'});
+  expect(response.status).toBe(401);expect((await response.json()).code).toBe('github_reauth_required');
+  expect(reasons).toEqual([]);expect(closed).toBe(0);expect(client.runtime.storage.getItem('report')).toBe('kept');
+  expect((await client.runtime.request('/api/dashboard/session')).status).toBe(200);
+  expect(sent.map(item=>item.headers.Authorization)).toEqual(['Bearer apm_long-lived','Bearer apm_long-lived']);
+ });
+ it('ends the sign-in on a 401 without a GitHub-access code',()=>{
+  expect(endsNativeSession(401,{code:'github_reauth_required'})).toBe(false);
+  for(const data of [{},null,'',{code:'mobile_auth_required'},{code:'workspace_session_changed'},{code:'github_login_required'},{signedIn:false}])expect(endsNativeSession(401,data)).toBe(true);
+  for(const status of [200,403,409,503])expect(endsNativeSession(status,{code:'mobile_auth_required'})).toBe(false);
  });
  it('keeps launch and report data isolated across clients and clears it on logout',async()=>{
   const options={origin,send:async()=>({status:200,data:{ok:true}}),onExpired:()=>{},navigate:()=>{}};

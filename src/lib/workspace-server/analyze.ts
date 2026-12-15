@@ -167,7 +167,8 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
         tenantId: access.tenantId!,
         memberId: access.memberId!,
         cookieHeader: request.headers.get("cookie"),
-        requireSave: options.retainReport === true
+        requireSave: options.retainReport === true,
+        source
       });
       if (!credential.ok) return jsonNoStore({ error: credential.error, code: credential.code, hint: credential.hint }, credential.status, timing);
       const failurePr=parseGitHubPullUrl(publicPrUrl)!;
@@ -385,7 +386,7 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
       // Reuse the uncached credential/grant gate for public and private manual saves.
       const currentCredential = await resolveGitHubAnalysisCredential({
         prUrl: publicPrUrl!, tenantId: workspaceIdentity.tenantId, memberId: currentAccess.memberId!,
-        cookieHeader: request.headers.get("cookie"), requireSave: true
+        cookieHeader: request.headers.get("cookie"), requireSave: true, source
       });
       if (!currentCredential.ok) return jsonNoStore({ error: currentCredential.error, code: currentCredential.code, hint: currentCredential.hint }, currentCredential.status, timing);
       if (currentCredential.kind !== "installation" || currentCredential.installationId !== workspaceIdentity.installationId ||

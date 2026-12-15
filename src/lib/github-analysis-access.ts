@@ -29,6 +29,8 @@ export async function resolveGitHubAnalysisCredential(input: {
   memberId: string;
   cookieHeader?: string | null;
   requireSave?: boolean;
+  /** The native app signs in with a bearer only, so it never holds a GitHub user token. */
+  source?: "web" | "mobile";
   dependencies?: Dependencies;
 }): Promise<GitHubAnalysisCredential> {
   const parsed = parseGitHubPullUrl(input.prUrl);
@@ -105,6 +107,10 @@ export async function resolveGitHubAnalysisCredential(input: {
     return failure(503, "github_oauth_unavailable", "GitHub authorization is temporarily unavailable.", "Retry after GitHub access is available.");
   }
   const oauth = oauthResult && "accessToken" in oauthResult ? oauthResult : null;
+  if (!oauth && input.source === "mobile") {
+    // Signing in again would not help here: the app session stays valid, the repository needs the GitHub App.
+    return failure(409, "github_install_required", "Connect this repository to analyze it in the app.", "You are still signed in. Set up the GitHub App for this repository in your browser with the same GitHub account, then return here and refresh.");
+  }
   if (!oauth || input.memberId !== `github:${oauth.githubUserId}`) {
     return failure(401, "github_reauth_required", "Reconnect GitHub to analyze this repository.", "Your AgentProof session is still active; GitHub authorization must be renewed for this request.");
   }

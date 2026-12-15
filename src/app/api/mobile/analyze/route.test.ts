@@ -40,7 +40,9 @@ it('requires a valid mobile session even for a demo and never falls back to a we
 });
 it('does not authorize a repository from another tenant or accept caller supplied GitHub credentials',async()=>{
  const response=await POST(request({},{prUrl:'https://github.com/Other/private/pull/12',githubToken:'forged',tenantId:'tenant_b'}));
- expect(response.status).toBe(401);expect(github.buildPullRequestInput).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled();
+ // An unconnected repository asks for a connection; it is not a sign-in failure that would end the app session.
+ expect(response.status).toBe(409);expect(await response.json()).toMatchObject({code:'github_install_required'});
+ expect(github.buildPullRequestInput).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled();
 });
 it('preserves private-analysis consent checks before collecting PR evidence',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({id:100,private:true})));
