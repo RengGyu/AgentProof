@@ -36,6 +36,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const epoch = useRef(0);
   const login = useRef(createLoginAttempt());
   const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
+  const publicOpen=useRef(publicPage);publicOpen.current=publicPage;
   const [restoring, setRestoring] = useState(true);
 
   const clearLocal = useCallback(() => {
@@ -125,6 +126,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(isActive){session.current?.resume();void push.current?.resume();}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
+      // The bundled privacy / deletion pages sit above every other screen: back closes them first.
+      if(publicOpen.current){setPublicPage(null);return;}
       const back=NATIVE_BACK_TARGETS.map(selector=>document.querySelector<HTMLElement>(selector)).find(Boolean);
       if(back){back.click();return;}
       if(route.current!=='/dashboard'){setPath('/dashboard');return;}
