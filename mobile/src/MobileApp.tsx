@@ -29,7 +29,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const [refresh, setRefresh] = useState(0);
   const session = useRef<Client | null>(null);
   const push = useRef<ReturnType<typeof createPushRegistration>|null>(null);
-  const [pushState,setPushState]=useState<PushState>('off');
+  const [pushState,setPushState]=useState<PushState>('unsupported');
   const [pushPending,setPushPending]=useState(false);
   const [notificationReport,setNotificationReport]=useState<string|undefined>();
   const route=useRef(path);route.current=path;
@@ -85,7 +85,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       origin: apiOrigin, token,
       send: options => CapacitorHttp.request(options),
       navigate: destination => setPath(destination),
-      onClose:()=>{push.current?.dispose();push.current=null;setPushState('off');setPushPending(false);},
+      onClose:()=>{push.current?.dispose();push.current=null;setPushState('unsupported');setPushPending(false);},
       onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'Session expired. Sign in again.'); }
     });
     next.runtime.signIn = signIn;
@@ -203,7 +203,6 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       <nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
     </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} />}
-    {client ? <nav className="native-navigation" aria-label="Privacy"><button className="dashboard-secondary-action" onClick={onPrivacy ?? (() => setPublicPage('privacy'))}>Privacy policy</button></nav> : null}
     </>}
   </div>;
 }

@@ -27,8 +27,8 @@ it.each([['en', ['Sample evidence report', 'Fictional sample · Read only', 'Sou
   expect(html).toContain('report-purpose-row-context note-condition state-fit');
   // The top counts keep the promoted row apart from the fully confirmed one; each count is a closed toggle and no row list shows at first.
   const counts = html.match(/<p class="report-verdict-counts"[\s\S]*?<\/p>/)![0].replace(/<[^>]+>/g, '|').split('|').filter(s => s.trim());
-  expect(counts).toEqual(locale === 'ko' ? ['불일치 ', '1', '확인 필요 ', '1', '조건 미확인 ', '1', '코드 일치 ', '1'] : ['Conflicts ', '1', 'Needs confirmation ', '1', 'Conditions open ', '1', 'Source aligned ', '1']);
-  expect(html.match(/<button type="button" id="purpose-count-[^"]*" class="report-count-toggle" aria-expanded="false"/g)).toHaveLength(4);
+  expect(counts).toEqual(locale === 'ko' ? ['전체 ', '4', '불일치 ', '1', '확인 필요 ', '1', '조건 미확인 ', '1', '코드 일치 ', '1'] : ['All ', '4', 'Conflicts ', '1', 'Needs confirmation ', '1', 'Conditions open ', '1', 'Source aligned ', '1']);
+  expect(html.match(/<button type="button" class="report-count-toggle" aria-pressed="false"/g)).toHaveLength(4);expect(html).toContain('<button type="button" class="report-count-toggle" aria-pressed="true">');
   expect(html).not.toContain('report-check-number');
 });
 it('publishes both languages, confirmed operator/contact/date and a usable deletion link without placeholders', () => {

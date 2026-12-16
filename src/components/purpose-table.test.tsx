@@ -127,7 +127,7 @@ it('keeps the exact writer-change code origin in the expanded evidence, never in
  const r=withReaderRows(),origin={clauseId:A,kind:'reader_row_change',index:0};
  const html=render(r,{readable:new Set([r1]),onRead:()=>{},selected:{id:r1,origin}});
  // E97: a labelled row lists its cited files once, as chips in the change cell; the pressed chip marks the origin and the opened row repeats no list.
- expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(top(html)).toContain('aria-pressed="true"');expect(rowOf(html,A)).not.toContain('data-claim="reader_row_change"');expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+ expect(top(html)).not.toContain('data-reference-id=');expect(rowOf(html,A)).not.toContain('hidden=""');expect(top(html)).toContain('aria-pressed="true"');expect(rowOf(html,A)).not.toContain('data-claim="reader_row_change"');expect(html.replace(/<p class="report-verdict-counts"[\s\S]*?<\/p>/,'').match(/aria-pressed="true"/g)).toHaveLength(1);
 });
 
 
