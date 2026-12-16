@@ -118,7 +118,10 @@ it.each([['en',['Source aligned','Source aligned · 1 condition not confirmed','
  expect(new Set([rows[0],rows[2],rows[3],rows[4]].map(icon)).size).toBe(4);expect(icon(rows[1])).toBe(icon(rows[0]));
  // Conflicting purposes never borrow the core-aligned icon or label.
  expect(icon(rows[5])).toBe(icon(rows[4]));expect(rows[5]).not.toMatch(/state-core|Core aligned|핵심 일치/);
- rows.forEach((row,i)=>{expect(row).toContain(`<span class="report-status-text">${labels[i]}</span>`);expect(row).toMatch(new RegExp('aria-label="[^"]*'+labels[i]+'"'));});
+ // A fit row with open conditions shows two chips; read together they say the full label.
+ const visible=(row:string)=>{const m=row.match(/<span class="report-status-text">([^<]*)<\/span>(?:<span class="report-open-chip"><svg[\s\S]*?<\/svg>([^<]*)<\/span>)?/)!;return m[2]?m[1]+' · '+m[2]:m[1];};
+ expect(rows[1]).toContain('report-open-chip');expect(rows.filter(row=>row.includes('report-open-chip')).length).toBe(1);
+ rows.forEach((row,i)=>{expect(visible(row)).toBe(labels[i]);expect(row).toMatch(new RegExp('aria-label="[^"]*'+labels[i]+'"'));});
  expect(new Set(rows.map(row=>row.match(/aria-label="[^"]*?· ([^"]*)"/)![1])).size).toBe(6);
 });
 it('keeps table semantics when cells stack, each row id, and the last place of an opened row for later content',()=>{
@@ -143,15 +146,15 @@ it.each([['en',['Conflicts','Needs confirmation','Core aligned','Conditions open
  expect(summary(purposeReport([clauses[0]],refs))).not.toContain('report-verdict-counts');
 });
 it('puts conditions past the third and the PR\'s own wording behind their own disclosure',()=>{
- // E91: the row note already shows the first two open conditions (A, C) in full, so the list starts after them.
+ // The opened row lists every condition once, open ones first (A, C, E, G), then confirmed (B, D, F).
  const many=['A','B','C','D','E','F','G'].map((text,i)=>({text:'Condition '+text,kind:'condition' as const,state:i%2?'confirmed' as const:'open' as const}));
  const html=summary(purposeReport([{...coreClause,claimFit:{version:1,status:'core_supported',conditions:many}}],refs)),row=rowOf(html,'pc_core');
  const more=row.match(/<details class="report-row-disclosure report-more-conditions">[\s\S]*?<\/details>/)![0];
- expect(more).toContain('<summary>Show 2 more</summary>');
- for(const text of ['Condition B','Condition D','Condition E']){expect(row).toContain(text);expect(more).not.toContain(text);}
- for(const text of ['Condition F','Condition G'])expect(more).toContain(text);
- for(const text of ['Condition A','Condition C']){expect(html).toContain(text);expect(row).not.toContain(`<li>Left to confirm: ${text}</li>`);}
- expect(row).toContain('<li>Left to confirm: Condition E</li>');expect(row).toContain('Confirmed: Condition B');
+ expect(more).toContain('<summary>Show 4 more</summary>');
+ for(const text of ['Condition A','Condition C','Condition E']){expect(row).toContain(`<span class="report-condition-state is-open">Not confirmed</span> ${text}`);expect(more).not.toContain(text);}
+ for(const text of ['Condition G','Condition B','Condition D','Condition F'])expect(more).toContain(text);
+ expect(more).toContain('<span class="report-condition-state is-confirmed">Confirmed</span> Condition B');
+ expect(more.indexOf('Condition G')).toBeLessThan(more.indexOf('Condition B'));
 });
 it('says each stored sentence once in an opened row: the change, a shortened note and a complete note are not repeated in the evidence',()=>{
  // The row change is the saved summary; a change description with the same sentence keeps only its evidence below.

@@ -976,6 +976,11 @@
 .report-hierarchy .report-purpose-row-context.state-check .report-note-kind { color: var(--workspace-amber, #8a5a12); }
 .report-hierarchy .report-purpose-row-context.state-conflict .report-note-kind { color: #a73135; }
 .report-hierarchy .report-row-toggle .report-row-chevron { margin-left: 6px; color: var(--workspace-muted); }
+.report-hierarchy .report-row-toggle { flex-wrap: wrap; row-gap: 6px; }
+.report-hierarchy .report-row-toggle .report-open-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 3px 10px; border: 1.5px solid #9aa0a6; border-radius: 14px; background: #fff; color: #4b5057; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.report-hierarchy .report-condition-state { display: inline-block; margin-right: 4px; font-weight: 600; }
+.report-hierarchy .report-condition-state.is-open { color: #4b5057; }
+.report-hierarchy .report-condition-state.is-confirmed { color: #217345; }
 /* An opened row says each thing once: since E91 the open conditions its row note shows are left out of the opened list, so the note stays visible. */
 .report-hierarchy .report-row-toggle:focus-visible { outline: 2px solid var(--workspace-ink, #1d1c1a); outline-offset: 3px; }
 .report-hierarchy .report-row-chevron { flex: none; transition: transform 160ms cubic-bezier(.2,.7,.2,1); }

@@ -20,7 +20,8 @@ const snapshot = JSON.parse(readFileSync(join(dir, "verdict-snapshot.json"), "ut
 const files = readdirSync(dir).filter(file => /^[ab]-\d+\.json$/.test(file)).sort();
 const load = (file: string) => JSON.parse(readFileSync(join(dir, file), "utf8"));
 const asReport = (stored: Record<string, unknown>) => ({ requirements: [], testing: { ciStatus: "unknown", lintStatus: "unknown", typecheckStatus: "unknown" }, ...stored }) as unknown as DashboardReportDetail["report"];
-const shownLabels = (html: string) => [...html.matchAll(/<span class="report-status-text">([^<]*)<\/span>/g)].map(match => match[1]);
+// A fit row with open conditions shows two chips; together they read as the stored label.
+const shownLabels = (html: string) => [...html.matchAll(/<span class="report-status-text">([^<]*)<\/span>(?:<span class="report-open-chip"><svg[\s\S]*?<\/svg>([^<]*)<\/span>)?/g)].map(match => match[2] ? `${match[1]} · ${match[2]}` : match[1]);
 
 describe("stored reports keep their verdicts through display changes", () => {
   it("covers every verdict state, both languages and a limited report", () => {

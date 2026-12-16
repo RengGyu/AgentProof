@@ -65,8 +65,8 @@ describe("E86 additional requests in a promoted row", () => {
         for (const r of requests) expect(section).toContain(`<li>${r.text}</li>`);
         for (const r of requests) expect(html).not.toContain(`${t.conditionOpenShort}: ${r.text}`);
       } else expect(html).not.toContain(labels[locale].heading);
-      // E91: an open condition is on screen once, in the row note or in the list; a confirmed one keeps its list line.
-      for (const e of entries.filter(e => e.kind !== "additional_request")) expect(html).toContain(e.state === "open" ? e.text : `${t.conditionState.confirmed}: ${e.text}`);
+      // Every condition is listed once with its state in the opened row.
+      for (const e of entries.filter(e => e.kind !== "additional_request")) expect(html).toContain(e.state === "open" ? `${t.conditionUnconfirmed}</span> ${e.text}` : `${t.conditionState.confirmed}</span> ${e.text}`);
       // Markdown export.
       const md = formatPurposeReview(review, { format: "markdown" });
       expect(md.length).toBeGreaterThan(0);

@@ -16,6 +16,8 @@ export function purposeFitLabel(clause: PurposeClause, t: ReportCopy): ['fit'|'p
   return purposeVerdict(clause,t);
 }
 /** One shape per state, so the four read apart without colour: closed ring + check, open ring + check, cross, question mark. */
+/** A code-fit row with open conditions reads as two chips: the fit, then what is left. The full label stays in aria-label and exports. */
+const openChip=(tone:string,label:string)=>tone==='fit'&&label.includes(' · ')?label.slice(label.indexOf(' · ')+3):null;
 const StatusIcon=({state}:{state:PurposeVerdictState})=>{const props={size:22,strokeWidth:1.8,'aria-hidden':true} as const;
   return state==='fit'?<CircleCheck {...props}/>:state==='core'?<CircleDashed {...props}><path d="m9 12 2 2 4-4"/></CircleDashed>:state==='conflict'?<CircleX {...props}/>:<CircleHelp {...props}/>;};
 /** Long condition lists show this many; the rest sit behind their own disclosure. */
@@ -151,7 +153,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   // One purpose's evidence: what the PR asks for first, then what changed with exact refs, then caveats. The verdict stays in the row.
   // A note already shown in full above the panel keeps only its evidence here.
   const shownInRow=(c:PurposeClause,kind:'source'|'unconfirmed',index:number)=>purposeVerdict(c,t)[0]!=='fit'&&purposeNoteShownInRow(c,t,kind,index);
-  const conditionList=(items:{state:'confirmed'|'open';text:string}[],start=0)=><ul>{items.map((x,i)=><li key={start+i}>{x.state==='open'?t.conditionOpenShort:t.conditionState.confirmed}: {x.text}</li>)}</ul>;
+  const conditionList=(items:{state:'confirmed'|'open';text:string}[],start=0)=><ul>{items.map((x,i)=><li key={start+i}><span className={`report-condition-state is-${x.state}`}>{x.state==='open'?t.conditionUnconfirmed:t.conditionState.confirmed}</span> {x.text}</li>)}</ul>;
   const rowBody=(row:ReturnType<typeof purposeTableRows>[number])=>{const c=row.clause,d=purposeClauseDisplay(c),unbound=purposeUnboundReferences(c),state=purposeVerdictState(c);
     // The opened row already shows the change and at most one note; the panel adds what they leave out.
     const leftLabel=state==='conflict'&&!d.conflictingRequests.length?t.rowNoteConflict:t.rowNoteLeft,rowNote=row.verdictNotes[0];
@@ -163,7 +165,8 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     // E86: open extra requests of the PR description list under their own heading; a report without any renders as before.
     const requestEntries=(c.claimFit?.conditions??[]).filter(x=>x.kind==='additional_request'),claimEntries=requestEntries.length?(c.claimFit?.conditions??[]).filter(x=>x.kind!=='additional_request'):c.claimFit?.conditions??[];
     // E91: an open condition the row note already shows in full is not listed a second time below it.
-    const noted=rowNote?.kind==='condition'?new Set(purposeOpenConditions(c).slice(0,2).map(x=>x.text)):null,listed=noted?claimEntries.filter(x=>!(x.state==='open'&&noted.has(x.text))):claimEntries;
+    // The opened row lists every condition once, open ones first; the closed row's short note hides while it is open.
+    const listed=[...claimEntries.filter(x=>x.state==='open'),...claimEntries.filter(x=>x.state!=='open')];
     const intent=d.intentDetails.filter(m=>m.purpose&&m.purpose!==c.purpose||m.conditions.length||m.exceptions.length);
     return <div className="report-row-panel">
     <div className="report-detail-scope">{t.sourceScope}</div>
@@ -232,9 +235,9 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
             <th scope="row" role="rowheader" data-label={t.purposeColumn}><span className="report-row-purpose"><span className="report-row-number" aria-hidden="true">{row.number}</span><span className="report-row-text">{pathBreaks(row.purpose)}</span></span>{open&&row.members>1?<span className="report-row-members">{t.combinedPurposes.replace('{n}',String(row.members))}</span>:null}</th>
             <td className={`report-row-change${cell?' has-change-label':''}`} role="cell" data-label={t.changeColumn}>{cell?<ChangeCellView cell={cell} clauseId={c.clauseId} open={open} more={1+(c.readerRow?.notes.length??0)} saved={saved} t={t} readCode={readCode} isOrigin={isOrigin}/>:<p className="report-row-text">{pathBreaks(row.change)}{!open&&row.more?<> <span className="report-row-more" aria-label={t.moreInRowLabel.replace('{n}',String(row.more))} title={t.moreInRowLabel.replace('{n}',String(row.more))}>{t.moreInRow.replace('{n}',String(row.more))}</span></>:null}</p>}</td>
             <td className="report-row-verdict" role="cell" data-label={t.verdictColumn}>
-              <button type="button" className={`report-row-toggle tone-${tone} state-${state}`} title={label} aria-expanded={open} aria-controls={row.detailId} aria-label={`${open?t.rowHide:t.rowShow}: ${rowName} · ${label}`} onClick={()=>toggleRow(c.clauseId)}><StatusIcon state={state}/><span className="report-status-text">{label}</span><ChevronDown className="report-row-chevron" size={14} aria-hidden="true"/></button></td>
+              <button type="button" className={`report-row-toggle tone-${tone} state-${state}`} title={label} aria-expanded={open} aria-controls={row.detailId} aria-label={`${open?t.rowHide:t.rowShow}: ${rowName} · ${label}`} onClick={()=>toggleRow(c.clauseId)}><StatusIcon state={state}/>{openChip(tone,label)?<><span className="report-status-text">{t.fit.supports}</span><span className="report-open-chip"><CircleDashed size={13} strokeWidth={2} aria-hidden="true"/>{openChip(tone,label)}</span></>:<span className="report-status-text">{label}</span>}<ChevronDown className="report-row-chevron" size={14} aria-hidden="true"/></button></td>
           </tr>,
-          row.verdictNotes.length?<tr className={`report-purpose-row-context note-${row.verdictNotes[0].kind} state-${state}${open?' is-open':''}`} key={c.clauseId+'-context'} id={'purpose-context-'+c.clauseId} role="row"><td role="cell" colSpan={3} aria-label={rowName}><div className="report-row-context-notes"><section className="report-primary-changes">{row.verdictNotes.map(note=><div className="report-claim" id={`purpose-context-${c.clauseId}-${note.kind}-${note.index}`} key={note.kind+note.index}><p className="report-row-text"><span className="report-note-kind">{rowNoteLabel(note,state,t)}: </span>{pathBreaks(note.text)}</p></div>)}</section></div></td></tr>:null,
+          row.verdictNotes.length&&!(open&&row.verdictNotes[0].kind==='condition')?<tr className={`report-purpose-row-context note-${row.verdictNotes[0].kind} state-${state}${open?' is-open':''}`} key={c.clauseId+'-context'} id={'purpose-context-'+c.clauseId} role="row"><td role="cell" colSpan={3} aria-label={rowName}><div className="report-row-context-notes"><section className="report-primary-changes">{row.verdictNotes.map(note=><div className="report-claim" id={`purpose-context-${c.clauseId}-${note.kind}-${note.index}`} key={note.kind+note.index}><p className="report-row-text"><span className="report-note-kind">{rowNoteLabel(note,state,t)}: </span>{pathBreaks(note.text)}</p></div>)}</section></div></td></tr>:null,
           <tr className="report-purpose-row-detail" key={c.clauseId+'-detail'} id={row.detailId} hidden={!open} role="row"><td role="cell" colSpan={3} aria-label={rowName}>{rowBody(row)}</td></tr>];})}</tbody>
       </table>
       {saved.unreadChanges?.length?<details className="report-row-disclosure report-unread-changes" aria-label={t.unreadChanges}>
