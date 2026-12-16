@@ -1,6 +1,7 @@
 import type { PushNotificationsPlugin } from '@capacitor/push-notifications';
 import type { WorkspaceClient } from '../../src/lib/workspace-client';
-export type PushState='off'|'on'|'denied'|'unavailable';
+/** unsupported: the server has no push credentials for this platform, so the app shows no notification control. */
+export type PushState='off'|'on'|'denied'|'unavailable'|'unsupported';
 let osCleanup:Promise<unknown>=Promise.resolve();
 const reportId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v);
 /** Only the random installation ID is durable locally. Provider/session tokens stay out of JS storage. */
@@ -46,7 +47,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
   const own=++version;await ready;if(disposed||!listenersReady)return;
   try {
    const stored=await request('GET');if(disposed||own!==version)return;
-   if(stored.available!==true){set('unavailable');return;}
+   if(stored.available!==true){set('unsupported');return;}
    enabled=stored.enabled===true;
    if(!enabled){set('off');return;}
    const permission=await options.plugin.checkPermissions();if(disposed||own!==version)return;
@@ -58,7 +59,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
   const own=++version;await ready;if(disposed||!listenersReady)return;
   try {
    const stored=await request('GET');if(disposed||own!==version)return;
-   if(stored.available!==true){set('unavailable');return;}
+   if(stored.available!==true){set('unsupported');return;}
    let permission=await options.plugin.checkPermissions();
    if(permission.receive==='prompt'||permission.receive==='prompt-with-rationale')permission=await options.plugin.requestPermissions();
    if(disposed||own!==version)return;

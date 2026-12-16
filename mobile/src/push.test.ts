@@ -33,3 +33,9 @@ it('checks Android display permission even when the OS runtime permission API re
  const x=fixture();const registration=createPushRegistration({plugin:x.plugin,runtime:x.runtime,platform:'android',deviceId:id,onState:s=>x.states.push(s),canDisplay:async()=>false});
  await registration.enable();expect(x.plugin.register).not.toHaveBeenCalled();expect(x.states.at(-1)).toBe('denied');
 });
+
+it('reports unsupported, not a failure, when the server has no push credentials for this platform',async()=>{
+ const x=fixture();x.runtime.request.mockImplementation(async()=>Response.json({enabled:false,available:false}));
+ await x.registration.resume();expect(x.states.at(-1)).toBe('unsupported');
+ await x.registration.enable();expect(x.states.at(-1)).toBe('unsupported');
+});
