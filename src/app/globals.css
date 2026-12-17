@@ -2387,13 +2387,17 @@ code {
 .github-dashboard .quick-summary.compact-report > .summary-actions { order: 0; }
 .github-dashboard .dashboard-status { font-size: 12px; font-weight: 600; }
 .github-dashboard .dashboard-status.tone-none { font-weight: 500; }
-/* PR lookup outside the recent list, and same-commit regeneration confirmation. */
-.dashboard-pr-lookup { display: flex; gap: 6px; margin: 0 0 8px; }
-.dashboard-pr-lookup input { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--workspace-line); border-radius: 8px; background: var(--workspace-panel); color: inherit; font: inherit; font-size: 13px; }
+/* PR search: typing filters the loaded list; a number outside it is offered as a lookup row. */
+.dashboard-pr-lookup { position: relative; display: flex; align-items: center; margin: 0 0 8px; }
+.dashboard-pr-lookup input { flex: 1; min-width: 0; min-height: 36px; padding: 0 36px 0 34px; border: 1px solid var(--workspace-line); border-radius: 10px; background: var(--workspace-panel); color: inherit; font: inherit; font-size: 13px; -webkit-appearance: none; appearance: none; }
+.dashboard-pr-lookup input::-webkit-search-cancel-button { display: none; }
 .dashboard-pr-lookup input:focus-visible { outline: 2px solid var(--workspace-violet); outline-offset: 1px; }
-.github-dashboard .dashboard-pr-lookup .dashboard-secondary-action { width: auto; min-height: 36px; padding: 0 12px; }
-/* Mobile: the PR lookup keeps the 44px touch target used by the other mobile controls. */
-@media (max-width: 760px) { .github-dashboard .dashboard-pr-lookup input, .github-dashboard .dashboard-pr-lookup .dashboard-secondary-action { min-height: 44px; } }
+.dashboard-pr-lookup-icon { position: absolute; left: 11px; color: var(--workspace-muted); pointer-events: none; }
+.dashboard-pr-lookup-busy { position: absolute; right: 12px; color: var(--workspace-muted); }
+.dashboard-pr-lookup-clear { position: absolute; right: 2px; display: grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--workspace-muted); cursor: pointer; }
+.dashboard-pr-lookup-row .dashboard-pr-line strong { color: var(--workspace-violet); }
+/* Mobile: the PR search keeps the 44px touch target used by the other mobile controls. */
+@media (max-width: 760px) { .github-dashboard .dashboard-pr-lookup input { min-height: 44px; font-size: 16px; } .dashboard-pr-lookup-clear { width: 42px; height: 42px; } }
 .dashboard-shelf-confirm { display: grid; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--st-wait-bg); color: var(--st-wait); font-size: 12px; }
 .dashboard-shelf-confirm p { margin: 0; }
 .dashboard-shelf-confirm > div { display: flex; flex-wrap: wrap; gap: 8px; }

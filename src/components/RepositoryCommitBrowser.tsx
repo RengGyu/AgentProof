@@ -3,7 +3,8 @@
 import {startAnalysisClientDiagnostic,analysisClientErrorKind} from '@/lib/analysis-client-diagnostics';
 
 import { webWorkspaceClient, type WorkspaceClient } from "@/lib/workspace-client";
-import { FileCheck2, Loader2, RotateCw } from "lucide-react";
+import { FileCheck2, Loader2, RotateCw, Search, X } from "lucide-react";
+import { searchPullRequests } from "@/lib/pr-search";
 import { useEffect, useRef, useState } from "react";
 import { readReportHistory, type StoredReport } from "@/lib/report-history";
 import { dashboardAnalysisFailureMessage, isDashboardAnalysisJob, type DashboardAnalysisJob } from "@/lib/github-dashboard-view-model";
@@ -376,17 +377,26 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
     if (latest) onOpenReport(latest.id);
   }
 
-  /** Uses the existing single-PR lookup, so tenant, installation and live repository checks still apply. */
-  async function lookupPr(event: { preventDefault(): void }) {
+  const search = prs ? searchPullRequests(prs.items, lookup.value, repositoryFullName) : null;
+  const visiblePrs = search?.matches ?? [];
+
+  /** Enter opens the best match; a number outside the loaded list uses the existing single-PR lookup. */
+  function submitSearch(event: { preventDefault(): void }) {
     event.preventDefault();
+    if (lookup.busy || !search || !lookup.value.trim()) return;
+    if (search.otherRepository) { setLookup(previous => ({ ...previous, error: "That pull request belongs to another repository. Select that repository first." })); return; }
+    const best = search.matches[0];
+    if (best && (search.lookupNumber === undefined || best.number === search.lookupNumber)) { openPr(best); return; }
+    if (search.lookupNumber !== undefined) { void lookupPr(search.lookupNumber); return; }
+    setLookup(previous => ({ ...previous, error: "No matching pull request in the recent list. Enter a PR number to look it up." }));
+  }
+
+  /** Uses the existing single-PR lookup, so tenant, installation and live repository checks still apply. */
+  async function lookupPr(number: number) {
     if (lookup.busy) return;
-    const raw = lookup.value.trim();
-    const url = raw.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\/?(?:[?#].*)?$/i);
-    if (url && url[1]!.toLowerCase() !== repositoryFullName.toLowerCase()) { setLookup({ value: raw, error: "That pull request belongs to another repository. Select that repository first.", busy: false }); return; }
-    const number = url ? Number(url[2]) : /^#?[1-9]\d*$/.test(raw) ? Number(raw.replace("#", "")) : 0;
-    if (!Number.isSafeInteger(number) || number < 1) { setLookup({ value: raw, error: "Enter a PR number or this repository's PR URL.", busy: false }); return; }
+    const raw = lookup.value;
     const listed = prs?.items.find(pr => pr.number === number);
-    if (listed) { setLookup({ value: "", error: "", busy: false }); openPr(listed); return; }
+    if (listed) { openPr(listed); return; }
     const request = ++lookupRequest.current;
     // A late response must not change a newer lookup or a different repository's list.
     const current = () => request === lookupRequest.current && selection.current.repositoryId === repositoryId;
@@ -399,7 +409,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       if (!response.ok || pr?.number !== number || typeof pr.title !== "string" || typeof pr.state !== "string" || !/^[a-f0-9]{40}$/i.test(pr.headSha ?? "")) throw new Error();
       const found: PullRequest = { number, title: pr.title, state: pr.state, headSha: pr.headSha };
       setExtraPrs(previous => ({ repositoryId, items: [...(previous?.repositoryId === repositoryId ? previous.items.filter(item => item.number !== number) : []), found] }));
-      setLookup({ value: "", error: "", busy: false });
+      setLookup({ value: raw, error: "", busy: false });
       openPr(found);
     } catch {
       if (current()) setLookup({ value: raw, error: "Pull request not found or not accessible with this repository connection.", busy: false });
@@ -432,13 +442,20 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   return <section className={`dashboard-section dashboard-pr-workspace pane-${pane}`} aria-label="Pull requests and reports">
     <div className="dashboard-pr-column dashboard-pr-index">
       <div className="dashboard-section-heading"><div><h3>Pull requests</h3><p className="dashboard-section-copy">최근 PR 20개</p></div><button className="dashboard-icon-button" aria-label="Refresh pull requests" title="Refresh" onClick={()=>setReload(value=>value+1)} disabled={busy} aria-busy={savedHistory?.loading || undefined}><RotateCw size={16} className={savedHistory?.loading ? "spin" : undefined} /></button></div>
-      <form className="dashboard-pr-lookup" onSubmit={event=>{void lookupPr(event);}}><input aria-label="Pull request number or URL" placeholder="PR # or URL" value={lookup.value} disabled={lookup.busy} onChange={event=>setLookup(previous => previous.busy ? previous : { value: event.target.value, error: "", busy: false })} /><button className="dashboard-secondary-action" type="submit" disabled={lookup.busy || !lookup.value.trim()}>{lookup.busy ? <Loader2 size={15} className="spin" /> : "Open"}</button></form>
+      <form className="dashboard-pr-lookup" role="search" onSubmit={submitSearch}><Search size={16} aria-hidden="true" className="dashboard-pr-lookup-icon" /><input type="search" enterKeyHint="search" aria-label="Pull request number or URL" placeholder="Search PR # or title" value={lookup.value} disabled={lookup.busy} onChange={event=>setLookup(previous => previous.busy ? previous : { value: event.target.value, error: "", busy: false })} />{lookup.busy ? <Loader2 size={16} className="spin dashboard-pr-lookup-busy" aria-label="Looking up pull request" /> : lookup.value ? <button type="button" className="dashboard-pr-lookup-clear" aria-label="Clear search" title="Clear search" onClick={()=>setLookup({ value: "", error: "", busy: false })}><X size={16} aria-hidden="true" /></button> : null}</form>
       {lookup.error ? <p role="alert" className="dashboard-inline-alert">{lookup.error}</p> : null}
       {!prs ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> Loading pull requests…</p> : null}
       {prs?.error ? <p role="alert" className="dashboard-inline-alert">{prs.error}</p> : null}
       {savedHistory?.error ? <p role="alert" className="dashboard-inline-alert">{savedHistory.error}</p> : null}
-      {prs && !prs.error && !prs.items.length ? <p className="dashboard-empty">No pull requests found.</p> : null}
-      <ul className="dashboard-pr-list">{prs?.items.map(pr => {
+      {prs && !prs.error && !prs.items.length && !lookup.value.trim() ? <p className="dashboard-empty">No pull requests found.</p> : null}
+      {search?.otherRepository ? <p role="status" className="dashboard-shelf-note">That pull request belongs to {search.otherRepository}. Select that repository first.</p> : null}
+      {prs && lookup.value.trim() && !search?.otherRepository && !visiblePrs.length && search?.lookupNumber === undefined ? <p role="status" className="dashboard-empty">No matching pull request in the recent list.</p> : null}
+      <ul className="dashboard-pr-list">{search?.lookupNumber !== undefined ? <li className="dashboard-pr-row dashboard-pr-lookup-row" key="lookup">
+          <button className="dashboard-pr-title" aria-label={`Look up PR #${search.lookupNumber}`} disabled={lookup.busy} onClick={()=>{void lookupPr(search.lookupNumber!);}}>
+            <span className="dashboard-pr-line"><span className="dashboard-pr-number">#{search.lookupNumber}</span><strong>{lookup.busy ? "Looking up…" : "Open this PR"}</strong></span>
+            <span className="dashboard-pr-meta"><span>Not in the recent list · look up on GitHub</span></span>
+          </button>
+        </li> : null}{visiblePrs.map(pr => {
         const versions = versionsFor(pr.number);
         const latest = versions.find(item=>item.availability === "available");
         const generating = ['busy','queued','running','checking'].includes(generations[generationKey(pr.number)]?.status??'');

@@ -756,3 +756,25 @@ it('tells a Korean reader how long a running analysis usually takes',async()=>{
    :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:{...job,status:'running'}})):normal(p,i));
  reportLanguage='ko';render();await settle();expect(text()).toContain('서버에서 분석 중');expect(text()).toContain('분석은 보통 1~3분 걸립니다.');
 });
+
+it("filters the PR list as the user types, with no Open button, and offers an unlisted number as a lookup row", async () => {
+  const normal = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (path, init) => path.includes("pullRequestNumber=42")
+    ? Response.json({ pullRequest: { number: 42, title: "Older merged fix", state: "closed", headSha: oldHead } })
+    : normal(path, init));
+  render(); await settle();
+  expect(nodes().some(n => n.type === "button" && text(n) === "Open")).toBe(false);
+  const rows = () => nodes().filter(n => n.type === "button" && /^Select PR #/.test(n.props["aria-label"] ?? "")).map(n => n.props["aria-label"]);
+  field("Pull request number or URL").props.onChange({ target: { value: "older" } }); render();
+  expect(rows()).toEqual(["Select PR #8"]);
+  field("Pull request number or URL").props.onChange({ target: { value: "8" } }); render();
+  expect(rows()).toEqual(["Select PR #8"]);
+  field("Pull request number or URL").props.onChange({ target: { value: "42" } }); render();
+  expect(rows()).toEqual([]);
+  expect(fetchMock.mock.calls.some(([path]) => path.includes("pullRequestNumber="))).toBe(false);
+  click("Look up PR #42"); await settle();
+  expect(fetchMock.mock.calls.some(([path]) => path === "/api/dashboard/pull-requests?repositoryId=9&pullRequestNumber=42")).toBe(true);
+  expect(rows()).toEqual(["Select PR #42"]);
+  click("Clear search");
+  expect(rows()).toEqual(["Select PR #7", "Select PR #8", "Select PR #42"]);
+});
