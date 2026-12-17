@@ -166,7 +166,9 @@ it.each(['valid','wrong_id','wrong_repo','wrong_pr','wrong_head','wrong_signed_h
  const nodes=(v:any):any[]=>Array.isArray(v)?v.flatMap(nodes):v?.props?[v,...nodes(v.props.children)]:[];
  const text=(v:any):string=>Array.isArray(v)?v.map(text).join(' '):v?.props?text(v.props.children):typeof v==='string'||typeof v==='number'?String(v):'';
  const settle=async()=>{for(let n=0;n<12;n++){for(let i=0;i<100;i++)await Promise.resolve();render();}};
- const click=(label:string)=>{const action=nodes(tree).find(n=>n.props['aria-label']===label);expect(action,label).toBeTruthy();action.props.onClick();render();};
+ const find=(label:string)=>nodes(tree).find(n=>n.props['aria-label']===label);
+ // As a user does: pick the PR first (nothing is preselected), then confirm the paid analysis once.
+ const click=(label:string)=>{const pr=label.match(/PR #(\d+)$/)?.[1];if(!find(label)&&pr&&find(`Select PR #${pr}`)){find(`Select PR #${pr}`).props.onClick();render();}const action=find(label);expect(action,label).toBeTruthy();action.props.onClick();render();if(pr&&/^(Generate|Regenerate) report/.test(label)&&find(`Start analysis for PR #${pr}`)){find(`Start analysis for PR #${pr}`).props.onClick();render();}};
  render();await settle();legacyResponse=true;click('Generate report for PR #45');await settle();
  expect(text(tree)).toContain('The result could not be matched to this PR');expect(jobs).toHaveLength(0);expect(requests).toHaveLength(0);
  legacyResponse=false;click('Generate report for PR #45');await settle();expect(jobs).toHaveLength(1);expect(text(tree)).toContain('Analysis queued');expect(text(tree)).not.toContain('The result could not be matched');expect(onGeneratedReport).not.toHaveBeenCalled();
