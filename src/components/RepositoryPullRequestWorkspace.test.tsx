@@ -39,8 +39,22 @@ function render() {
 }
 // Flush effect-driven metadata recovery as React would after the initial async update.
 async function settle() { for(let round=0;round<3;round++) { for(let i=0;i<24;i++) await Promise.resolve(); render(); } }
-function action(label: string) { const node = nodes().find(n=>n.type === "button" && n.props["aria-label"] === label); expect(node, label).toBeTruthy(); return node!; }
-function click(label: string) { action(label).props.onClick(); render(); }
+function find(label: string) { return nodes().find(n=>n.type === "button" && n.props["aria-label"] === label); }
+/** Nothing is selected until the user picks a PR, so a shelf action first selects its PR (as a tap on the row would). */
+function reveal(label: string) {
+  const pr = label.match(/(?:report|anyway|analysis) for PR #(\d+)$/)?.[1];
+  if (find(label) || !pr || !find(`Select PR #${pr}`)) return;
+  const calls = onOpenReport.mock.calls.length;
+  find(`Select PR #${pr}`)!.props.onClick(); render();
+  onOpenReport.mock.calls.splice(calls);
+}
+function action(label: string) { reveal(label); const node = find(label); expect(node, label).toBeTruthy(); return node!; }
+/** Every analysis asks once first; a click on Generate/Regenerate for a moved head confirms like the user would. */
+function click(label: string) {
+  action(label).props.onClick(); render();
+  const pr = label.match(/^(?:Generate|Regenerate) report for PR #(\d+)$/)?.[1];
+  if (pr && find(`Start analysis for PR #${pr}`)) { find(`Start analysis for PR #${pr}`)!.props.onClick(); render(); }
+}
 /** An unchanged head needs explicit confirmation without opening another saved version. */
 function regenerateSameHead(number: number) { click(`Regenerate report for PR #${number}`); if(nodes().some(n=>n.props["aria-label"]===`Regenerate anyway for PR #${number}`)) click(`Regenerate anyway for PR #${number}`); }
 function generated(persistence: any = { status: "saved", id: "saved-new", createdAt: "2026-10-01T01:00:00Z" }, target = { repositoryId: 9, pullRequestNumber: 7, headSha: fetchedHead }) {
@@ -75,7 +89,9 @@ it("selects a PR without rendering or requesting a commit listing", async () => 
 });
 it("uses the requested short PR guide without implementation instructions", async () => {
   render(); await settle();
-  expect(text()).toContain("최근 PR 20개");
+  expect(text()).toContain("Recent 20 PRs"); expect(text()).not.toContain("최근 PR 20개");
+  reportLanguage = "ko"; render();
+  expect(text()).toContain("최근 PR 20개"); expect(text()).not.toContain("Pull requests");
   expect(text()).not.toMatch(/The 20 most recently updated PRs|Generate from the current GitHub head|saved versions stay with their PR/);
 });
 it("shows readable PR rows and actual available-report badges, without a repository or PR select", async () => {
@@ -89,6 +105,9 @@ it("shows readable PR rows and actual available-report badges, without a reposit
 it("puts the selected PR's saved versions on a shelf, opening the latest and marking the one being read", async () => {
   reports = [saved, { ...saved, id: "previous", headSha: oldHead, createdAt: "2026-09-30T00:00:00Z", staleAt: "2026-10-01T00:00:00Z" }];
   render(); await settle();
+  // No PR is expanded (and no generate control shows) until one is picked.
+  expect(nodes().some(n => n.props.className === "dashboard-pr-shelf")).toBe(false);
+  click("Select PR #7"); onOpenReport.mockClear();
   expect(text()).toMatch(/PR #\s*7\s*·\s*2\s*saved/);
   expect(text()).not.toMatch(/If generation fails|Saved report\b/);
   click("Select PR #7"); expect(onOpenReport).toHaveBeenLastCalledWith("saved-7");
@@ -274,6 +293,7 @@ it("dismisses the same-head confirmation on Escape, when its fold closes and whe
   const shelf = () => nodes().find(n => n.props.className === "dashboard-pr-shelf")!;
   const warning = () => nodes().find(n => n.props.className === "dashboard-shelf-confirm");
   const trigger = { focus: vi.fn() };
+  click("Select PR #7");
   const ask = () => { click("Regenerate report for PR #7"); action("Regenerate report for PR #7").props.ref.current = trigger; expect(warning()).toBeTruthy(); };
   // Escape anywhere in the shelf cancels and returns focus to Regenerate; other keys and an Escape with nothing pending do nothing.
   shelf().props.onKeyDown({ key: "Escape" }); render(); expect(trigger.focus).not.toHaveBeenCalled();
@@ -310,10 +330,13 @@ it("ignores a late PR lookup after the repository changes and does not accept ne
   expect(text()).not.toContain("Late result");
   expect(text()).not.toMatch(/not found or not accessible/);
 });
-it("regenerates without asking when the PR head has moved since the saved report", async () => {
+it("asks once, without the same-commit warning, when the PR head has moved since the saved report", async () => {
   reports = [{ ...saved, headSha: oldHead }];
   render(); await settle();
-  click("Regenerate report for PR #7"); await settle();
+  action("Regenerate report for PR #7").props.onClick(); render();
+  expect(fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze")).toHaveLength(0);
+  expect(text()).not.toContain("Already saved for this commit");
+  action("Start analysis for PR #7").props.onClick(); await settle();
   expect(fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze")).toHaveLength(1);
 });
 
@@ -335,7 +358,9 @@ it("runs independent PR analyses with per-PR locks and preserves both cached rep
   const first = action("Regenerate anyway for PR #7"); first.props.onClick(); first.props.onClick(); render();
   expect(action("Regenerate report for PR #7").props.disabled).toBe(true);
   click("Select PR #8"); expect(action("Generate report for PR #8").props.disabled).toBe(false);
-  const second = action("Generate report for PR #8"); second.props.onClick(); second.props.onClick(); render();
+  // Generate only asks; the analysis starts from the confirmation, and a double tap there posts once.
+  const second = action("Generate report for PR #8"); second.props.onClick(); render();
+  const start = action("Start analysis for PR #8"); start.props.onClick(); start.props.onClick(); render();
   const requests = fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze");
   expect(requests.map(([,init]) => JSON.parse(String(init!.body)).prUrl)).toEqual(["https://github.com/owner/repo/pull/7", "https://github.com/owner/repo/pull/8"]);
   expect(requests[0][1]!.signal).not.toBe(requests[1][1]!.signal);

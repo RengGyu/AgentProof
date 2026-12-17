@@ -1212,3 +1212,11 @@
 .github-dashboard :is(.dashboard-secondary-action, .dashboard-text-action):hover:not(:disabled) { border-color: transparent; background: var(--ws-selected, #e5e7eb); }
 .github-dashboard .dashboard-icon-button { border-color: transparent; background: transparent; }
 .github-dashboard .dashboard-icon-button:hover:not(:disabled) { border-color: transparent; background: var(--workspace-sunken); }
+
+/* PR shelf: compact, with the paid generate control as a quiet secondary button under the status line. */
+.github-dashboard .dashboard-pr-shelf { gap: 4px; margin: 0 0 4px; padding-block: 0; }
+.github-dashboard .dashboard-pr-versions:not([open]) > summary { min-height: 40px; padding-block: 9px; }
+.github-dashboard .dashboard-shelf-empty { display: grid; justify-items: start; gap: 6px; padding: 2px 0 8px; }
+.github-dashboard .dashboard-shelf-empty .dashboard-shelf-note { margin: 0; }
+.github-dashboard .dashboard-pr-shelf .dashboard-shelf-generate { justify-self: start; width: auto; min-height: 40px; margin-top: 4px; padding: 8px 14px; gap: 6px; }
+.github-dashboard .dashboard-shelf-confirm { justify-self: stretch; }

@@ -208,6 +208,8 @@ it("does not reload PRs or paginated history on unchanged polling, but loads a n
   (poll as () => void)(); await settle(); await settle(); renderWorkspace(); await settle(); await settle();
   expect(workspace().props.refreshKey).not.toBe(initialKey);
   expect(prRequests()).toBe(2); expect(historyRequests()).toBe(4);
+  // The user picks the PR (nothing is expanded by default); its shelf then shows the new version.
+  nodes(renderWorkspace()).find(n => n.props["aria-label"] === "Select PR #1")!.props.onClick(); await settle();
   expect(nodes(renderWorkspace()).some(n => n.props["aria-label"] === "View report for PR #1" && /v3/.test(text(n)))).toBe(true);
   reports.reverse();
   (poll as () => void)(); await settle(); await settle(); renderWorkspace(); await settle();

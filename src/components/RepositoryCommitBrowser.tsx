@@ -12,6 +12,12 @@ import type { DashboardRepositoryGrant, DashboardSavedReport, DashboardReportDet
 import { validateRuntimeReportBoundary } from "@/lib/report-runtime-validation";
 
 type PullRequest = { number: number; title: string; state: string; headSha: string };
+
+/** PR workspace copy, in the one app language. */
+const PR_COPY = {
+  en: { heading: "Pull requests", recent: "Recent 20 PRs", search: "Search PR # or title", clear: "Clear search", lookingUp: "Looking up…", openThis: "Open this PR", notListed: "Not in the recent list · look up on GitHub", noMatch: "No matching pull request in the recent list.", none: "No pull requests found.", loading: "Loading pull requests…", generating: "Generating…", available: "Report available", previousHead: "Previous head report", statusLoading: "Loading…", statusUnavailable: "Status unavailable", noReport: "No saved report", versions: (n: number) => `${n} versions`, analysisOff: "Analysis is off for this repository (Settings).", savedVersions: "Saved versions", saved: (n: number) => `${n} saved`, regenerate: "Regenerate", generate: "Generate report", regenerateTitle: "Saves a new version. Existing versions are kept.", sameHead: (sha: string) => `Already saved for this commit (${sha}). Regenerate only if checks or settings changed.`, regenerateAnyway: "Regenerate anyway", confirmGenerate: "Run a new analysis for this PR? It usually takes 1–3 minutes and counts toward your analysis limit.", startAnalysis: "Start analysis", cancel: "Cancel", loadingVersions: "Loading versions…", noSaved: "No saved report yet.", latest: "Latest", viewing: "Viewing", unavailable: "Unavailable", previousHeadShort: "Previous head", otherReports: (n: number) => `Other PRs with saved reports (${n})`, otherRepo: (repo: string) => `That pull request belongs to ${repo}. Select that repository first.`, refresh: "Refresh pull requests" },
+  ko: { heading: "풀 리퀘스트", recent: "최근 PR 20개", search: "PR 번호나 제목 검색", clear: "검색 지우기", lookingUp: "찾는 중…", openThis: "이 PR 열기", notListed: "최근 목록에 없음 · GitHub에서 찾기", noMatch: "최근 목록에 맞는 PR이 없습니다.", none: "PR이 없습니다.", loading: "PR 불러오는 중…", generating: "생성 중…", available: "보고서 있음", previousHead: "이전 커밋 보고서", statusLoading: "불러오는 중…", statusUnavailable: "상태 확인 불가", noReport: "보고서 없음", versions: (n: number) => `버전 ${n}개`, analysisOff: "이 저장소는 분석이 꺼져 있습니다(설정).", savedVersions: "저장된 버전", saved: (n: number) => `${n}개 저장됨`, regenerate: "다시 생성", generate: "보고서 생성", regenerateTitle: "새 버전으로 저장합니다. 기존 버전은 유지됩니다.", sameHead: (sha: string) => `이 커밋(${sha})의 보고서가 이미 있습니다. 검사나 설정이 바뀐 경우에만 다시 생성하세요.`, regenerateAnyway: "그래도 다시 생성", confirmGenerate: "이 PR을 새로 분석할까요? 보통 1~3분 걸리고 분석 한도에 포함됩니다.", startAnalysis: "분석 시작", cancel: "취소", loadingVersions: "버전 불러오는 중…", noSaved: "저장된 보고서가 아직 없습니다.", latest: "최신", viewing: "보는 중", unavailable: "열 수 없음", previousHeadShort: "이전 커밋", otherReports: (n: number) => `저장된 보고서가 있는 다른 PR (${n})`, otherRepo: (repo: string) => `이 PR은 ${repo} 저장소에 있습니다. 먼저 그 저장소를 선택하세요.`, refresh: "PR 새로고침" }
+} as const;
 type Generation = {
   repositoryId: number; number: number; status: "busy" | "queued" | "running" | "checking" | "saved" | "unsaved" | "error"; message: string;
   requestKey: string; startedAt: number; headSha: string; knownReportIds: string[]; historyRecoveryAllowed: boolean; transportFailure?: boolean; job?: DashboardAnalysisJob; jobChecking?: boolean; selectionVersion?: number;
@@ -361,8 +367,10 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   const busy = Object.values(generations).some(g => g.repositoryId === repositoryId && g.status === "busy");
   const otherReports = savedHistory?.items.filter(item => !prs?.items.some(pr=>pr.number === item.pullRequestNumber)) ?? [];
   const versionsFor = (number: number) => savedHistory?.items.filter(item=>item.pullRequestNumber === number) ?? [];
-  // The shelf always belongs to one PR: the chosen one, else the newest listed PR.
-  const shelfPr = prs?.items.find(pr=>pr.number === selected) ?? prs?.items[0];
+  // Nothing is expanded until the user picks a PR: no generate control shows unasked.
+  const activeGeneration = (number: number) => ['busy','queued','running','checking'].includes(generations[generationKey(number)]?.status ?? '');
+  // A PR whose analysis is already running on the server shows its progress; that shelf has no enabled generate control.
+  const shelfPr = prs?.items.find(pr=>pr.number === selected) ?? (selected ? undefined : prs?.items.find(pr=>activeGeneration(pr.number)));
   const shelfVersions = shelfPr ? versionsFor(shelfPr.number) : [];
   const shelfLatest = shelfVersions.find(item=>item.availability === "available");
   const shelfProgress = shelfPr ? generations[generationKey(shelfPr.number)] : undefined;
@@ -429,72 +437,79 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
     setReload(value => value + 1);
   }
 
-  /** Confirm an unchanged-head analysis in place; opening a version is a separate action. */
+  /** Every analysis is confirmed in place first (paid); opening a version is a separate action. */
   function requestGenerate(pr: PullRequest, latest: DashboardSavedReport | undefined, confirmed = false) {
     const key = generationKey(pr.number);
     if (running.current.has(key) || checkingHistory.current.has(key) || ["checking","queued","running"].includes(generations[key]?.status??"") || !canGenerate) return;
-    if (latest && latest.headSha === pr.headSha && !confirmed) { setConfirmRegenerate(pr.number); return; }
+    if (!confirmed) { setConfirmRegenerate(pr.number); return; }
     setConfirmRegenerate(0);
     void generate(pr);
   }
 
   const historyPending = !savedHistory || (!savedHistory.loaded && !savedHistory.error);
+  const t = PR_COPY[reportLanguage === "ko" ? "ko" : "en"];
   return <section className={`dashboard-section dashboard-pr-workspace pane-${pane}`} aria-label="Pull requests and reports">
     <div className="dashboard-pr-column dashboard-pr-index">
-      <div className="dashboard-section-heading"><div><h3>Pull requests</h3><p className="dashboard-section-copy">최근 PR 20개</p></div><button className="dashboard-icon-button" aria-label="Refresh pull requests" title="Refresh" onClick={()=>setReload(value=>value+1)} disabled={busy} aria-busy={savedHistory?.loading || undefined}><RotateCw size={16} className={savedHistory?.loading ? "spin" : undefined} /></button></div>
-      <form className="dashboard-pr-lookup" role="search" onSubmit={submitSearch}><Search size={16} aria-hidden="true" className="dashboard-pr-lookup-icon" /><input type="search" enterKeyHint="search" aria-label="Pull request number or URL" placeholder="Search PR # or title" value={lookup.value} disabled={lookup.busy} onChange={event=>setLookup(previous => previous.busy ? previous : { value: event.target.value, error: "", busy: false })} />{lookup.busy ? <Loader2 size={16} className="spin dashboard-pr-lookup-busy" aria-label="Looking up pull request" /> : lookup.value ? <button type="button" className="dashboard-pr-lookup-clear" aria-label="Clear search" title="Clear search" onClick={()=>setLookup({ value: "", error: "", busy: false })}><X size={16} aria-hidden="true" /></button> : null}</form>
+      <div className="dashboard-section-heading"><div><h3>{t.heading}</h3><p className="dashboard-section-copy">{t.recent}</p></div><button className="dashboard-icon-button" aria-label="Refresh pull requests" title={t.refresh} onClick={()=>setReload(value=>value+1)} disabled={busy} aria-busy={savedHistory?.loading || undefined}><RotateCw size={16} className={savedHistory?.loading ? "spin" : undefined} /></button></div>
+      <form className="dashboard-pr-lookup" role="search" onSubmit={submitSearch}><Search size={16} aria-hidden="true" className="dashboard-pr-lookup-icon" /><input type="search" enterKeyHint="search" aria-label="Pull request number or URL" placeholder={t.search} value={lookup.value} disabled={lookup.busy} onChange={event=>setLookup(previous => previous.busy ? previous : { value: event.target.value, error: "", busy: false })} />{lookup.busy ? <Loader2 size={16} className="spin dashboard-pr-lookup-busy" aria-label="Looking up pull request" /> : lookup.value ? <button type="button" className="dashboard-pr-lookup-clear" aria-label="Clear search" title={t.clear} onClick={()=>setLookup({ value: "", error: "", busy: false })}><X size={16} aria-hidden="true" /></button> : null}</form>
       {lookup.error ? <p role="alert" className="dashboard-inline-alert">{lookup.error}</p> : null}
-      {!prs ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> Loading pull requests…</p> : null}
+      {!prs ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> {t.loading}</p> : null}
       {prs?.error ? <p role="alert" className="dashboard-inline-alert">{prs.error}</p> : null}
       {savedHistory?.error ? <p role="alert" className="dashboard-inline-alert">{savedHistory.error}</p> : null}
-      {prs && !prs.error && !prs.items.length && !lookup.value.trim() ? <p className="dashboard-empty">No pull requests found.</p> : null}
-      {search?.otherRepository ? <p role="status" className="dashboard-shelf-note">That pull request belongs to {search.otherRepository}. Select that repository first.</p> : null}
-      {prs && lookup.value.trim() && !search?.otherRepository && !visiblePrs.length && search?.lookupNumber === undefined ? <p role="status" className="dashboard-empty">No matching pull request in the recent list.</p> : null}
+      {prs && !prs.error && !prs.items.length && !lookup.value.trim() ? <p className="dashboard-empty">{t.none}</p> : null}
+      {search?.otherRepository ? <p role="status" className="dashboard-shelf-note">{t.otherRepo(search.otherRepository)}</p> : null}
+      {prs && lookup.value.trim() && !search?.otherRepository && !visiblePrs.length && search?.lookupNumber === undefined ? <p role="status" className="dashboard-empty">{t.noMatch}</p> : null}
       <ul className="dashboard-pr-list">{search?.lookupNumber !== undefined ? <li className="dashboard-pr-row dashboard-pr-lookup-row" key="lookup">
           <button className="dashboard-pr-title" aria-label={`Look up PR #${search.lookupNumber}`} disabled={lookup.busy} onClick={()=>{void lookupPr(search.lookupNumber!);}}>
-            <span className="dashboard-pr-line"><span className="dashboard-pr-number">#{search.lookupNumber}</span><strong>{lookup.busy ? "Looking up…" : "Open this PR"}</strong></span>
-            <span className="dashboard-pr-meta"><span>Not in the recent list · look up on GitHub</span></span>
+            <span className="dashboard-pr-line"><span className="dashboard-pr-number">#{search.lookupNumber}</span><strong>{lookup.busy ? t.lookingUp : t.openThis}</strong></span>
+            <span className="dashboard-pr-meta"><span>{t.notListed}</span></span>
           </button>
         </li> : null}{visiblePrs.map(pr => {
         const versions = versionsFor(pr.number);
         const latest = versions.find(item=>item.availability === "available");
         const generating = ['busy','queued','running','checking'].includes(generations[generationKey(pr.number)]?.status??'');
-        const [tone, status] = generating ? ["wait", "Generating…"]
-          : latest ? latest.headSha === pr.headSha ? ["ok", "Report available"] : ["wait", "Previous head report"]
-          : historyPending ? ["none", "Loading…"] : savedHistory?.error ? ["fail", "Status unavailable"] : ["none", "No saved report"];
+        const [tone, status] = generating ? ["wait", t.generating]
+          : latest ? latest.headSha === pr.headSha ? ["ok", t.available] : ["wait", t.previousHead]
+          : historyPending ? ["none", t.statusLoading] : savedHistory?.error ? ["fail", t.statusUnavailable] : ["none", t.noReport];
         return <li className={`dashboard-pr-row${shelfPr?.number === pr.number ? " selected" : ""}`} key={pr.number}>
           <button className="dashboard-pr-title" aria-label={`Select PR #${pr.number}`} aria-current={shelfPr?.number === pr.number ? "true" : undefined} onClick={()=>openPr(pr)}>
             <span className="dashboard-pr-line"><span className="dashboard-pr-number">#{pr.number}</span><strong>{pr.title}</strong></span>
-            <span className="dashboard-pr-meta"><span className={`dashboard-status tone-${tone}`}>{generating ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <i aria-hidden="true" />}{status}</span>{versions.length > 1 ? <span>{versions.length} versions</span> : null}<span className={`dashboard-pr-state state-${pr.state}`}>{pr.state}</span></span>
+            <span className="dashboard-pr-meta"><span className={`dashboard-status tone-${tone}`}>{generating ? <Loader2 size={12} className="spin" aria-hidden="true" /> : <i aria-hidden="true" />}{status}</span>{versions.length > 1 ? <span>{t.versions(versions.length)}</span> : null}<span className={`dashboard-pr-state state-${pr.state}`}>{pr.state}</span></span>
           </button>
-          {shelfPr?.number === pr.number ? <div className="dashboard-pr-shelf" onKeyDown={event => { if (event.key === "Escape" && confirmRegenerate === pr.number) cancelRegenerate(); }}>
+          {shelfPr?.number === pr.number ? (() => {
+            const sameHead = Boolean(shelfLatest && shelfLatest.headSha === shelfPr.headSha);
+            // Every analysis is paid: the button is secondary and always asks once before posting.
+            const generateControls = <>
+              <button ref={regenerateButton} className="dashboard-secondary-action dashboard-shelf-generate" aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? t.regenerateTitle : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> {t.generating}</> : <><RotateCw size={15} aria-hidden="true" /> {shelfLatest ? t.regenerate : t.generate}</>}</button>
+              {confirmRegenerate === shelfPr.number ? <div className="dashboard-shelf-confirm" role="status"><p>{sameHead ? t.sameHead(shelfLatest!.headSha?.slice(0,7) ?? "") : t.confirmGenerate}</p><div><button className="dashboard-primary-action" aria-label={sameHead ? `Regenerate anyway for PR #${shelfPr.number}` : `Start analysis for PR #${shelfPr.number}`} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest, true)}>{sameHead ? t.regenerateAnyway : t.startAnalysis}</button><button className="dashboard-text-action" onClick={cancelRegenerate}>{t.cancel}</button></div></div> : null}
+            </>;
+            return <div className="dashboard-pr-shelf" onKeyDown={event => { if (event.key === "Escape" && confirmRegenerate === pr.number) cancelRegenerate(); }}>
             {/* Kept visible in the selected PR area: no-report generation, same-head confirmation, progress and errors. */}
-          {!canGenerate ? <p className="dashboard-shelf-note">Analysis is off for this repository (Settings).</p> : null}
+          {!canGenerate ? <p className="dashboard-shelf-note">{t.analysisOff}</p> : null}
           {shelfProgress && shelfProgress.status !== "busy" ? <p role={(shelfProgress.status === "error" && !shelfProgress.transportFailure) || shelfProgress.status === "unsaved" ? "alert" : "status"} className={`dashboard-shelf-note${shelfProgress.status === "saved" ? " tone-ok" : shelfProgress.status === "error" && !shelfProgress.transportFailure || shelfProgress.status === "unsaved" ? " tone-fail" : ""}`} aria-busy={shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading || undefined}>{shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading ? <><Loader2 size={14} className="spin" aria-hidden={true} />{reportLanguage === "ko" ? "결과 확인 중…" : "Checking results…"}</> : shelfProgress.message}</p> : null}
           {/* How long to expect while the report is being made: the 39-run E85 measurement took 53-171 s (median 92 s). */}
           {shelfProgress && ['busy','queued','running'].includes(shelfProgress.status) ? <p className="dashboard-shelf-note dashboard-duration-hint">{reportLanguage === "ko" ? "분석은 보통 1~3분 걸립니다." : "Analysis usually takes 1–3 minutes."}</p> : null}
           {shelfProgress && (shelfProgress.status === "error" && shelfProgress.transportFailure || shelfProgress.job && (['queued','running','checking'].includes(shelfProgress.status)||shelfProgress.job.status==='unknown')) ? <button className="dashboard-text-action" aria-label={`Check saved reports for PR #${shelfPr.number}`} disabled={shelfProgress.job ? shelfProgress.jobChecking : savedHistory?.loading} onClick={() => checkSavedReports(shelfPr.number)}>{reportLanguage === "ko" ? "저장된 보고서 확인" : "Check saved reports"}</button> : null}
             {shelfVersions.length ? <details className="dashboard-pr-versions" open={versionsOpenFor === pr.number} onToggle={event => { const open = event.currentTarget.open; setVersionsOpenFor(current => open ? pr.number : current === pr.number ? 0 : current); if (!open) setConfirmRegenerate(current => current === pr.number ? 0 : current); }}>
-              <summary>Saved versions · {(() => { const viewing = shelfVersions.findIndex(item => item.id === activeReportId); return viewing >= 0 ? `${versionLabel(viewing)} / ${shelfVersions.length}` : shelfVersions.length; })()}</summary>
-          <div className="dashboard-shelf-heading"><p><span className="dashboard-pr-number">PR #{shelfPr.number}</span> · {shelfVersions.length} saved</p><h4>{shelfPr.title}</h4></div>
-          <button ref={regenerateButton} className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>
-          {confirmRegenerate === shelfPr.number && shelfLatest ? <div className="dashboard-shelf-confirm" role="status"><p>Already saved for this commit ({shelfLatest.headSha?.slice(0,7)}). Regenerate only if checks or settings changed.</p><div><button className="dashboard-primary-action" aria-label={`Regenerate anyway for PR #${shelfPr.number}`} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest, true)}>Regenerate anyway</button><button className="dashboard-text-action" onClick={cancelRegenerate}>Cancel</button></div></div> : null}
+              <summary>{t.savedVersions} · {(() => { const viewing = shelfVersions.findIndex(item => item.id === activeReportId); return viewing >= 0 ? `${versionLabel(viewing)} / ${shelfVersions.length}` : shelfVersions.length; })()}</summary>
+          <div className="dashboard-shelf-heading"><p><span className="dashboard-pr-number">PR #{shelfPr.number}</span> · {t.saved(shelfVersions.length)}</p><h4>{shelfPr.title}</h4></div>
+          {generateControls}
               <ol className="dashboard-version-list">{shelfVersions.map((item, index)=>{
           const viewing = item.id === activeReportId;
           const unavailable = item.availability !== "available";
           return <li key={item.id} className={viewing ? "viewing" : undefined}>
             <button className="dashboard-version-card" aria-label={item === shelfLatest ? `View report for PR #${shelfPr.number}` : `View report version ${item.id}`} aria-current={viewing ? "true" : undefined} disabled={unavailable} onClick={()=>{selectPr(shelfPr.number);onOpenReport(item.id);}}>
-              <span className="dashboard-version-badges"><span className="dashboard-version-tag">{versionLabel(index)}</span>{item === shelfLatest ? <span className="dashboard-version-latest">Latest</span> : null}{viewing ? <span className="dashboard-version-viewing">Viewing</span> : null}</span>
+              <span className="dashboard-version-badges"><span className="dashboard-version-tag">{versionLabel(index)}</span>{item === shelfLatest ? <span className="dashboard-version-latest">{t.latest}</span> : null}{viewing ? <span className="dashboard-version-viewing">{t.viewing}</span> : null}</span>
               <span className="dashboard-version-meta"><time dateTime={item.createdAt}>{formatVersionTime(item.createdAt)}</time><code>{item.headSha?.slice(0,7) ?? "no head"}</code></span>
-              {unavailable ? <span className="dashboard-status tone-fail"><i aria-hidden="true" />Unavailable</span> : item.headSha !== shelfPr.headSha ? <span className="dashboard-status tone-wait"><i aria-hidden="true" />Previous head</span> : null}
+              {unavailable ? <span className="dashboard-status tone-fail"><i aria-hidden="true" />{t.unavailable}</span> : item.headSha !== shelfPr.headSha ? <span className="dashboard-status tone-wait"><i aria-hidden="true" />{t.previousHeadShort}</span> : null}
             </button>
           </li>;
         })}</ol>
-            </details> : <><button className={`${shelfLatest ? "dashboard-secondary-action" : "dashboard-primary-action"} dashboard-shelf-generate`} aria-label={`${shelfLatest ? "Regenerate" : "Generate"} report for PR #${shelfPr.number}`} title={shelfLatest ? "Saves a new version. Existing versions are kept." : undefined} disabled={shelfBusy || !canGenerate} onClick={()=>requestGenerate(shelfPr, shelfLatest)}>{shelfProgress?.status === "busy" ? <><Loader2 size={15} className="spin" /> Generating…</> : shelfLatest ? <><RotateCw size={15} /> Regenerate</> : "Generate report"}</button>{historyPending ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> Loading versions…</p> : <p className="dashboard-empty">No saved report yet.</p>}</>}
-          </div> : null}
+            </details> : <div className="dashboard-shelf-empty">{historyPending ? <p role="status" className="dashboard-shelf-note"><Loader2 className="spin" size={14} /> {t.loadingVersions}</p> : <p className="dashboard-shelf-note">{t.noSaved}</p>}{generateControls}</div>}
+          </div>; })() : null}
         </li>;
       })}</ul>
-      {otherReports.length ? <details className="dashboard-pr-history"><summary>Other PRs with saved reports ({otherReports.length})</summary>{otherReports.map(item=><button key={item.id} className="dashboard-list-row" aria-label={`View report version ${item.id}`} disabled={item.availability !== "available"} onClick={()=>{selectPr(item.pullRequestNumber ?? 0);onOpenReport(item.id);}}><FileCheck2 size={15} /><span>PR #{item.pullRequestNumber} · {formatVersionTime(item.createdAt)}<small>head {item.headSha?.slice(0,7) ?? "not recorded"}{item.availability !== "available" ? " · Unavailable" : ""}</small></span></button>)}</details> : null}
+      {otherReports.length ? <details className="dashboard-pr-history"><summary>{t.otherReports(otherReports.length)}</summary>{otherReports.map(item=><button key={item.id} className="dashboard-list-row" aria-label={`View report version ${item.id}`} disabled={item.availability !== "available"} onClick={()=>{selectPr(item.pullRequestNumber ?? 0);onOpenReport(item.id);}}><FileCheck2 size={15} /><span>PR #{item.pullRequestNumber} · {formatVersionTime(item.createdAt)}<small>head {item.headSha?.slice(0,7) ?? "not recorded"}{item.availability !== "available" ? " · Unavailable" : ""}</small></span></button>)}</details> : null}
     </div>
   </section>;
 }
