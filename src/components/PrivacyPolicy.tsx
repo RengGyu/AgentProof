@@ -1,13 +1,14 @@
 import { BackButton } from "./BackButton";
 
-export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string } }) {
+export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language, onLanguage }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string }; language?: "ko" | "en"; onLanguage?: (language: "ko" | "en") => void }) {
   const origin = publicOrigin.replace(/\/+$/, "");
   const privacyUrl = publicUrls?.privacy ?? `${origin}/privacy`;
   const termsUrl = `${origin}/terms`;
   const deletionUrl = publicUrls?.deletion ?? `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
     <div className="store-information-top">{onBack ? <BackButton onClick={onBack} label="Back / 뒤로" /> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}</div>
-    <h1>DiffEvidence 개인정보처리방침 / Privacy Policy</h1>
+    {language ? null : <h1>DiffEvidence 개인정보처리방침 / Privacy Policy</h1>}
+    {language !== "en" ? <>
     <section id="privacy-ko" lang="ko" aria-labelledby="privacy-ko-title">
       <h2 id="privacy-ko-title">개인정보처리방침</h2>
       <p>운영자: Renggyu (개인 개발자, Google Play 개발자명: Renggyu). 개인정보 문의 및 삭제 요청: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
@@ -40,6 +41,8 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBac
       <h3>5. 보호와 변경 안내</h3>
       <p>HTTPS와 계정별 접근 제어를 사용합니다. 서버 인증정보 암호화는 종단간 암호화를 뜻하지 않습니다. 서비스의 수집·처리 방식이 변경되면 이 페이지와 해당 스토어 신고 내용을 갱신합니다.</p>
     </section>
+    </> : null}
+    {language !== "ko" ? <>
     <section id="privacy-en" lang="en" aria-labelledby="privacy-en-title">
       <h2 id="privacy-en-title">Privacy Policy</h2>
       <p>Operator: Renggyu, an individual developer (Google Play developer name: Renggyu). Privacy questions and deletion requests: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
@@ -72,8 +75,9 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls }: { onBac
       <h3>5. Protection and updates</h3>
       <p>We use HTTPS and account-scoped access controls. Server credential encryption is not an end-to-end encryption claim. We update this page and relevant store declarations when collection or processing practices change.</p>
     </section>
+    </> : null}
     <nav className="store-information-links" aria-label="Privacy navigation">
-      <a href="#privacy-ko" lang="ko">한국어</a><a href="#privacy-en" lang="en">English</a>
+      {language && onLanguage ? <span className="store-information-language" role="group" aria-label="Language / 언어"><button type="button" lang="ko" aria-pressed={language === "ko"} onClick={() => onLanguage("ko")}>한국어</button><button type="button" lang="en" aria-pressed={language === "en"} onClick={() => onLanguage("en")}>English</button></span> : <><a href="#privacy-ko" lang="ko">한국어</a><a href="#privacy-en" lang="en">English</a></>}
       <a href={privacyUrl}>공개 방침 / Public policy</a>
       <a href={termsUrl}>이용약관 / Terms of service</a>
     </nav>

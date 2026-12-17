@@ -33,3 +33,19 @@ it('puts an arrow back control at the top and the language switch and policy lin
     expect(html.endsWith('</nav></main>')).toBe(true);
   }
 });
+
+it('shows only the chosen language in the app, with the switch at the bottom', async () => {
+  const { TermsOfService } = await import('./TermsOfService');
+  for (const [html, ko, en] of [
+    [renderToStaticMarkup(<PrivacyPolicy onBack={() => {}} language="ko" onLanguage={() => {}} />), 'id="privacy-ko"', 'id="privacy-en"'],
+    [renderToStaticMarkup(<TermsOfService onBack={() => {}} language="ko" onLanguage={() => {}} />), 'id="terms-ko"', 'id="terms-en"']
+  ] as const) {
+    expect(html).toContain(ko); expect(html).not.toContain(en); expect(html).not.toContain('<h1>');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>한국어</);
+  }
+  const english = renderToStaticMarkup(<PrivacyPolicy language="en" onLanguage={() => {}} />);
+  expect(english).toContain('id="privacy-en"'); expect(english).not.toContain('id="privacy-ko"');
+  // The public web page (no language) keeps both texts for store reviewers.
+  const web = renderToStaticMarkup(<PrivacyPolicy />);
+  expect(web).toContain('id="privacy-ko"'); expect(web).toContain('id="privacy-en"');
+});

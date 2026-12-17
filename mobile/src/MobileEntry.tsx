@@ -36,6 +36,9 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
   const [termsReturn, setTermsReturn] = useState<Screen>('welcome');
   const [deletionReturn, setDeletionReturn] = useState<Screen>('welcome');
   const [deletionRequest, setDeletionRequest] = useState(0);
+  // Privacy and terms show one language at a time, starting in the app language.
+  const [documentLanguage, setDocumentLanguage] = useState<'ko' | 'en'>(readAppLanguage());
+  const switchDocumentLanguage = (next: 'ko' | 'en') => { setDocumentLanguage(next); if (typeof window !== 'undefined') window.scrollTo(0, 0); };
   // A device that kept its sign-in skips the welcome choice; MobileApp then restores without a browser.
   useEffect(() => {
     if (!reviewDemoEnabled) return;
@@ -77,8 +80,8 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
     {started ? <div hidden={screen !== 'workspace'}><MobileApp apiOrigin={apiOrigin} backActive={screen === 'workspace'} autoSignIn={reviewDemoEnabled} openDeletion={deletionRequest} onPrivacy={() => privacy('workspace')} onTerms={() => terms('workspace')} /></div> : null}
     {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn language={readAppLanguage()} message="" onSignIn={async () => { setStarted(true); setScreen('workspace'); }} onReviewDemo={reviewDemoEnabled ? () => setScreen('demo') : undefined} onPrivacy={() => privacy('welcome')} publicOrigin={apiOrigin} /></div> : null}
     {screen === 'demo' && reviewDemoEnabled && !started ? <div className="native-shell"><StoreReviewDemo locale={storeReviewSampleLocale(typeof navigator === 'undefined' ? undefined : navigator.language)} onExit={() => setScreen('welcome')} onPrivacy={() => privacy('demo')} /></div> : null}
-    {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} publicUrls={publicUrls} onBack={() => setScreen(returnTo)} /></div> : null}
-    {screen === 'terms' ? <div className="native-shell"><TermsOfService publicOrigin={apiOrigin} publicUrls={publicUrls} onBack={() => setScreen(termsReturn)} /></div> : null}
+    {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} publicUrls={publicUrls} language={documentLanguage} onLanguage={switchDocumentLanguage} onBack={() => setScreen(returnTo)} /></div> : null}
+    {screen === 'terms' ? <div className="native-shell"><TermsOfService publicOrigin={apiOrigin} publicUrls={publicUrls} language={documentLanguage} onLanguage={switchDocumentLanguage} onBack={() => setScreen(termsReturn)} /></div> : null}
     {screen === 'deletion' ? <div className="native-shell"><nav className="native-navigation"><BackButton onClick={() => setScreen(deletionReturn)} /></nav><AccountDeletionPanel language={readAppLanguage()} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setStarted(true); setScreen('workspace'); }} /></div> : null}
   </div>;
 }

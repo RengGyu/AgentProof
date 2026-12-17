@@ -1,12 +1,13 @@
 import { BackButton } from "./BackButton";
 
-export function TermsOfService({ onBack, publicOrigin = "", publicUrls }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string } }) {
+export function TermsOfService({ onBack, publicOrigin = "", publicUrls, language, onLanguage }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string }; language?: "ko" | "en"; onLanguage?: (language: "ko" | "en") => void }) {
   const origin = publicOrigin.replace(/\/+$/, "");
   const privacyUrl = publicUrls?.privacy ?? `${origin}/privacy`;
   const deletionUrl = publicUrls?.deletion ?? `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
     <div className="store-information-top">{onBack ? <BackButton onClick={onBack} label="Back / 뒤로" /> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}</div>
-    <h1>DiffEvidence 이용약관 / Terms of Service</h1>
+    {language ? null : <h1>DiffEvidence 이용약관 / Terms of Service</h1>}
+    {language !== "en" ? <>
     <section id="terms-ko" lang="ko" aria-labelledby="terms-ko-title">
       <h2 id="terms-ko-title">이용약관</h2>
       <p>시행일: 2026년 12월 15일.</p>
@@ -26,6 +27,8 @@ export function TermsOfService({ onBack, publicOrigin = "", publicUrls }: { onBa
       <h3>7. 책임의 범위</h3>
       <p>서비스는 있는 그대로 제공됩니다. 관련 법이 허용하는 범위에서 운영자는 보고서에 기반한 결정이나 서비스 중단으로 생긴 손해에 책임을 지지 않습니다. 법이 책임을 배제하지 못하게 한 경우는 그 범위에서 제외합니다.</p>
     </section>
+    </> : null}
+    {language !== "ko" ? <>
     <section id="terms-en" lang="en" aria-labelledby="terms-en-title">
       <h2 id="terms-en-title">Terms of Service</h2>
       <p>Effective date: December 15, 2026.</p>
@@ -45,8 +48,9 @@ export function TermsOfService({ onBack, publicOrigin = "", publicUrls }: { onBa
       <h3>7. Liability</h3>
       <p>The service is provided as is. To the extent the law allows, the operator is not liable for loss arising from decisions based on a report or from service interruptions. Where the law does not allow liability to be excluded, that part is not excluded.</p>
     </section>
+    </> : null}
     <nav className="store-information-links" aria-label="Terms navigation">
-      <a href="#terms-ko" lang="ko">한국어</a><a href="#terms-en" lang="en">English</a>
+      {language && onLanguage ? <span className="store-information-language" role="group" aria-label="Language / 언어"><button type="button" lang="ko" aria-pressed={language === "ko"} onClick={() => onLanguage("ko")}>한국어</button><button type="button" lang="en" aria-pressed={language === "en"} onClick={() => onLanguage("en")}>English</button></span> : <><a href="#terms-ko" lang="ko">한국어</a><a href="#terms-en" lang="en">English</a></>}
       <a href={privacyUrl}>개인정보처리방침 / Privacy policy</a>
     </nav>
   </main>;

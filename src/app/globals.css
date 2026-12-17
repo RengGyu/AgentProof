@@ -2470,3 +2470,8 @@ code {
 .dashboard-app-settings > h3 { margin: 0 0 4px; }
 .dashboard-language-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--workspace-violet); }
 .dashboard-language-setting:disabled .dashboard-language-option { opacity: .6; cursor: wait; }
+/* In the app, privacy and terms show one language; the switch sits at the bottom with the policy links. */
+.store-information-language { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--workspace-sunken, #edecea); }
+.store-information-language > button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--workspace-muted, #5c5a56); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.store-information-language > button[aria-pressed="true"] { background: #fff; color: var(--workspace-ink, #1d1c1a); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
+.store-information section > h2:first-child { margin-top: 4px; font-size: 26px; line-height: 1.25; }
