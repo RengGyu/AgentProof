@@ -678,7 +678,7 @@ it('approved private settings show the transmission notice without asking consen
  expect(changes.map(c=>c.settings.analysisEnabled)).toEqual([false,true]);expect(changes.some(c=>c.settings.privateAnalysisConsent===true)).toBe(false);expect(settings().props.repository.privateAnalysisConsentVersion).toBe('2026-09-24.v1');
 });
 
-it('saves the report language for new reports through the existing settings request, defaulting to English',async()=>{
+it('saves the app-wide report language for new reports through the existing settings request, defaulting to English',async()=>{
  const normal=fetchMock.getMockImplementation() as (u:string,i?:RequestInit)=>Promise<Response>;fetchMock.mockImplementation(async(u:string,i?:RequestInit)=>{if(u==='/api/tenants/repositories'&&i?.method==='PATCH'){repositories[0]={...repositories[0],...JSON.parse(String(i?.body)).settings};return Response.json({repository:repositories[0]});}return normal(u,i);});
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();await click(find('Open settings'));
  const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel')!;
@@ -693,7 +693,7 @@ it('saves the report language for new reports through the existing settings requ
  expect(fetchMock.mock.calls.slice(callsBefore).map(([u,i])=>`${i?.method??'GET'} ${u}`)).toEqual(['PATCH /api/tenants/repositories']);
  const patches=fetchMock.mock.calls.filter(([u,i])=>u==='/api/tenants/repositories'&&i?.method==='PATCH').map(([,i])=>JSON.parse(String(i?.body)));
  expect(patches).toEqual([{installationId:321,repositoryId:100,settings:{reportLanguage:'ko'}}]);
- expect(settings().props.repository.reportLanguage).toBe('ko');expect(selector().props.value).toBe('ko');
+ expect(settings().props.repository.reportLanguage).toBe('ko');expect(settings().props.language).toBe('ko');expect(selector().props.value).toBe('ko');
 });
 
 it.each(['transport', 'json'])("keeps a first %s load failure distinct from empty data and retries all three reads", async kind => {
@@ -1024,4 +1024,27 @@ it("reopens the last used repository after a restart and falls back to the first
   repositories = [repository];
   await restart();
   expect(workspace().props.repositoryId).toBe(100);
+});
+
+it('keeps one app-wide report language: choosing it saves every repository, and a repository connected later follows it',async()=>{
+ const second={...repository,repositoryId:200,repositoryFullName:'owner/second',reportLanguage:'en'};
+ repositories=[{...repository,reportLanguage:'en'},second];
+ const store=new Map<string,string>();
+ vi.stubGlobal('window',{localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>{store.set(k,v);}},setInterval:vi.fn(()=>1),clearInterval:vi.fn()});
+ const normal=fetchMock.getMockImplementation() as (u:string,i?:RequestInit)=>Promise<Response>;
+ fetchMock.mockImplementation(async(u:string,i?:RequestInit)=>{if(u==='/api/tenants/repositories'&&i?.method==='PATCH'){const body=JSON.parse(String(i?.body));const index=repositories.findIndex(r=>r.repositoryId===body.repositoryId);repositories[index]={...repositories[index],...body.settings};return Response.json({repository:repositories[index]});}return normal(u,i);});
+ hooks.slots=[];hooks.effects=[];render();await settle();await settle();await click(find('Open settings'));
+ const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel')!;
+ expect(settings().props.language).toBe('en');
+ settings().props.onLanguage('ko');await settle();await settle();
+ const patches=()=>fetchMock.mock.calls.filter(([u,i])=>u==='/api/tenants/repositories'&&i?.method==='PATCH').map(([,i])=>JSON.parse(String(i?.body)));
+ expect(patches()).toEqual([{installationId:321,repositoryId:100,settings:{reportLanguage:'ko'}},{installationId:321,repositoryId:200,settings:{reportLanguage:'ko'}}]);
+ expect(settings().props.language).toBe('ko');
+ // Switching the selected repository does not change the app-wide language.
+ settings().props.onSelectRepository(200);await settle();expect(settings().props.language).toBe('ko');
+ // Restart with a newly connected English repository: it is aligned once, with no report reloaded or regenerated.
+ repositories=[...repositories,{...repository,repositoryId:300,repositoryFullName:'owner/third',reportLanguage:'en'}];
+ fetchMock.mockClear();hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
+ expect(patches()).toEqual([{installationId:321,repositoryId:300,settings:{reportLanguage:'ko'}}]);
+ expect(fetchMock.mock.calls.some(([u])=>u==='/api/dashboard/analyze')).toBe(false);
 });

@@ -210,6 +210,11 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
   // Load the per-browser read set after mount so server and first client render match.
   useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
+  // Report language is one app-wide choice. The server still reads it per repository, so choosing it
+  // saves it on every connected repository, and repositories connected later are brought in line.
+  const [appLanguagePref, setAppLanguagePref] = useState<ReportLanguage | null>(null);
+  useEffect(() => { setAppLanguagePref(readStoredAppLanguage()); }, []);
+  const languageAligned = useRef(new Set<string>());
   // The last repository used comes back after a restart instead of the first one in the list.
   useEffect(() => { if (!previewDemoEnabled && selectedRepositoryId) storeLastRepositoryId(selectedRepositoryId); }, [selectedRepositoryId]);
   useEffect(() => {
@@ -247,6 +252,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
     ?? ((loadedDetail?.repositoryId === selectedRepositoryId || selectedActivity?.repositoryId === selectedRepositoryId)
       ? repositoryRows.find((repository) => repository.repositoryId === selectedRepositoryId) : undefined)
     ?? (loadedDetail?.repositoryId === selectedRepositoryId && loadedDetail ? undefined : visibleRepositoryRows[0]);
+  const appLanguage: ReportLanguage = appLanguagePref ?? (selectedRepository?.reportLanguage === "ko" ? "ko" : "en");
   const detail = loadedDetail && (loadedDetail.repositoryId === selectedRepositoryId || loadedDetail.repositoryId === selectedRepository?.repositoryId) ? loadedDetail : null;
   const readingReport = Boolean(detail || reportLoad) && !reportPickerOpen;
   const reportPartitions = partitionVisibleRepositoryReports(reports, detail?.repositoryId ?? selectedRepository?.repositoryId);
@@ -834,7 +840,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.repository) {
-        setMessage(settingsCopy(selectedRepository.reportLanguage).saveFailed);
+        setMessage(settingsCopy(appLanguage).saveFailed);
         return;
       }
       setConnectedRepositories((current) => current.map((repository) => repository.repositoryId === selectedRepository.repositoryId && repository.installationId === selectedRepository.installationId
@@ -842,11 +848,48 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         : repository));
       setMessage("");
     } catch {
-      setMessage(settingsCopy(selectedRepository.reportLanguage).saveFailed);
+      setMessage(settingsCopy(appLanguage).saveFailed);
     } finally {
       setSettingsPending(null);
     }
   }
+
+  async function saveRepositoryLanguage(repository: DashboardRepositoryGrant, language: ReportLanguage): Promise<boolean> {
+    try {
+      const response = await runtime.request("/api/tenants/repositories", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-agentproof-csrf": "same-origin" },
+        body: JSON.stringify({ installationId: repository.installationId, repositoryId: repository.repositoryId, settings: { reportLanguage: language } })
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.repository) return false;
+      setConnectedRepositories((current) => current.map((item) => item.repositoryId === repository.repositoryId && item.installationId === repository.installationId ? { ...item, ...body.repository } : item));
+      return true;
+    } catch { return false; }
+  }
+
+  /** New reports in every repository use this language; reports already made keep their own. */
+  async function updateAppLanguage(language: ReportLanguage) {
+    setAppLanguagePref(language);
+    storeAppLanguage(language);
+    if (demoMode) { setConnectedRepositories((current) => current.map((repository) => ({ ...repository, reportLanguage: language }))); setMessage(""); return; }
+    const differing = connectedRepositories.filter((repository) => repository.repositoryId && repository.reportLanguage !== language);
+    if (!differing.length) return;
+    setSettingsPending("reportLanguage");
+    const saved = await Promise.all(differing.map((repository) => saveRepositoryLanguage(repository, language)));
+    setSettingsPending(null);
+    setMessage(saved.every(Boolean) ? "" : settingsCopy(language).languageSaveFailed);
+  }
+  // A repository connected later (or changed on another device) follows the app-wide choice once per session.
+  useEffect(() => {
+    if (demoMode || !appLanguagePref || settingsPending === "reportLanguage") return;
+    for (const repository of connectedRepositories) {
+      const key = `${repository.installationId}:${repository.repositoryId}`;
+      if (!repository.repositoryId || repository.reportLanguage === appLanguagePref || languageAligned.current.has(key)) continue;
+      languageAligned.current.add(key);
+      void saveRepositoryLanguage(repository, appLanguagePref);
+    }
+  }, [connectedRepositories, appLanguagePref]);
 
   async function logout() {
     if (demoMode) {
@@ -937,7 +980,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         {showConnectGuide ? null : <>
         <div className={`dashboard-history-layout${splitReader ? " is-split" : ""}${codeWorkspaceOpen ? " is-code-open" : ""}`}>
         {!demoMode ? runtime.inPlacePrReports
-          ? <div id="dashboard-pr-list" className="dashboard-pr-browser" ref={prListRef} tabIndex={-1} aria-label="Pull request list" hidden={(readingReport && !splitReader) || codeWorkspaceOpen}>{selectedRepository?.repositoryId ? <RepositoryPullRequestWorkspace key={selectedRepository.repositoryId} runtime={runtime} repositoryId={selectedRepository.repositoryId} repositoryFullName={selectedRepository.repositoryFullName} canGenerate={isActiveRepositoryGrant(selectedRepository)} reportLanguage={selectedRepository.reportLanguage} refreshKey={reportsRefreshKey} resumeKey={workspaceResumeKey} activeReportId={detail?.id ?? reportLoad?.id} cache={prWorkspaceCache.current} onOpenReport={id=>{void openReport(id);}} onGeneratedReport={showGeneratedReport} onHistoryChange={setPrHistory} /> : <p className="dashboard-empty">{repositoriesLoading || repositoriesError ? repositoryPlaceholder : "Connect a repository to view pull requests."}</p>}</div>
+          ? <div id="dashboard-pr-list" className="dashboard-pr-browser" ref={prListRef} tabIndex={-1} aria-label="Pull request list" hidden={(readingReport && !splitReader) || codeWorkspaceOpen}>{selectedRepository?.repositoryId ? <RepositoryPullRequestWorkspace key={selectedRepository.repositoryId} runtime={runtime} repositoryId={selectedRepository.repositoryId} repositoryFullName={selectedRepository.repositoryFullName} canGenerate={isActiveRepositoryGrant(selectedRepository)} reportLanguage={appLanguage} refreshKey={reportsRefreshKey} resumeKey={workspaceResumeKey} activeReportId={detail?.id ?? reportLoad?.id} cache={prWorkspaceCache.current} onOpenReport={id=>{void openReport(id);}} onGeneratedReport={showGeneratedReport} onHistoryChange={setPrHistory} /> : <p className="dashboard-empty">{repositoriesLoading || repositoriesError ? repositoryPlaceholder : "Connect a repository to view pull requests."}</p>}</div>
           : <RepositoryCommitBrowser runtime={runtime} repositories={connectedRepositories} /> : null}
 
         <section className={`dashboard-workspace${runtime.inPlacePrReports ? " dashboard-report-reader" : ""}`} id="dashboard-reports" aria-label="Report reader" tabIndex={-1} hidden={Boolean(runtime.inPlacePrReports && !demoMode && !readingReport && !selectedActivity && !splitReader)}>
@@ -954,7 +997,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         </div>
         </>}
       </div>
-      {screen === "settings" ? <SettingsPanel onBack={() => { setScreen("repositories"); menuTriggerRef.current?.focus(); }} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} onLogout={logout} logoutPending={logoutPending} /> : null}
+      {screen === "settings" ? <SettingsPanel onBack={() => { setScreen("repositories"); menuTriggerRef.current?.focus(); }} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} language={appLanguage} onLanguage={(value) => { void updateAppLanguage(value); }} onLogout={logout} logoutPending={logoutPending} /> : null}
     </main>
 
   </section>;
@@ -1121,11 +1164,11 @@ async function fetchDashboardCopyDetail(id: string, runtime: WorkspaceClient): P
   return response.ok ? detail : null;
 }
 
-function SettingsPanel({ onBack, repositories, repository, onSelectRepository, pending, onUpdate, onLogout, logoutPending }: { onBack: () => void; repositories: ReturnType<typeof toRepositoryWorkspaceRows>; repository: ReturnType<typeof toRepositoryWorkspaceRows>[number] | undefined; onSelectRepository: (repositoryId: number | undefined) => void; pending: string | null; onUpdate: (setting: RepositorySetting, nextValue: boolean | ReportLanguage, privateAnalysisConsent?: boolean) => Promise<void>; onLogout: () => Promise<void>; logoutPending: boolean }) {
+function SettingsPanel({ onBack, repositories, repository, onSelectRepository, pending, onUpdate, onLogout, logoutPending, language = "en", onLanguage }: { language?: ReportLanguage; onLanguage?: (value: ReportLanguage) => void; onBack: () => void; repositories: ReturnType<typeof toRepositoryWorkspaceRows>; repository: ReturnType<typeof toRepositoryWorkspaceRows>[number] | undefined; onSelectRepository: (repositoryId: number | undefined) => void; pending: string | null; onUpdate: (setting: RepositorySetting, nextValue: boolean | ReportLanguage, privateAnalysisConsent?: boolean) => Promise<void>; onLogout: () => Promise<void>; logoutPending: boolean }) {
   const [privateConsentAccepted, setPrivateConsentAccepted] = useState(false);
   const needsPrivateConsent = repository?.repositoryPrivate === true && repository.privateAnalysisConsentVersion !== "2026-09-24.v1";
-  const c = settingsCopy(repository?.reportLanguage);
-  return <section className="dashboard-workspace settings-panel" lang={repository?.reportLanguage === "ko" ? "ko" : undefined}>
+  const c = settingsCopy(language);
+  return <section className="dashboard-workspace settings-panel" lang={language === "ko" ? "ko" : undefined}>
     <button type="button" className="dashboard-icon-button settings-back" aria-label={c.backToReports} title={c.backToReports} onClick={onBack}><ArrowLeft size={18} aria-hidden="true" /></button>
     {repositories.length > 1 ? <div className="dashboard-section"><div className="dashboard-section-heading"><div><h3>{c.connectedRepositories}</h3></div></div><div className="repository-tabs">{repositories.map((item) => <button key={`${item.installationId}:${item.repositoryId}`} className={item.repositoryId === repository?.repositoryId ? "repository-tab active" : "repository-tab"} aria-pressed={item.repositoryId === repository?.repositoryId} onClick={() => { setPrivateConsentAccepted(false); onSelectRepository(item.repositoryId); }}><span className="repository-tab-name">{item.repositoryFullName}</span><RepositoryMeta analysisOn={isActiveRepositoryGrant(item)} commentsOn={item.commentEnabled} privateRepository={item.repositoryPrivate === true} copy={c} /></button>)}</div></div> : null}
     {repository ? <><div className="dashboard-section-heading"><div><p className="dashboard-eyebrow">{repository.repositoryFullName}</p><h3>{c.repositorySettings}</h3></div></div>
@@ -1134,9 +1177,9 @@ function SettingsPanel({ onBack, repositories, repository, onSelectRepository, p
       <SettingToggle label={c.automaticAnalysis} detail={c.automaticAnalysisDetail} checked={isActiveRepositoryGrant(repository)} pending={pending === "analysisEnabled"} disabled={needsPrivateConsent && !privateConsentAccepted} onChange={(value) => { void onUpdate("analysisEnabled", value, value && needsPrivateConsent && privateConsentAccepted); }} />
       <SettingToggle label={c.savedReports} checked={repository.saveReportsEnabled} pending={pending === "saveReportsEnabled"} onChange={(value) => { void onUpdate("saveReportsEnabled", value); }} />
       <SettingToggle label={c.summaryComments} detail={repository.commentEnabled ? c.commentsEnabled : c.commentsOff} checked={repository.commentEnabled} pending={pending === "commentEnabled"} onChange={(value) => { void onUpdate("commentEnabled", value); }} />
-      <ReportLanguageSetting copy={c} value={repository.reportLanguage ?? "en"} pending={pending === "reportLanguage"} onChange={(value) => { void onUpdate("reportLanguage", value); }} />
       {repository.repositoryPrivate === true && repository.llmAnalysisMode === "enhanced" ? <SettingToggle label={c.enhancedConsent} detail={c.enhancedConsentDetail} checked={repository.hybridPlannerConsentVersion === "2026-08-12.v1"} pending={pending === "hybridPlannerConsent"} onChange={(value) => { void onUpdate("hybridPlannerConsent", value); }} /> : null}
     </> : <p className="dashboard-empty">{c.selectRepository}</p>}
+    {onLanguage ? <ReportLanguageSetting copy={c} value={language} pending={pending === "reportLanguage"} onChange={onLanguage} /> : null}
     <div className="dashboard-section-heading dashboard-account-settings"><h3>{c.account}</h3><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/account/delete">{c.deleteAccount}</a><button className="dashboard-secondary-action" disabled={logoutPending} onClick={() => { void onLogout(); }}>{logoutPending ? c.signingOut : c.logOut}</button></div>
   </section>;
 }
@@ -1166,10 +1209,10 @@ function RepositoryMeta({ analysisOn, commentsOn, privateRepository, copy = sett
   return <span className="repository-meta"><span className={`dashboard-status tone-${analysisOn ? "ok" : "none"}`}><i aria-hidden="true" />{analysisOn ? copy.analysisOn : copy.analysisOff}</span><span className="dashboard-chip">{commentsOn ? copy.commentsOnChip : copy.commentsOffChip}</span>{privateRepository ? <span className="dashboard-chip">{copy.privateChip}</span> : null}</span>;
 }
 
-/** Saved per repository; the server freezes it into each new report, so existing reports keep their language. */
+/** One app-wide choice, saved on every repository; the server freezes it into each new report, so existing reports keep their language. */
 function ReportLanguageSetting({ copy, value, pending, onChange }: { copy: SettingsCopy; value: ReportLanguage; pending: boolean; onChange: (value: ReportLanguage) => void }) {
   return <fieldset className="dashboard-language-setting" disabled={pending} aria-busy={pending}>
-    <legend><strong>{copy.reportLanguage}</strong></legend>
+    <legend><strong>{copy.reportLanguage}</strong><small>{copy.reportLanguageDetail}</small></legend>
     <div className="dashboard-language-options">{([["en", "English"], ["ko", "한국어"]] as const).map(([code, label]) => <label key={code} className="dashboard-language-option"><input type="radio" name="report-language" value={code} checked={value === code} onChange={() => onChange(code)} /><span lang={code}>{label}</span></label>)}</div>
   </fieldset>;
 }
@@ -1224,6 +1267,13 @@ function repositoryLabel(repositoryId: number | undefined, repositories: Dashboa
 
 export { WorkspaceSignIn };
 
+const APP_LANGUAGE_KEY = "agentproof.app.report-language.v1";
+function readStoredAppLanguage(): ReportLanguage | null {
+  try { const value = window.localStorage.getItem(APP_LANGUAGE_KEY); return value === "en" || value === "ko" ? value : null; } catch { return null; }
+}
+function storeAppLanguage(language: ReportLanguage) {
+  try { window.localStorage.setItem(APP_LANGUAGE_KEY, language); } catch { /* storage unavailable: the repositories still keep the choice */ }
+}
 const LAST_REPOSITORY_KEY = "agentproof.workspace.repository.v1";
 function storeLastRepositoryId(repositoryId: number) {
   try { window.localStorage.setItem(LAST_REPOSITORY_KEY, String(repositoryId)); } catch { /* storage unavailable: the first repository is used next time */ }
