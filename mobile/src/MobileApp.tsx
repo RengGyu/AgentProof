@@ -86,7 +86,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       send: options => CapacitorHttp.request(options),
       navigate: destination => setPath(destination),
       onClose:()=>{push.current?.dispose();push.current=null;setPushState('unsupported');setPushPending(false);},
-      onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'Session expired. Sign in again.'); }
+      onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'You were signed out. Sign in to continue.'); }
     });
     next.runtime.signIn = signIn;
     next.runtime.connectRepository = async () => {
@@ -197,7 +197,11 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       <span>Report notifications · {pushState==='on'?'On':pushState==='denied'?'Off in system settings':pushState==='unavailable'?'Could not update. Try again.':'Off'}</span>
       <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>
     </section>}
-    {message && <p className="native-message" role="status">{message}</p>}
+    {message && <div className="native-message">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+      <span role="status">{message}</span>
+      <button type="button" aria-label="Dismiss notice" onClick={() => setMessage('')}>×</button>
+    </div>}
     {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">Checking sign-in…</p></section> : !client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
       <nav className="native-navigation">{!deletionPending && <button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
       <AccountDeletionPanel request={deletionRequest} signIn={signIn} onCompleted={completed} />

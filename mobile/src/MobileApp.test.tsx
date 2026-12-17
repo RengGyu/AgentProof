@@ -134,7 +134,9 @@ it('returns an expired or revoked stored session to sign-in and erases it',async
  vi.mocked(CapacitorHttp.request).mockImplementationOnce(async(options:any)=>{hooks.requests.push(options);return {status:401,data:{status:'unauthorized'},headers:{},url:options.url};});
  hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
  expect(screen('WorkspaceSignIn')).toBeDefined();expect(screen('PublicGitHubDashboard')).toBeUndefined();
- expect(nodes().find(n=>n.props.role==='status')?.props.children).toBe('Session expired. Sign in again.');
+ expect(nodes().find(n=>n.props.role==='status')?.props.children).toBe('You were signed out. Sign in to continue.');
+ nodes().find(n=>n.props['aria-label']==='Dismiss notice').props.onClick();render();
+ expect(nodes().find(n=>n.props.role==='status'&&n.props.className!=='github-session-loading'&&typeof n.props.children==='string'&&n.props.children.startsWith('You were'))).toBeUndefined();
  expect(hooks.vault.has(KEY)).toBe(false);
 });
 it('falls back to sign-in when stored data is unreadable, malformed or from another server',async()=>{
