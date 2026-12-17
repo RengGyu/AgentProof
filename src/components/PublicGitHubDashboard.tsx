@@ -708,7 +708,9 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
     }
     if ((detail || reportLoad) && focusSelectedReport.current) {
       selectedReportRef.current?.focus({ preventScroll: true });
-      selectedReportRef.current?.scrollIntoView({ block: "start" });
+      // A report that replaces the list opens at the very top, with the top bar in full view.
+      if (runtime.inPlacePrReports && !splitReader && typeof window !== "undefined" && typeof window.scrollTo === "function") window.scrollTo({ top: 0 });
+      else selectedReportRef.current?.scrollIntoView({ block: "start" });
       focusSelectedReport.current = false;
     }
   }, [detail, reportLoad, reportPickerOpen]);
@@ -1075,7 +1077,7 @@ export function QuickSummaryPanel({ detail, quickSummary, onShowDetail, showDeta
     }
   }
   const t = reportCopy(report?.purposeReview?.locale);
-  const reportActions = <div className="summary-actions"><button className="dashboard-primary-action" aria-expanded={showDetailedEvidence} aria-controls="report-evidence-detail" onClick={onShowDetail}>{showDetailedEvidence ? t.hideEvidence : t.evidenceAndCode}</button><button className="dashboard-secondary-action" aria-label={t.copySelected} disabled={copying} onClick={copySelectedReport}><Clipboard size={15} />{t.copyReport}</button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer">GitHub <ExternalLink size={14} aria-hidden="true" /></a> : null}</div>;
+  const reportActions = <div className="summary-actions"><button className="dashboard-primary-action" aria-expanded={showDetailedEvidence} aria-controls="report-evidence-detail" onClick={onShowDetail}>{showDetailedEvidence ? t.hideEvidence : t.evidenceAndCode}</button><button className="dashboard-icon-button report-icon-action" aria-label={t.copySelected} title={t.copyReport} disabled={copying} onClick={copySelectedReport}><Clipboard size={18} aria-hidden="true" /></button>{githubUrl ? <a className="dashboard-icon-button report-icon-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub"><Github size={18} aria-hidden="true" /></a> : null}</div>;
   const workspaceActions = <div className="summary-actions report-toolbar">{firstReadable ? <button ref={codeButtonRef} className="dashboard-primary-action" aria-controls="report-code-pane" aria-expanded={codeOpen} onClick={() => { if (codeOpen) paneRef.current?.focus(); else openCode(firstReadable, undefined, codeButtonRef.current); }} aria-label={t.viewCode} title={t.viewCode}><Code2 size={18} aria-hidden="true" /><span>{t.viewCode}</span></button> : null}<button className="dashboard-secondary-action" aria-label={t.copySelected} title={t.copyReport} disabled={copying} onClick={copySelectedReport}><Clipboard size={18} aria-hidden="true" /><span>{t.copyReport}</span></button>{githubUrl ? <a className="dashboard-secondary-action dashboard-github-link" href={githubUrl} target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub"><Github size={18} aria-hidden="true" /><span>GitHub</span></a> : null}</div>;
   const statusSummary = <div className="summary-status-grid">{detail.createdAt ? <SummaryState label="Analyzed" value={formatCreatedAt(detail.createdAt)} /> : null}{quickSummary.aiEvidenceState !== "Not requested" ? <SummaryState label="Analysis" value={quickSummary.aiEvidenceState} /> : null}</div>;
   return <article className={`quick-summary compact-report${workspace ? " report-workspace" : ""}${codeOpen ? " is-code-open" : ""}`} aria-label={`${formatPrNumber(detail.pullRequestNumber)} evidence report`}>

@@ -112,8 +112,10 @@ it("shows a saved purpose, its interpretation and its cited range once across th
   expect(html).not.toMatch(/Show full revisions|Evidence only|human review required/);
   expect(html).not.toContain('aria-label="Purpose evidence"');
   const actions = html.slice(html.indexOf('class="summary-actions"'), html.indexOf('id="report-evidence-detail"'));
-  expect(actions.indexOf("dashboard-primary-action")).toBeLessThan(actions.indexOf("Copy report"));
-  expect(actions).toContain('class="dashboard-secondary-action dashboard-github-link"');
+  // Same actions as the workspace toolbar: the main action in words, Copy and GitHub as labelled icons.
+  expect(actions.indexOf("dashboard-primary-action")).toBeLessThan(actions.indexOf('title="Copy report"'));
+  expect(actions).toContain('class="dashboard-icon-button report-icon-action dashboard-github-link"');
+  expect(actions).toContain('aria-label="GitHub"');
   const ko = { ...detail, report: { ...detail.report, purposeReview: { ...(detail.report as any).purposeReview, locale: "ko" } } } as DashboardReportDetail;
   const koHtml = renderToStaticMarkup(<QuickSummaryPanel detail={ko} quickSummary={toQuickSummary(ko)} demoMode={true} showDetailedEvidence={false} onShowDetail={() => {}} />);
   for (const text of [">코드 일치</span>", "<h4>수정 근거</h4>", purpose, change, "CI 통과"]) expect(koHtml).toContain(text);

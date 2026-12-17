@@ -15,3 +15,7 @@ html { background: #f4f4f3; }
 
 .native-push-settings { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--line,#d5d2cd); }
 .native-push-settings button { min-height:44px; }
+
+/* The sticky top bar stops under the status bar; a fixed strip keeps scrolled content out of that area. */
+.native-shell .dashboard-topbar { top: env(safe-area-inset-top, 0px); }
+.native-shell::before { content: ""; position: fixed; z-index: 40; inset: 0 0 auto 0; height: env(safe-area-inset-top, 0px); background: var(--bg); pointer-events: none; }

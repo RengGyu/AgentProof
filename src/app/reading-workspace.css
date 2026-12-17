@@ -117,7 +117,6 @@
 /* Workspace: report navigation is quiet; evidence is the reading surface. */
 .github-dashboard { min-height: 100svh; }
 .github-dashboard .dashboard-canvas { width: min(1460px, 100%); margin: 0 auto; padding: 0 40px 64px; }
-.github-dashboard .dashboard-topbar { min-height: 88px; gap: 24px; }
 .github-dashboard .dashboard-top-actions { gap: 10px; }
 .github-dashboard .dashboard-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .05em; line-height: 1.5; }
 .github-dashboard .dashboard-section-heading,
@@ -245,7 +244,6 @@
   .github-entry-copy > p:not(.github-entry-error) { font-size: 16px; }
   .github-dashboard { font-size: 16px; }
   .github-dashboard .dashboard-canvas { padding: 0 20px 40px; }
-  .github-dashboard .dashboard-topbar { flex-wrap: nowrap; min-height: 68px; padding: 12px 0; gap: 8px; }
   .github-dashboard .dashboard-top-actions { width: auto; flex: 0 0 auto; gap: 0; margin-left: auto; }
   .github-dashboard .dashboard-settings-action { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; }
   .github-dashboard .dashboard-settings-action svg { display: block; }
@@ -522,7 +520,6 @@
 .github-dashboard .dashboard-secondary-action { border-color: var(--workspace-control); background: var(--workspace-panel); }
 
 /* Topbar: logo, repository choice and the existing tools in one row; the repository picker opens below it. */
-.github-dashboard .dashboard-topbar { position: relative; min-height: 64px; gap: 16px; border-bottom: 1px solid var(--workspace-line); }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 8px; border: 0; background: transparent; }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary { min-height: 44px; padding: 0 8px; gap: 8px; border: 0; border-radius: 6px; font-size: 14px; }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary:hover { background: var(--ws-nav); }
@@ -601,8 +598,6 @@
   .github-dashboard .report-workspace .report-code-origin { display: none; }
 }
 @media (max-width: 700px) {
-  .github-dashboard .dashboard-topbar { flex-wrap: wrap; }
-  .github-dashboard .dashboard-topbar > .dashboard-repository-strip { order: 3; flex-basis: 100%; margin: 0; }
   .github-dashboard .report-workspace .report-hierarchy.report-top-summary h3 { font-size: 21px; line-height: 29px; }
   .github-dashboard .dashboard-pr-browser .dashboard-pr-workspace { padding: 0; }
 }
@@ -1073,7 +1068,6 @@
 .report-hierarchy .report-purpose-table tr[hidden] { display: none; }
 
 /* Compact workspace chrome: one navigation line, the report is the primary surface. */
-.github-dashboard .dashboard-topbar { min-height: 64px; padding-block: 8px; flex-wrap: nowrap; gap: 12px; }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip { flex: 1 1 0; order: 1; margin: 0; min-width: 0; }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary { flex-wrap: nowrap; min-width: 0; padding-inline: 4px; }
 .github-dashboard .dashboard-topbar > .dashboard-repository-strip > summary > strong { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 1.4; font-family: inherit; }
@@ -1112,7 +1106,6 @@
 }
 @media (max-width: 700px) {
   .github-dashboard .dashboard-canvas { padding: 0 16px 24px; }
-  .github-dashboard .dashboard-topbar { min-height: 56px; padding-block: 4px; gap: 4px; }
   .github-dashboard .dashboard-brand-mark { width: 28px; height: 28px; }
   .github-dashboard .dashboard-report-reader .dashboard-report-layout { margin-top: 8px; gap: 12px; }
   .github-dashboard .dashboard-report-reader { margin-top: 12px; }
@@ -1220,3 +1213,33 @@
 .github-dashboard .dashboard-shelf-empty .dashboard-shelf-note { margin: 0; }
 .github-dashboard .dashboard-pr-shelf .dashboard-shelf-generate { justify-self: start; width: auto; min-height: 40px; margin-top: 4px; padding: 8px 14px; gap: 6px; }
 .github-dashboard .dashboard-shelf-confirm { justify-self: stretch; }
+
+/* ONE top bar and ONE page gutter. Every other .dashboard-topbar / .dashboard-canvas size rule was folded into
+   this block (they had drifted to 88/84/72/68/64/56px bars and 14–48px gutters). The bar stays reachable while scrolling. */
+.github-dashboard { --page-gutter: 40px; }
+@media (max-width: 760px) { .github-dashboard { --page-gutter: 16px; } }
+.github-dashboard .dashboard-canvas { padding-inline: var(--page-gutter); }
+.github-dashboard .dashboard-topbar {
+  position: sticky; top: 0; z-index: 30;
+  flex-wrap: nowrap; gap: 12px; min-height: 64px; padding-block: 8px;
+  margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter);
+  border-bottom: 1px solid var(--workspace-line); background: var(--workspace-canvas);
+}
+@media (max-width: 760px) { .github-dashboard .dashboard-topbar { min-height: 56px; padding-block: 4px; gap: 4px; } }
+
+/* Mobile surfaces sit flat on the page, so every screen's text starts at the same gutter. */
+@media (max-width: 760px) {
+  .github-dashboard :is(.dashboard-pr-browser .dashboard-pr-workspace, .dashboard-inbox, .dashboard-workspace.settings-panel) { padding-inline: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .github-dashboard.store-information, .store-information { padding-inline: var(--page-gutter, 16px); }
+}
+
+/* Identifiers read in the interface font: only code itself stays monospace. */
+.github-dashboard :is(.dashboard-repository-strip > summary > strong, .dashboard-pr-number, .dashboard-pr-state, .dashboard-version-tag, .dashboard-version-meta, .dashboard-version-card time, .report-context, .report-context h2, .dashboard-status, .status-token, p.report-section-label, .report-section-label) { font-family: inherit; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* Report actions look the same on every report: the main action in words, Copy and GitHub as bare labelled icons. */
+.github-dashboard .summary-actions:has(> .report-icon-action) { display: flex; align-items: center; gap: 8px; }
+.github-dashboard .summary-actions:has(> .report-icon-action) > .dashboard-primary-action { flex: 1 1 auto; }
+.github-dashboard .summary-actions > .report-icon-action { display: inline-grid; flex: 0 0 44px; width: 44px; height: 44px; place-items: center; padding: 0; color: var(--workspace-ink); }
+.github-dashboard .compact-report .report-hierarchy .report-toolbar > .dashboard-secondary-action { border-color: transparent; background: transparent; }
+/* Anything scrolled into view lands below the sticky top bar. */
+.github-dashboard :is(.dashboard-report-reader, .dashboard-pr-browser, [aria-label="Selected report"]) { scroll-margin-top: 64px; }
