@@ -93,7 +93,7 @@ it('leaves the innermost open layer first on native back: menu, code view, priva
 
 it('opens bundled privacy and pre-login deletion without a browser or service request',async()=>{
  screen('WorkspaceSignIn').props.onPrivacy();render();expect(screen('PrivacyPolicy')).toBeDefined();
- const back=nodes().find(n=>n.type==='button'&&n.props.children==='Back to sign in');back.props.onClick();render();
+ screen('PrivacyPolicy').props.onBack();render();expect(screen('PrivacyPolicy')).toBeUndefined();
  const root=tree;root.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});render();
  expect(await screen('default').props.request()).toEqual({status:'unauthorized'});
  expect(CapacitorHttp.request).not.toHaveBeenCalled();expect(CapacitorHttp.post).not.toHaveBeenCalled();expect(Browser.open).not.toHaveBeenCalled();
@@ -103,10 +103,11 @@ it('closes the bundled privacy and deletion pages on native back instead of exit
  const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
  vi.stubGlobal('document',{querySelector:()=>null});
  for(const open of [()=>screen('WorkspaceSignIn').props.onPrivacy(),()=>tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()})]){
-  open();render();expect(nodes().some(n=>n.props.children==='Back to sign in')).toBe(true);
+  const publicPage=()=>Boolean(screen('PrivacyPolicy'))||nodes().some(n=>n.props.label==='Back to sign in');
+  open();render();expect(publicPage()).toBe(true);
   const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
   hooks.listeners.backButton({});platform.mockRestore();render();
-  expect(nodes().some(n=>n.props.children==='Back to sign in')).toBe(false);expect(screen('WorkspaceSignIn')).toBeDefined();
+  expect(publicPage()).toBe(false);expect(screen('WorkspaceSignIn')).toBeDefined();
  }
  expect((App as any).exitApp).not.toHaveBeenCalled();
 });
@@ -180,4 +181,14 @@ it('erases the stored session when account deletion completes',async()=>{
  render({openDeletion:1});render({openDeletion:1});
  const panel=nodes().find(n=>n.props.request&&n.props.signIn);panel.props.onCompleted();await settle();
  expect(hooks.vault.has(KEY)).toBe(false);expect(screen('WorkspaceSignIn')).toBeDefined();
+});
+
+it('leaves Back to the public page MobileEntry shows over the hidden workspace',async()=>{
+ const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
+ const querySelector=vi.fn(()=>null);vi.stubGlobal('document',{querySelector});
+ const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
+ render({backActive:false});hooks.listeners.backButton({});
+ expect(querySelector).not.toHaveBeenCalled();expect((App as any).exitApp).not.toHaveBeenCalled();
+ render({backActive:true});hooks.listeners.backButton({});platform.mockRestore();
+ expect((App as any).exitApp).toHaveBeenCalledOnce();
 });

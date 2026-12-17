@@ -3,6 +3,9 @@ const hooks = vi.hoisted(() => ({ slots: [] as any[], index: 0, stored: null as 
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useState(initial: any) { const i = hooks.index++; if (!(i in hooks.slots)) hooks.slots[i] = initial; return [hooks.slots[i], (v: any) => hooks.slots[i] = v]; }, useRef(initial: any) { const i = hooks.index++; return hooks.slots[i] ??= { current: initial }; }, useEffect(work: any) { const i = hooks.index++; if (!(i in hooks.slots)) { hooks.slots[i] = true; work(); } } }));
 vi.mock('./session-store', () => ({ nativeSessionStore: () => ({ load: async () => hooks.stored }) }));
 vi.mock('./MobileApp', () => ({ MobileApp: vi.fn(() => null) }));
+const native = vi.hoisted(() => ({ back: undefined as undefined | (() => void), exitApp: vi.fn(async () => {}) }));
+vi.mock('@capacitor/app', () => ({ App: { addListener: async (name: string, callback: () => void) => { if (name === 'backButton') native.back = callback; return { remove: async () => {} }; }, exitApp: native.exitApp } }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' } }));
 import { MobileEntry } from './MobileEntry';
 import { MobileApp } from './MobileApp';
 import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
@@ -13,7 +16,8 @@ import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 function nodes(n: any): any[] { return Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : []; }
 function render(enabled = true) { hooks.index = 0; return MobileEntry({ apiOrigin: 'https://example.invalid', reviewDemoEnabled: enabled }); }
 function find(tree: any, type: any) { return nodes(tree).find(n => n.type === type); }
-beforeEach(() => { hooks.slots = []; hooks.index = 0; hooks.stored = null; vi.clearAllMocks(); });
+const page = { scrollY: 0, scrollTo: vi.fn((_x: number, y: number) => { page.scrollY = y; }), requestAnimationFrame: (work: () => void) => { work(); return 0; } };
+beforeEach(() => { hooks.slots = []; hooks.index = 0; hooks.stored = null; native.back = undefined; page.scrollY = 0; vi.clearAllMocks(); vi.stubGlobal('window', page); });
 it('keeps default native auth behavior and offers no sample when the build flag is off', () => {
   const tree = render(false); expect(find(tree, MobileApp)).toBeDefined(); expect(find(tree, StoreReviewDemo)).toBeUndefined();
 });
@@ -73,4 +77,36 @@ it('opens the terms from a signed-in session inside the app and returns to the w
   expect(find(tree, TermsOfService)).toBeDefined();
   find(tree, TermsOfService).props.onBack(); tree = render(false);
   expect(find(tree, TermsOfService)).toBeUndefined(); expect(find(tree, MobileApp)).toBeDefined();
+});
+
+it('returns from the privacy and terms pages with the Android back gesture instead of closing the app', async () => {
+  let tree = render(false); await Promise.resolve();
+  expect(find(tree, MobileApp).props.backActive).toBe(true);
+  find(tree, MobileApp).props.onPrivacy(); tree = render(false);
+  expect(find(tree, PrivacyPolicy)).toBeDefined();
+  // The hidden workspace must not also act on this Back (its listener would exit at the dashboard root).
+  expect(find(tree, MobileApp).props.backActive).toBe(false);
+  native.back!(); tree = render(false);
+  expect(find(tree, PrivacyPolicy)).toBeUndefined(); expect(find(tree, MobileApp).props.backActive).toBe(true);
+  find(tree, MobileApp).props.onTerms(); tree = render(false); native.back!(); tree = render(false);
+  expect(find(tree, TermsOfService)).toBeUndefined();
+  expect(native.exitApp).not.toHaveBeenCalled();
+});
+it('walks back through public screens to the welcome screen, and only the welcome screen exits', async () => {
+  let tree = render(); await Promise.resolve();
+  find(tree, WorkspaceSignIn).props.onReviewDemo(); tree = render();
+  find(tree, StoreReviewDemo).props.onPrivacy(); tree = render();
+  native.back!(); tree = render(); expect(find(tree, StoreReviewDemo)).toBeDefined();
+  native.back!(); tree = render(); expect(find(tree, WorkspaceSignIn)).toBeDefined();
+  expect(native.exitApp).not.toHaveBeenCalled();
+  native.back!(); expect(native.exitApp).toHaveBeenCalledOnce();
+});
+it('opens the privacy and terms pages at the top and restores the workspace position on return', () => {
+  let tree = render(false); page.scrollY = 640;
+  find(tree, MobileApp).props.onPrivacy(); tree = render(false);
+  expect(page.scrollY).toBe(0);
+  find(tree, PrivacyPolicy).props.onBack(); tree = render(false);
+  expect(page.scrollY).toBe(640);
+  page.scrollY = 300; find(tree, MobileApp).props.onTerms(); tree = render(false);
+  expect(page.scrollY).toBe(0);
 });

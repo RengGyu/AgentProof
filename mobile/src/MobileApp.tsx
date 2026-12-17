@@ -10,6 +10,7 @@ import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/
 import { createLoginAttempt } from './auth-flow';
 import { createNativeWorkspaceClient } from './workspace-client';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
+import { BackButton } from '../../src/components/BackButton';
 import { nativeSessionStore } from './session-store';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
@@ -21,7 +22,7 @@ function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes
 export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 
-export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void }) {
+export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
   const [message, setMessage] = useState('');
@@ -40,6 +41,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
   const publicOpen=useRef(publicPage);publicOpen.current=publicPage;
   const [restoring, setRestoring] = useState(true);
+  // False while MobileEntry shows a public page over this (hidden) workspace: that page owns Back.
+  const backOwned = useRef(backActive); backOwned.current = backActive;
 
   const clearLocal = useCallback(() => {
     epoch.current++;
@@ -128,6 +131,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(isActive){session.current?.resume();void push.current?.resume();}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
+      if(!backOwned.current)return;
       // The bundled privacy / deletion pages sit above every other screen: back closes them first.
       if(publicOpen.current){setPublicPage(null);return;}
       const back=NATIVE_BACK_TARGETS.map(selector=>document.querySelector<HTMLElement>(selector)).find(Boolean);
@@ -196,7 +200,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   }
   const analyzing = path.split('?')[0] === '/analyze';
   return <div className="native-shell" onClickCapture={openLink}>
-    {publicPage ? <><nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPublicPage(null)}>Back to sign in</button></nav>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} />}</> : <>
+    {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <><nav className="native-navigation"><BackButton label="Back to sign in" onClick={() => setPublicPage(null)} /></nav><AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
     {client&&!checking&&!deletionPending&&pushState!=='unsupported'&&<section className="native-push-settings" aria-label="Device notifications">
       <span>Report notifications · {pushState==='on'?'On':pushState==='denied'?'Off in system settings':pushState==='unavailable'?'Could not update. Try again.':'Off'}</span>
       <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>
@@ -207,10 +211,10 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       <button type="button" aria-label="Dismiss notice" onClick={() => setMessage('')}>×</button>
     </div>}
     {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">Checking sign-in…</p></section> : !client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
-      <nav className="native-navigation">{!deletionPending && <button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
+      <nav className="native-navigation">{!deletionPending && <BackButton label="Back to workspace" onClick={() => setPath('/dashboard')} />}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
       <AccountDeletionPanel request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>
-      <nav className="native-navigation"><button className="dashboard-secondary-action" onClick={() => setPath('/dashboard')}>Back to workspace</button></nav>
+      <nav className="native-navigation"><BackButton label="Back to workspace" onClick={() => setPath('/dashboard')} /></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
     </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} />}
     </>}

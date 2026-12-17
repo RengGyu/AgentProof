@@ -17,3 +17,19 @@ it('states the same rolling 90-day, one-year-cap mobile session in Korean and En
   expect(html).toContain('After 90 days without use, or one year after sign-in, sign-in is required again.');
   expect(html).not.toMatch(/세션 유효기간은 12시간|12시간이 지나면|valid for 12 hours|After 12 hours/);
 });
+
+it('puts an arrow back control at the top and the language switch and policy links at the very bottom', async () => {
+  const { TermsOfService } = await import('./TermsOfService');
+  for (const html of [renderToStaticMarkup(<PrivacyPolicy onBack={() => {}} />), renderToStaticMarkup(<TermsOfService onBack={() => {}} />)]) {
+    const back = html.indexOf('class="app-back-button"');
+    expect(back).toBeGreaterThan(-1);
+    expect(html).toContain('aria-label="Back / 뒤로"');
+    expect(html).not.toMatch(/>Back \/ 뒤로</);
+    expect(back).toBeLessThan(html.indexOf('<h1>'));
+    const links = html.indexOf('class="store-information-links"');
+    expect(links).toBeGreaterThan(html.lastIndexOf('</section>'));
+    expect(html.indexOf('>한국어<')).toBeGreaterThan(links);
+    expect(html.indexOf('>English<')).toBeGreaterThan(links);
+    expect(html.endsWith('</nav></main>')).toBe(true);
+  }
+});

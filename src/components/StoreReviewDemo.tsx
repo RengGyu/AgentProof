@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowLeft } from 'lucide-react';
+import { BackButton } from './BackButton';
 import { ReportTopSummary } from './ReportTopSummary';
 import { createStoreReviewClient, storeReviewSamplePullRequest, storeReviewSampleTitle } from '@/lib/store-review-demo';
 
@@ -14,7 +16,7 @@ export function StoreReviewDemo({ onExit, onPrivacy, locale = 'en' }: { onExit?:
   const t = copy[locale];
   return <main className="github-dashboard store-information" lang={locale}>
     <nav className="store-information-links" aria-label={t.nav}>
-      {onExit ? <button className="dashboard-secondary-action" onClick={onExit}>{t.back}</button> : <a className="dashboard-secondary-action" href="/">{t.back}</a>}
+      {onExit ? <BackButton onClick={onExit} label={t.back} /> : <a className="app-back-button" href="/" aria-label={t.back} title={t.back}><ArrowLeft size={22} aria-hidden="true" /></a>}
       {onPrivacy ? <button className="dashboard-secondary-action" onClick={onPrivacy}>{t.privacy}</button> : <a className="dashboard-secondary-action" href="/privacy">{t.privacy}</a>}
     </nav>
     <h1>{t.title}</h1>

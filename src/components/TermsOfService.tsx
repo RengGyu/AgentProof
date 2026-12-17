@@ -1,13 +1,11 @@
+import { BackButton } from "./BackButton";
+
 export function TermsOfService({ onBack, publicOrigin = "", publicUrls }: { onBack?: () => void; publicOrigin?: string; publicUrls?: { privacy: string; deletion: string } }) {
   const origin = publicOrigin.replace(/\/+$/, "");
   const privacyUrl = publicUrls?.privacy ?? `${origin}/privacy`;
   const deletionUrl = publicUrls?.deletion ?? `${origin}/account/delete`;
   return <main className="github-dashboard store-information">
-    <nav className="store-information-links" aria-label="Terms navigation">
-      {onBack ? <button className="dashboard-secondary-action" onClick={onBack}>Back / 뒤로</button> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}
-      <a href="#terms-ko" lang="ko">한국어</a><a href="#terms-en" lang="en">English</a>
-      <a href={privacyUrl}>개인정보처리방침 / Privacy policy</a>
-    </nav>
+    <div className="store-information-top">{onBack ? <BackButton onClick={onBack} label="Back / 뒤로" /> : <a className="dashboard-secondary-action" href="/">DiffEvidence</a>}</div>
     <h1>DiffEvidence 이용약관 / Terms of Service</h1>
     <section id="terms-ko" lang="ko" aria-labelledby="terms-ko-title">
       <h2 id="terms-ko-title">이용약관</h2>
@@ -47,5 +45,9 @@ export function TermsOfService({ onBack, publicOrigin = "", publicUrls }: { onBa
       <h3>7. Liability</h3>
       <p>The service is provided as is. To the extent the law allows, the operator is not liable for loss arising from decisions based on a report or from service interruptions. Where the law does not allow liability to be excluded, that part is not excluded.</p>
     </section>
+    <nav className="store-information-links" aria-label="Terms navigation">
+      <a href="#terms-ko" lang="ko">한국어</a><a href="#terms-en" lang="en">English</a>
+      <a href={privacyUrl}>개인정보처리방침 / Privacy policy</a>
+    </nav>
   </main>;
 }

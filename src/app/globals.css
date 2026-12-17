@@ -2200,6 +2200,13 @@ code {
 .github-dashboard .dashboard-report-reader { max-width: 960px; margin-inline: auto; }
 .dashboard-back-action { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 12px; padding: 8px 0; border: 0; background: transparent; color: var(--workspace-violet); font: inherit; font-size: 14px; cursor: pointer; }
 .dashboard-back-action:focus-visible { outline: 2px solid var(--workspace-violet); outline-offset: 3px; }
+/* The shared back control: an arrow with a spoken label, no border. */
+.app-back-button { display: inline-grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; margin-left: -10px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--workspace-ink, #1d1c1a); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.app-back-button:hover { background: var(--workspace-sunken, #edecea); }
+.app-back-button:active { background: var(--workspace-sunken, #edecea); }
+.app-back-button:focus-visible { outline: 2px solid var(--workspace-violet, #5b4bdb); outline-offset: 2px; }
+.store-information-top { display: flex; align-items: center; min-height: 44px; margin: 0 0 8px; }
+.store-information > .store-information-links:last-child { margin: 32px 0 8px; padding-top: 16px; border-top: 1px solid var(--workspace-line, #e2e1de); }
 .github-dashboard .quick-summary.compact-report > * { order: 0; }
 .github-dashboard .compact-report .quick-summary-header { flex-direction: row; align-items: center; gap: 12px; }
 .report-top-summary { margin: 16px 0; padding: 14px 0; }
