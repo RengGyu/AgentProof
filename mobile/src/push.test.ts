@@ -12,7 +12,13 @@ it('does not prompt on login/resume; only an explicit enable requests OS permiss
 it('does not send a token after denied permission, logout, or late registration',async()=>{
  const x=fixture();x.plugin.checkPermissions.mockResolvedValue({receive:'denied'});await x.registration.enable();await x.callbacks.registration({value:'private-token'});
  expect(x.writes.every(([,i])=>i.method==='GET')).toBe(true);expect(x.states.at(-1)).toBe('denied');
- x.registration.dispose();await x.callbacks.registration({value:'private-token'});expect(x.writes.every(([,i])=>i.method==='GET')).toBe(true);expect(x.plugin.unregister).toHaveBeenCalled();
+ x.registration.dispose();await x.callbacks.registration({value:'private-token'});expect(x.writes.every(([,i])=>i.method==='GET')).toBe(true);expect(x.plugin.unregister).not.toHaveBeenCalled();
+});
+it('never calls the native unregister when this process did not register (Android crashes without Firebase)',async()=>{
+ const x=fixture();x.runtime.request.mockResolvedValue(Response.json({enabled:true,available:true}));x.plugin.checkPermissions.mockResolvedValue({receive:'denied'});
+ await x.registration.resume();x.registration.dispose();await new Promise(r=>setTimeout(r,0));
+ const y=fixture();x.runtime.request.mockResolvedValue(Response.json({enabled:false,available:false}));await y.registration.disable();y.registration.dispose();await new Promise(r=>setTimeout(r,0));
+ expect(x.plugin.unregister).not.toHaveBeenCalled();expect(y.plugin.unregister).not.toHaveBeenCalled();
 });
 it('turns an OS permission revocation into a server opt-out without prompting again',async()=>{
  const x=fixture();x.runtime.request.mockResolvedValue(Response.json({enabled:true,available:true}));x.plugin.checkPermissions.mockResolvedValue({receive:'denied'});await x.registration.resume();

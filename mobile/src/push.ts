@@ -3,6 +3,10 @@ import type { WorkspaceClient } from '../../src/lib/workspace-client';
 /** unsupported: the server has no push credentials for this platform, so the app shows no notification control. */
 export type PushState='off'|'on'|'denied'|'unavailable'|'unsupported';
 let osCleanup:Promise<unknown>=Promise.resolve();
+// Android's unregister() needs Firebase and throws natively (crashing the app) when push was never set up.
+// Only undo a registration this process actually started.
+let nativeRegistered=false;
+const stopNative=(plugin:PushNotificationsPlugin)=>{if(!nativeRegistered)return Promise.resolve(true);nativeRegistered=false;return plugin.unregister().then(()=>true,()=>false);};
 const reportId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v);
 /** Only the random installation ID is durable locally. Provider/session tokens stay out of JS storage. */
 export function pushDeviceId(storage:Storage) {
@@ -35,7 +39,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
  })().catch(()=>{listenersReady=false;set('unavailable');});
  async function disable() {
   ++version;enabled=false;
-  const stopped=options.plugin.unregister().then(()=>true,()=>false);
+  const stopped=stopNative(options.plugin);
   // Stop OS delivery now; serialize OFF after any in-flight server registration.
   chain=chain.catch(()=>{}).then(async()=>{await request('DELETE');});
   let failed=false;try{await chain;}catch{failed=true;}
@@ -52,7 +56,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
    if(!enabled){set('off');return;}
    const permission=await options.plugin.checkPermissions();if(disposed||own!==version)return;
    if(permission.receive!=='granted'||options.canDisplay&&!await options.canDisplay()){await disable();set('denied');return;}
-   await options.plugin.register();
+   nativeRegistered=true;await options.plugin.register();
   }catch{set('unavailable');}
  }
  async function enable() {
@@ -67,14 +71,14 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
    if(options.canDisplay&&!await options.canDisplay()){await disable();set('denied');return;}
    enabled=true;
    if(options.platform==='android')await options.plugin.createChannel({id:'reports',name:'Reports',importance:4,visibility:0});
-   await options.plugin.register();
+   nativeRegistered=true;await options.plugin.register();
   }catch{set('unavailable');}
  }
  function dispose() {
   if(disposed)return;disposed=true;enabled=false;++version;
   for(const listener of listeners)void listener.remove();
   // Best-effort OS cleanup; offline server/OS revocation can remain unconfirmed.
-  osCleanup=osCleanup.catch(()=>{}).then(()=>options.plugin.unregister().catch(()=>{})).then(()=>options.plugin.removeAllDeliveredNotifications().catch(()=>{}));
+  osCleanup=osCleanup.catch(()=>{}).then(()=>stopNative(options.plugin)).then(()=>options.plugin.removeAllDeliveredNotifications().catch(()=>{}));
  }
  return {resume,enable,disable,dispose};
 }
