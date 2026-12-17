@@ -19,6 +19,8 @@ function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes
 /** Hardware Back leaves the innermost open layer first, each through that layer's own control:
  *  an open menu, the code view, the private-analysis choice, the Inbox, Settings, then the report. */
 export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
+const SIGN_IN_RETURN_GRACE_MS = 1500;
+
 export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
@@ -134,7 +136,9 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(Capacitor.getPlatform()==='android')void NativeApp.exitApp();
     }).then(keep);
     void Browser.addListener('browserFinished', () => {
-      if (login.current.browserFinished()) setBusy(false);
+      // Android can report the Custom Tab closed a few ms before the sign-in link arrives (GitHub already approved),
+      // so give that link a moment before treating the close as a cancelled sign-in.
+      if (login.current.active()) setTimeout(() => { if (!disposed && login.current.browserFinished()) setBusy(false); }, SIGN_IN_RETURN_GRACE_MS);
       if (session.current) setRefresh(value => value + 1);
     }).then(keep);
     return () => { disposed = true; epoch.current++; session.current?.close(); login.current.finish(); for (const listener of listeners) void listener.remove(); };

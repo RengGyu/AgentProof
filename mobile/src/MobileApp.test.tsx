@@ -52,6 +52,18 @@ it('does not exchange unsolicited callbacks or cancel an exchange when the brows
  expect(screen('PublicGitHubDashboard')).toBeDefined();
 });
 
+it('still signs in when Android reports the browser closed just before the sign-in link returns',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();
+ hooks.listeners.browserFinished?.({});
+ await hooks.listeners.appUrlOpen?.({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ expect(CapacitorHttp.post).toHaveBeenCalled();expect(screen('PublicGitHubDashboard')).toBeDefined();
+});
+it('re-enables sign-in shortly after the user closes the browser without signing in',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();render();expect(screen('WorkspaceSignIn')?.props.pending).toBe(true);
+ hooks.listeners.browserFinished?.({});await new Promise(r=>setTimeout(r,1600));render();
+ expect(screen('WorkspaceSignIn')?.props.pending).toBe(false);
+ await hooks.listeners.appUrlOpen?.({url:'agentproof://auth/callback?code='+'c'.repeat(43)});expect(CapacitorHttp.post).not.toHaveBeenCalled();
+});
 it('reuses foreground subscriptions without replacing the signed-in dashboard or rerunning analysis',async()=>{
  await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
  const before=screen('PublicGitHubDashboard');const resumed=vi.fn();before.props.runtime.subscribeResume(resumed);
