@@ -19,7 +19,7 @@ function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes
 /** Hardware Back leaves the innermost open layer first, each through that layer's own control:
  *  an open menu, the code view, the private-analysis choice, the Inbox, Settings, then the report. */
 export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
-export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void }) {
+export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
   const [message, setMessage] = useState('');
@@ -183,6 +183,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     event.preventDefault();
     const url = new URL(href, apiOrigin);
     if (url.origin === apiOrigin && url.pathname === '/privacy') { if (onPrivacy) onPrivacy(); else setPublicPage('privacy'); return; }
+    // The terms render inside the app: a browser tab here led on to the whole web site.
+    if (url.origin === apiOrigin && url.pathname === '/terms' && onTerms) { onTerms(); return; }
     if (url.origin === apiOrigin && url.pathname === '/account/delete' && !client) { setPublicPage('deletion'); return; }
     if (url.origin === apiOrigin && ['/', '/dashboard', '/analyze', '/account/delete'].includes(url.pathname)) {
       if (!deletionPending) setPath(url.pathname === '/' ? '/dashboard' : `${url.pathname}${url.search}`);

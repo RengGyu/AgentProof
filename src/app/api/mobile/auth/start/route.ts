@@ -1,7 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
-import { noStoreJson } from "@/lib/http";
 import { getGitHubOAuthConfig, GitHubOAuthError } from "@/lib/public-github-auth";
 import { mobileAuthConfigured, validMobileChallenge } from "@/lib/mobile-auth";
+import { mobileSignInFailure } from "@/lib/mobile-auth-return";
+
+// Opened only in the app's sign-in tab: errors send the user back to the app, not a JSON page.
+const fail = (status: number) => mobileSignInFailure(new Headers(), status);
 
 const COOKIE = "agentproof_mobile_oauth";
 const TTL = 15 * 60;
@@ -9,11 +12,11 @@ const TTL = 15 * 60;
 export async function GET(request: Request) {
   try {
     const config = getGitHubOAuthConfig();
-    if (!config || !mobileAuthConfigured()) return noStoreJson({ code: "mobile_auth_unavailable" }, { status: 503 });
+    if (!config || !mobileAuthConfigured()) return fail(503);
     const url = new URL(request.url);
-    if (url.origin !== new URL(config.callbackUrl).origin || (url.protocol !== "https:" && url.hostname !== "localhost")) return noStoreJson({ code: "mobile_auth_origin_invalid" }, { status: 409 });
+    if (url.origin !== new URL(config.callbackUrl).origin || (url.protocol !== "https:" && url.hostname !== "localhost")) return fail(409);
     const challenge = url.searchParams.get("challenge");
-    if (!validMobileChallenge(challenge)) return noStoreJson({ code: "mobile_challenge_invalid" }, { status: 400 });
+    if (!validMobileChallenge(challenge)) return fail(400);
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(48).toString("base64url");
     const payload = JSON.stringify({ state, verifier, challenge, expiresAt: Date.now() + TTL * 1000 });
@@ -28,7 +31,7 @@ export async function GET(request: Request) {
     headers.append("Set-Cookie", `${COOKIE}=${packed}; Path=/api/mobile/auth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=${TTL}`);
     return new Response(null, { status: 302, headers });
   } catch (error) {
-    if (error instanceof GitHubOAuthError) return noStoreJson({ code: "mobile_auth_unavailable" }, { status: 503 });
+    if (error instanceof GitHubOAuthError) return fail(503);
     throw error;
   }
 }

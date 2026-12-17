@@ -8,6 +8,7 @@ import { MobileApp } from './MobileApp';
 import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
 import { StoreReviewDemo } from '../../src/components/StoreReviewDemo';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
+import { TermsOfService } from '../../src/components/TermsOfService';
 import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 function nodes(n: any): any[] { return Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : []; }
 function render(enabled = true) { hooks.index = 0; return MobileEntry({ apiOrigin: 'https://example.invalid', reviewDemoEnabled: enabled }); }
@@ -58,10 +59,18 @@ it('keeps the welcome choice without a stored sign-in and does not interrupt an 
   tree = render(); find(tree, WorkspaceSignIn).props.onReviewDemo(); await new Promise(r => setTimeout(r, 0)); tree = render();
   expect(find(tree, StoreReviewDemo)).toBeDefined(); expect(find(tree, MobileApp)).toBeUndefined();
 });
-it('gives the pre-login sign-in screen the web origin, so its terms link leaves the app like the privacy page terms link', () => {
-  const tree = render(); expect(find(tree, WorkspaceSignIn).props.publicOrigin).toBe('https://example.invalid');
-  // The entry does not intercept the absolute terms link; the native web view hands it to the browser.
+it('opens the terms inside the app from the welcome screen and returns there', () => {
+  let tree = render(); expect(find(tree, WorkspaceSignIn).props.publicOrigin).toBe('https://example.invalid');
   const preventDefault = vi.fn();
   tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => 'https://example.invalid/terms' }) }, preventDefault });
-  expect(preventDefault).not.toHaveBeenCalled(); expect(find(render(), WorkspaceSignIn)).toBeDefined();
+  tree = render(); expect(preventDefault).toHaveBeenCalledOnce();
+  const terms = find(tree, TermsOfService); expect(terms.props.publicOrigin).toBe('https://example.invalid');
+  expect(find(tree, WorkspaceSignIn)).toBeUndefined();
+  terms.props.onBack(); expect(find(render(), WorkspaceSignIn)).toBeDefined();
+});
+it('opens the terms from a signed-in session inside the app and returns to the workspace', () => {
+  let tree = render(false); find(tree, MobileApp).props.onTerms(); tree = render(false);
+  expect(find(tree, TermsOfService)).toBeDefined();
+  find(tree, TermsOfService).props.onBack(); tree = render(false);
+  expect(find(tree, TermsOfService)).toBeUndefined(); expect(find(tree, MobileApp)).toBeDefined();
 });

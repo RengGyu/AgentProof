@@ -68,7 +68,7 @@ it('keeps native public policy and deletion links on the configured API origin',
 it('shows the terms link on the sign-in screen on the web and in the app', () => {
   const sign = (props: Partial<Parameters<typeof WorkspaceSignIn>[0]>) => renderToStaticMarkup(<WorkspaceSignIn message="" onSignIn={async () => undefined} {...props} />);
   expect(sign({})).toContain('<a href="/terms">Terms of service</a>');
-  // In the app (onPrivacy set) the link stays; the signed-in shell opens a relative /terms link in the browser, the pre-login entry passes the web origin.
+  // In the app (onPrivacy set) the link stays; the app's link handlers open /terms (relative or on the web origin) inside the app.
   expect(sign({ onPrivacy: () => undefined })).toContain('<a href="/terms">Terms of service</a>');
   expect(sign({ onPrivacy: () => undefined, publicOrigin: 'https://preview.example/' })).toContain('<a href="https://preview.example/terms">Terms of service</a>');
 });
