@@ -2172,6 +2172,12 @@ code {
 .dashboard-report-load > p { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.7; }
 .github-dashboard .dashboard-inbox .dashboard-section-heading { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .github-dashboard .dashboard-inbox .dashboard-text-action { width: auto; min-height: 44px; }
+/* Inbox tools sit in one row of quiet icon buttons beside the heading. */
+.github-dashboard .dashboard-inbox .dashboard-inbox-heading { flex-wrap: nowrap; justify-content: space-between; gap: 8px; }
+.github-dashboard .dashboard-inbox .dashboard-inbox-heading h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+.dashboard-inbox-tools { display: flex; align-items: center; gap: 2px; margin-right: -8px; }
+.github-dashboard .dashboard-inbox-tools .dashboard-icon-button { border-color: transparent; background: transparent; color: var(--workspace-muted); }
+.github-dashboard .dashboard-inbox-tools .dashboard-icon-button:disabled { opacity: .45; }
 
 @media (max-width: 760px) {
   .github-dashboard .dashboard-canvas { padding-inline: 14px; }
@@ -2181,7 +2187,9 @@ code {
   .report-top-summary dl > div { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .report-top-summary dl { gap: 15px; }
   .pr-evidence-review .pr-evidence-group { padding: 14px 12px; }
-  .github-dashboard .dashboard-inbox { padding: 12px; }
+  .github-dashboard .dashboard-inbox { padding: 8px 14px 8px; }
+  .github-dashboard .dashboard-inbox .dashboard-inbox-heading { min-height: 44px; }
+  .github-dashboard .dashboard-inbox .installation-list { margin-top: 4px; }
   .github-dashboard .dashboard-inbox .dashboard-activity-row { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: 6px 8px; text-align: left; }
   .github-dashboard .dashboard-inbox .dashboard-activity-row > span:first-child { justify-self: start; }
   .github-dashboard .dashboard-inbox .dashboard-activity-row > span:nth-child(2) { grid-column: 1; }
@@ -2458,7 +2466,9 @@ code {
 .dashboard-language-setting legend { float: left; display: grid; gap: 2px; width: 100%; padding: 0; margin-bottom: 8px; }
 .dashboard-language-setting legend small { color: var(--workspace-muted); font-size: 13px; }
 .dashboard-language-options { clear: both; display: flex; flex-wrap: wrap; gap: 8px; }
-.dashboard-language-option { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--workspace-control, var(--workspace-line)); border-radius: 9px; background: #fff; font-size: 14px; font-weight: 550; cursor: pointer; }
-.dashboard-language-option:has(input:checked) { border-color: var(--workspace-violet); box-shadow: inset 0 0 0 1px var(--workspace-violet); }
+.dashboard-language-option { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: 9px; background: var(--workspace-sunken, #edecea); font-size: 14px; font-weight: 550; cursor: pointer; }
+.dashboard-language-option:has(input:checked) { border-color: var(--workspace-violet); background: #fff; }
+.dashboard-app-settings { margin-top: 24px; }
+.dashboard-app-settings > h3 { margin: 0 0 4px; }
 .dashboard-language-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--workspace-violet); }
 .dashboard-language-setting:disabled .dashboard-language-option { opacity: .6; cursor: wait; }

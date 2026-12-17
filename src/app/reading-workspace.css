@@ -1108,7 +1108,7 @@
 .github-dashboard .compact-report .report-hierarchy .report-toolbar > :is(.dashboard-primary-action,.dashboard-secondary-action) { flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0; }
 .github-dashboard .report-toolbar > :is(button,a) > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (hover: none) and (max-width: 720px) {
-  .github-dashboard :not(.dashboard-top-actions) > .dashboard-icon-button:hover:not(:disabled):not([aria-expanded="true"]) { border-color: var(--workspace-control); background: transparent; color: var(--workspace-muted); }
+  .github-dashboard :not(.dashboard-top-actions) > .dashboard-icon-button:hover:not(:disabled):not([aria-expanded="true"]) { border-color: transparent; background: transparent; color: var(--workspace-muted); }
 }
 @media (max-width: 700px) {
   .github-dashboard .dashboard-canvas { padding: 0 16px 24px; }
@@ -1205,3 +1205,10 @@
 @container report-reader (max-width: 1159px) {
   .github-dashboard .report-code-pane .report-code-diff, .github-dashboard .report-code-pane .report-code-panel .report-code-scroll { max-height: 80svh; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 }
+
+/* Buttons carry no dark outline: secondary and text actions sit on a soft fill, icon buttons stay bare.
+   Their text or icon (with its spoken label) names the action; focus keeps the visible outline above. */
+.github-dashboard :is(.dashboard-secondary-action, .dashboard-text-action) { border-color: transparent; background: var(--workspace-sunken); }
+.github-dashboard :is(.dashboard-secondary-action, .dashboard-text-action):hover:not(:disabled) { border-color: transparent; background: var(--ws-selected, #e5e7eb); }
+.github-dashboard .dashboard-icon-button { border-color: transparent; background: transparent; }
+.github-dashboard .dashboard-icon-button:hover:not(:disabled) { border-color: transparent; background: var(--workspace-sunken); }
