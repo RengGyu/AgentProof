@@ -120,7 +120,8 @@ describe("PublicGitHubDashboard saved reports", () => {
   it("uses the tenant-safe activity endpoint for Inbox events and opens linked reports", () => {
     expect(source).toContain('"/api/dashboard/activity"');
     expect(source).toContain("Inbox");
-    expect(source).toContain("Recent activity");
+    expect(source).toContain("ui.recentActivity");
+    expect(settingsSource).toContain('recentActivity: "Recent activity"');
     expect(source).toContain("openActivity");
     expect(source).not.toContain("Issue grouping and inbox are unavailable");
   });

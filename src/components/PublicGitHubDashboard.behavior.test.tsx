@@ -875,7 +875,7 @@ it('keeps repository heading actions and choices inside one dropdown panel',()=>
 
 
 it('closes the Inbox on Escape and returns focus to the workspace menu trigger',async()=>{
- const inbox=()=>nodes().find(n=>n.props.className==='dashboard-inbox');
+ const inbox=()=>nodes().find(n=>String(n.props.className).split(' ').includes('dashboard-inbox'));
  const trigger={focus:vi.fn()},selectors:string[]=[];
  const escape=(key:string)=>tree.props.onKeyDown({key,currentTarget:{querySelector:(selector:string)=>{selectors.push(selector);return trigger;}}});
  escape('Escape');await settle();expect(trigger.focus).not.toHaveBeenCalled();
@@ -1049,4 +1049,19 @@ it('keeps one app-wide report language: choosing it saves every repository, and 
  fetchMock.mockClear();hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
  expect(patches()).toEqual([{installationId:321,repositoryId:300,settings:{reportLanguage:'ko'}}]);
  expect(fetchMock.mock.calls.some(([u])=>u==='/api/dashboard/analyze')).toBe(false);
+});
+
+it('opens the Inbox as its own screen with a back arrow, relative times and no commit hash',async()=>{
+ activity=[{ id:'job:hash', kind:'analysis_completed', state:'Analysis completed', occurredAt:new Date(Date.now()-3*86400000).toISOString(), repositoryId:100, pullRequestNumber:2, headShaPrefix:'75ed0c1' }];
+ hooks.slots=[];hooks.effects=[];render();await settle();await settle();
+ const view=()=>nodes().find(n=>n.props.className==='dashboard-repositories-view')!;
+ expect(view().props.hidden).toBe(false);
+ await click(find('Open Inbox'));
+ expect(view().props.hidden).toBe(true);
+ const inbox=nodes().find(n=>String(n.props.className).includes('dashboard-inbox-screen'))!;
+ expect(text(inbox)).toContain('3 days ago');expect(text(inbox)).not.toMatch(/75ed0c1|head /);
+ const back=nodes(inbox).find(n=>n.props.className==='inbox-back')!;
+ back.props.onClick();await settle();
+ expect(nodes().some(n=>String(n.props.className).includes('dashboard-inbox-screen'))).toBe(false);
+ expect(view().props.hidden).toBe(false);
 });

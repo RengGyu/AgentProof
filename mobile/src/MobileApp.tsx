@@ -18,8 +18,8 @@ type Client = ReturnType<typeof createNativeWorkspaceClient>;
 function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 /** Hardware Back leaves the innermost open layer first, each through that layer's own control:
- *  an open menu, the code view, the private-analysis choice, the Inbox, Settings, then the report. */
-export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
+ *  an open menu, the code view, the private-analysis choice, the Inbox screen, Settings, then the report. */
+export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 
 export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean }) {

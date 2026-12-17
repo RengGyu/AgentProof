@@ -6,6 +6,10 @@ import type { ReportLanguage } from "@/lib/tenant-report-language";
  */
 const copy = {
   en: {
+    addRepositories: "Add repositories", sampleRepository: "Sample repository", noActiveRepositories: "No active repositories.", repositoriesUnavailable: "Repositories unavailable", loadingRepositories: "Loading repositories…", addARepository: "Add a repository", connectToViewPrs: "Connect a repository to view pull requests.",
+    inbox: "Inbox", recentActivity: "Recent activity", activityUnavailable: "Activity is unavailable.", loadingActivity: "Loading activity…", noActivity: "No recent activity.", previousResult: "Previous result · newer commit received", noReportInRecent: "No report in recent saved reports", analysisRefreshFailed: "Analysis refresh failed", connectedRepository: "Connected repository",
+    openingReport: "Opening report…", reportUnavailable: "Report unavailable", reportUnavailableBody: "This saved report is missing, inaccessible or temporarily unavailable.", tryAgain: "Try again", noSavedReportSelected: "No saved report selected.", earlierVersion: "Earlier version", openLatest: "Open latest",
+    privacyPolicy: "Privacy policy", termsOfService: "Terms of service", openedOnGitHub: "Opens on GitHub",
     backToReports: "Back to reports",
     connectedRepositories: "Connected repositories", repositorySettings: "Repository settings", selectRepository: "Select a repository to change its settings.",
     privateNotice: "Turning on private analysis sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references.",
@@ -21,6 +25,10 @@ const copy = {
     analysisOn: "Analysis on", analysisOff: "Analysis off", commentsOnChip: "Comments on", commentsOffChip: "Comments off", privateChip: "Private",
   },
   ko: {
+    addRepositories: "저장소 추가", sampleRepository: "샘플 저장소", noActiveRepositories: "연결된 저장소가 없습니다.", repositoriesUnavailable: "저장소를 불러올 수 없음", loadingRepositories: "저장소 불러오는 중…", addARepository: "저장소 추가하기", connectToViewPrs: "PR을 보려면 저장소를 연결하세요.",
+    inbox: "알림함", recentActivity: "최근 활동", activityUnavailable: "활동을 불러올 수 없습니다.", loadingActivity: "활동 불러오는 중…", noActivity: "최근 활동이 없습니다.", previousResult: "이전 결과 · 새 커밋이 올라옴", noReportInRecent: "최근 저장된 보고서에 없음", analysisRefreshFailed: "분석 갱신 실패", connectedRepository: "연결된 저장소",
+    openingReport: "보고서 여는 중…", reportUnavailable: "보고서를 열 수 없음", reportUnavailableBody: "저장된 보고서가 없거나, 접근할 수 없거나, 잠시 사용할 수 없습니다.", tryAgain: "다시 시도", noSavedReportSelected: "선택한 보고서가 없습니다.", earlierVersion: "이전 버전", openLatest: "최신 버전 열기",
+    privacyPolicy: "개인정보처리방침", termsOfService: "이용약관", openedOnGitHub: "GitHub에서 열림",
     backToReports: "보고서로 돌아가기",
     connectedRepositories: "연결된 저장소", repositorySettings: "저장소 설정", selectRepository: "설정을 바꿀 저장소를 선택하세요.",
     privateNotice: "비공개 분석을 켜면 범위가 제한된 비공개 PR 목표 텍스트와 선택된 변경 코드 일부를 설정된 모델 제공자에게 보내, 중요한 변경을 찾고 그 변경이 명시된 목적에 어떻게 맞는지 설명합니다. 근거 보고서에는 짧은 요약, 파일 경로, 커밋 참조가 보관될 수 있습니다.",

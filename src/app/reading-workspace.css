@@ -1243,3 +1243,24 @@
 .github-dashboard .compact-report .report-hierarchy .report-toolbar > .dashboard-secondary-action { border-color: transparent; background: transparent; }
 /* Anything scrolled into view lands below the sticky top bar. */
 .github-dashboard :is(.dashboard-report-reader, .dashboard-pr-browser, [aria-label="Selected report"]) { scroll-margin-top: 64px; }
+
+/* Inbox: its own screen with the shared back arrow, like Settings. */
+.github-dashboard .dashboard-inbox-screen { margin-top: 0; }
+.github-dashboard .dashboard-inbox-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.github-dashboard .dashboard-inbox-screen .dashboard-activity-row small time { font-variant-numeric: tabular-nums; }
+
+/* Report loading: a quiet outline of the report instead of one line of text. */
+.github-dashboard .dashboard-report-load:has(.report-skeleton) { padding: 16px 0; border: 0; }
+.report-skeleton { display: grid; gap: 12px; }
+.report-skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.report-skeleton-bar, .report-skeleton-chip, .report-skeleton-button { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--workspace-sunken, #eef0f2) 0%, #f7f8f9 50%, var(--workspace-sunken, #eef0f2) 100%); background-size: 200% 100%; animation: report-skeleton-shimmer 1.4s ease-in-out infinite; }
+.report-skeleton-bar { height: 14px; width: 100%; }
+.report-skeleton-bar.is-short { width: 30%; height: 18px; }
+.report-skeleton-bar.is-medium { width: 72%; }
+.report-skeleton-bar.is-label { width: 24%; height: 11px; margin-top: 6px; }
+.report-skeleton-chip { width: 92px; height: 26px; border-radius: 999px; }
+.report-skeleton-row .report-skeleton-chip + .report-skeleton-chip { margin-right: auto; }
+.report-skeleton-button { height: 44px; margin-top: 6px; }
+.report-skeleton-caption { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--workspace-muted); font-size: 13px; }
+@keyframes report-skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .report-skeleton-bar, .report-skeleton-chip, .report-skeleton-button { animation: none; } }
