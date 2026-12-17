@@ -12,6 +12,7 @@ import { createNativeWorkspaceClient } from './workspace-client';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import { BackButton } from '../../src/components/BackButton';
 import { nativeSessionStore } from './session-store';
+import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
@@ -21,6 +22,13 @@ function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes
  *  an open menu, the code view, the private-analysis choice, the Inbox screen, Settings, then the report. */
 export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
 const SIGN_IN_RETURN_GRACE_MS = 1500;
+/** Native shell copy in the one app language (src/lib/app-language). */
+const COPY = {
+  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetup: 'Repository setup opens in your browser. Use the same GitHub account, then return here and refresh.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…' },
+  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetup: '저장소 설정은 브라우저에서 열립니다. 같은 GitHub 계정을 쓰고, 끝나면 여기로 돌아와 새로고침하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…' }
+} as const;
+/** Before a GitHub page opens in the browser tab, a short notice says where the user is going. */
+const GITHUB_NOTICE_MS = 600;
 
 export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean }) {
   const [client, setClient] = useState<Client | null>(null);
@@ -41,6 +49,12 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
   const publicOpen=useRef(publicPage);publicOpen.current=publicPage;
   const [restoring, setRestoring] = useState(true);
+  const [language, setLanguage] = useState<AppLanguage>(() => readAppLanguage());
+  const languageRef = useRef(language); languageRef.current = language;
+  const t = COPY[language];
+  const m = () => COPY[languageRef.current];
+  const [toast, setToast] = useState('');
+  useEffect(() => onAppLanguageChange(setLanguage), []);
   // False while MobileEntry shows a public page over this (hidden) workspace: that page owns Back.
   const backOwned = useRef(backActive); backOwned.current = backActive;
 
@@ -52,10 +66,10 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     void nativeSessionStore().erase();
     setClient(null); setNotificationReport(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
   }, []);
-  const completed = useCallback(() => { clearLocal(); setMessage('Your DiffEvidence account and associated live data have been deleted.'); }, [clearLocal]);
+  const completed = useCallback(() => { clearLocal(); setMessage(m().deleted); }, [clearLocal]);
 
   async function signIn() {
-    if (!apiOrigin.startsWith('https://')) { setMessage('A secure DiffEvidence server address is required.'); return; }
+    if (!apiOrigin.startsWith('https://')) { setMessage(m().secureServer); return; }
     if (!login.current.begin()) return;
     setBusy(true); setMessage('');
     const attemptEpoch = epoch.current;
@@ -65,7 +79,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if (attemptEpoch !== epoch.current) return;
       login.current.setVerifier(verifier);
       await Browser.open({ url: `${apiOrigin}/api/mobile/auth/start?challenge=${challenge}` });
-    } catch { if (attemptEpoch === epoch.current) { login.current.finish(); setBusy(false); setMessage('Could not open GitHub sign-in.'); } }
+    } catch { if (attemptEpoch === epoch.current) { login.current.finish(); setBusy(false); setMessage(m().openSignInFailed); } }
   }
 
   const checkDeletion = useCallback(async (active: Client) => {
@@ -77,11 +91,11 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if (result.status === 'completed') { completed(); return; }
       if (result.status === 'pending') { setDeletionPending(true); setPath('/account/delete'); }
       if (!response.ok || result.status === 'unavailable' || result.status === 'unauthorized') {
-        setMessage('Account status could not be verified. Try again.');
+        setMessage(m().statusUnverified);
         return;
       }
       setChecking(false);
-    } catch { if (session.current === active) setMessage('Account status could not be verified. Try again.'); }
+    } catch { if (session.current === active) setMessage(m().statusUnverified); }
   }, [completed]);
 
   function startSession(token: string) {
@@ -91,11 +105,11 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       send: options => CapacitorHttp.request(options),
       navigate: destination => setPath(destination),
       onClose:()=>{push.current?.dispose();push.current=null;setPushState('unsupported');setPushPending(false);},
-      onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? 'Signed out on this device.' : 'You were signed out. Sign in to continue.'); }
+      onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? m().signedOutDevice : m().signedOutExpired); }
     });
     next.runtime.signIn = signIn;
     next.runtime.connectRepository = async () => {
-      setMessage('Repository setup opens in your browser. Use the same GitHub account, then return here and refresh.');
+      setMessage(m().repoSetup);
       await Browser.open({ url: `${apiOrigin}/dashboard` });
     };
     session.current = next;
@@ -112,7 +126,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if (decision.kind === 'ignored') return;
       const attemptEpoch = epoch.current;
       await Browser.close().catch(() => undefined);
-      if (decision.kind === 'cancelled') { setBusy(false); setMessage('Sign-in was not completed.'); return; }
+      if (decision.kind === 'cancelled') { setBusy(false); setMessage(m().signInCancelled); return; }
       try {
         const response = await CapacitorHttp.post({ url: `${apiOrigin}/api/mobile/auth/exchange`, headers: { 'Content-Type': 'application/json' }, data: { code: decision.code, verifier: decision.verifier }, connectTimeout: 10000, readTimeout: 20000 });
         if (disposed || epoch.current !== attemptEpoch) return;
@@ -120,7 +134,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
         if (response.status !== 200 || typeof value.token !== 'string' || !/^apm_[A-Za-z0-9_-]{43}$/.test(value.token)) throw new Error('Sign-in could not be completed.');
         startSession(value.token);
         void nativeSessionStore().save(apiOrigin, value.token);
-      } catch { if (!disposed && epoch.current === attemptEpoch) setMessage('Sign-in could not be completed.'); }
+      } catch { if (!disposed && epoch.current === attemptEpoch) setMessage(m().signInFailed); }
       finally { if (!disposed && epoch.current === attemptEpoch) { login.current.finish(); setBusy(false); } }
     }).then(keep);
     if(Capacitor.getPlatform()!=='web')void PushNotifications.addListener('pushNotificationActionPerformed', action => {
@@ -196,27 +210,41 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     if (url.origin === apiOrigin && url.pathname === '/account/delete' && !client) { setPublicPage('deletion'); return; }
     if (url.origin === apiOrigin && ['/', '/dashboard', '/analyze', '/account/delete'].includes(url.pathname)) {
       if (!deletionPending) setPath(url.pathname === '/' ? '/dashboard' : `${url.pathname}${url.search}`);
-    } else if (url.protocol === 'https:') void Browser.open({ url: url.toString() }).catch(() => setMessage('Could not open the link.'));
+    } else if (url.protocol === 'https:') {
+      const open = () => void Browser.open({ url: url.toString() }).catch(() => setMessage(m().linkFailed));
+      if (/(^|\.)github\.com$/i.test(url.hostname)) { setToast(m().openedOnGitHub); setTimeout(() => { open(); setToast(''); }, GITHUB_NOTICE_MS); }
+      else open();
+    }
   }
   const analyzing = path.split('?')[0] === '/analyze';
-  return <div className="native-shell" onClickCapture={openLink}>
-    {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <><nav className="native-navigation"><BackButton label="Back to sign in" onClick={() => setPublicPage(null)} /></nav><AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
-    {client&&!checking&&!deletionPending&&pushState!=='unsupported'&&<section className="native-push-settings" aria-label="Device notifications">
-      <span>Report notifications · {pushState==='on'?'On':pushState==='denied'?'Off in system settings':pushState==='unavailable'?'Could not update. Try again.':'Off'}</span>
-      <button className="dashboard-secondary-action" disabled={pushPending} onClick={()=>{if(pushPending)return;const active=session.current;setPushPending(true);void (pushState==='on'?push.current?.disable():push.current?.enable())?.finally(()=>{if(session.current===active)setPushPending(false);});}}>{pushState==='on'?'Turn off':'Enable notifications'}</button>
-    </section>}
+  const logOut = () => { if (client) void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined); };
+  const togglePush = () => { if (pushPending) return; const active = session.current; setPushPending(true); void (pushState === 'on' ? push.current?.disable() : push.current?.enable())?.finally(() => { if (session.current === active) setPushPending(false); }); };
+  // Push lives in Settings (passed into the shared dashboard), not in a strip over the dashboard.
+  const pushSettings = client && !checking && !deletionPending && pushState !== 'unsupported' ? <label className="dashboard-toggle-row native-push-settings" aria-label={t.notifications}>
+    <span><strong>{t.notifications}</strong><small>{pushState === 'denied' ? t.offInSystem : pushState === 'unavailable' ? t.couldNotUpdate : t.notificationsDetail}</small></span>
+    <input type="checkbox" checked={pushState === 'on'} disabled={pushPending || pushState === 'denied'} aria-label={pushState === 'on' ? t.turnOff : t.enable} onChange={togglePush} />
+  </label> : undefined;
+  /** The shared native top bar: back arrow, screen title, and at most one quiet text action. */
+  const topBar = (title: string, onBack?: () => void, action?: { label: string; run: () => void }) => <header className="native-navigation native-topbar">
+    {onBack ? <BackButton label={title === t.deleteAccount ? t.backToWorkspace : t.backToSignIn} onClick={onBack} /> : <span className="native-topbar-spacer" />}
+    <strong className="native-topbar-title">{title}</strong>
+    {action ? <button type="button" className="native-topbar-action" onClick={action.run}>{action.label}</button> : <span className="native-topbar-spacer" />}
+  </header>;
+  return <div className="native-shell" onClickCapture={openLink} lang={language === 'ko' ? 'ko' : undefined}>
+    {toast ? <p className="native-toast" role="status">{toast}</p> : null}
+    {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <>{topBar(t.deleteAccount, () => setPublicPage(null))}<AccountDeletionPanel language={language} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
     {message && <div className="native-message">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
       <span role="status">{message}</span>
-      <button type="button" aria-label="Dismiss notice" onClick={() => setMessage('')}>×</button>
+      <button type="button" aria-label={t.dismiss} onClick={() => setMessage('')}>×</button>
     </div>}
-    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">Checking sign-in…</p></section> : !client ? <WorkspaceSignIn message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">Checking account…</p>{message && <button className="dashboard-secondary-action" onClick={() => void checkDeletion(client)}>Try again</button>}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></section> : path === '/account/delete' ? <>
-      <nav className="native-navigation">{!deletionPending && <BackButton label="Back to workspace" onClick={() => setPath('/dashboard')} />}<button className="dashboard-secondary-action" onClick={() => void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined)}>Log out</button></nav>
-      <AccountDeletionPanel request={deletionRequest} signIn={signIn} onCompleted={completed} />
+    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingSignIn}</p></section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingAccount}</p><div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
+      {topBar(t.deleteAccount, deletionPending ? undefined : () => setPath('/dashboard'), { label: t.logOut, run: logOut })}
+      <AccountDeletionPanel language={language} request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>
-      <nav className="native-navigation"><BackButton label="Back to workspace" onClick={() => setPath('/dashboard')} /></nav>
+      <nav className="native-navigation"><BackButton label={t.backToWorkspace} onClick={() => setPath('/dashboard')} /></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
-    </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} />}
+    </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} deviceSettings={pushSettings} />}
     </>}
   </div>;
 }

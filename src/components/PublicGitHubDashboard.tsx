@@ -4,7 +4,7 @@ import { webWorkspaceClient, type WorkspaceClient } from "@/lib/workspace-client
 import { presentOrdinaryDocumentationSummary } from "@/lib/general-pr-documentation-presentation";
 import { presentOrdinaryStaticSummary } from "@/lib/general-pr-static-types-presentation";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RepositoryCommitBrowser, RepositoryPullRequestWorkspace, type PullRequestWorkspaceCache } from "./RepositoryCommitBrowser";
 import { ReportTopSummary, type CodeOrigin } from "./ReportTopSummary";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
@@ -151,7 +151,8 @@ const PREVIEW_DEMO_ACTIVITY: DashboardActivityEvent[] = [{
   reportId: "preview-report-stale"
 }];
 
-export function PublicGitHubDashboard({ installationId, githubAppResult, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId }: { installationId?: string; githubAppResult?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string }) {
+/** deviceSettings: native-only controls (push notifications) rendered inside Settings, not over the dashboard. */
+export function PublicGitHubDashboard({ installationId, githubAppResult, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId, deviceSettings }: { installationId?: string; githubAppResult?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string; deviceSettings?: ReactNode }) {
   const [demoMode] = useState(previewDemoEnabled);
   const [signedIn, setSignedIn] = useState(previewDemoEnabled);
   const [sessionStatus, setSessionStatus] = useState<"checking" | "ready" | "error">(previewDemoEnabled ? "ready" : "checking");
@@ -959,7 +960,8 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         <a className="dashboard-brand" href="/dashboard" aria-label="DiffEvidence home" title="DiffEvidence" onClick={(event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); goHome(); }}><span className="dashboard-brand-mark"><DiffEvidenceMark /></span></a>
         {/* Repository choice sits in the one compact topbar; the existing disclosure and its picker are unchanged. */}
         <details className="dashboard-section dashboard-repository-strip" data-menu={selectedRepository ? "" : undefined} hidden={screen !== "repositories"} open={repositoryPickerOpen || (!selectedRepository && !repositoriesError && !repositoriesLoading && workspaceRepositoryRows.length > 0)} onToggle={(event) => { if (selectedRepository) setRepositoryPickerOpen(event.currentTarget.open); }}><summary aria-label={`Repository: ${selectedRepositoryName ?? "Select repository"}`}><strong title={selectedRepositoryName}>{selectedRepositoryName ?? (repositoriesError ? ui.repositoriesUnavailable : repositoriesLoading ? ui.loadingRepositories : ui.addARepository)}</strong><ChevronRight size={16} /></summary>
-          <div className="dashboard-repository-menu"><div className="dashboard-section-heading"><div><h3 id="connected-repositories-title">{ui.connectedRepositories}</h3></div><div className="dashboard-heading-actions">{signedIn && !activeInstallationId && (!repositoriesError && !repositoriesLoading || connectedRepositories.length > 0) ? <button className="dashboard-text-action" onClick={install}><Link2 size={15} aria-hidden="true" /> {demoMode ? ui.sampleRepository : ui.addRepositories}</button> : null}{selectedRepository ? <button className="dashboard-icon-button" aria-label="Close repository list" title="Close repository list" onClick={() => setRepositoryPickerOpen(false)}><X size={17} /></button> : null}</div></div>
+          {selectedRepository ? <div className="dashboard-sheet-backdrop" aria-hidden="true" onClick={() => setRepositoryPickerOpen(false)} /> : null}
+          <div className="dashboard-repository-menu" aria-labelledby="connected-repositories-title"><span className="dashboard-sheet-handle" aria-hidden="true" /><div className="dashboard-section-heading"><div><h3 id="connected-repositories-title">{ui.connectedRepositories}</h3></div><div className="dashboard-heading-actions">{signedIn && !activeInstallationId && (!repositoriesError && !repositoriesLoading || connectedRepositories.length > 0) ? <button className="dashboard-text-action" onClick={install}><Link2 size={15} aria-hidden="true" /> {demoMode ? ui.sampleRepository : ui.addRepositories}</button> : null}{selectedRepository ? <button className="dashboard-icon-button" aria-label="Close repository list" title="Close repository list" onClick={() => setRepositoryPickerOpen(false)}><X size={17} /></button> : null}</div></div>
           {workspaceRepositoryRows.length > 0 ? <div className="repository-tabs">{workspaceRepositoryRows.map((repository) => <button key={`${repository.installationId}:${repository.repositoryId ?? repository.repositoryFullName}`} aria-pressed={repository.repositoryId === selectedRepository?.repositoryId} className={repository.repositoryId === selectedRepository?.repositoryId ? "repository-tab active" : "repository-tab"} onClick={() => chooseWorkspaceRepository(repository.repositoryId)}><span className="repository-tab-name">{repository.repositoryFullName}</span><RepositoryMeta analysisOn={isActiveRepositoryGrant(repository)} commentsOn={repository.commentsEnabled} privateRepository={repository.repositoryPrivate === true} copy={ui} /></button>)}</div> : repositoriesLoading || repositoriesError ? <p className="dashboard-empty">{repositoryPlaceholder}</p> : <p className="dashboard-empty">{ui.noActiveRepositories}</p>}
           </div>
         </details>
@@ -1006,7 +1008,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         </div>
         </>}
       </div>
-      {screen === "settings" ? <SettingsPanel onBack={() => { setScreen("repositories"); menuTriggerRef.current?.focus(); }} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} language={appLanguage} onLanguage={(value) => { void updateAppLanguage(value); }} onLogout={logout} logoutPending={logoutPending} /> : null}
+      {screen === "settings" ? <SettingsPanel onBack={() => { setScreen("repositories"); menuTriggerRef.current?.focus(); }} repositories={repositoryRows} repository={selectedRepository} onSelectRepository={chooseWorkspaceRepository} pending={settingsPending} onUpdate={updateRepositorySetting} language={appLanguage} onLanguage={(value) => { void updateAppLanguage(value); }} deviceSettings={deviceSettings} onLogout={logout} logoutPending={logoutPending} /> : null}
     </main>
 
   </section>;
@@ -1173,7 +1175,7 @@ async function fetchDashboardCopyDetail(id: string, runtime: WorkspaceClient): P
   return response.ok ? detail : null;
 }
 
-function SettingsPanel({ onBack, repositories, repository, onSelectRepository, pending, onUpdate, onLogout, logoutPending, language = "en", onLanguage }: { language?: ReportLanguage; onLanguage?: (value: ReportLanguage) => void; onBack: () => void; repositories: ReturnType<typeof toRepositoryWorkspaceRows>; repository: ReturnType<typeof toRepositoryWorkspaceRows>[number] | undefined; onSelectRepository: (repositoryId: number | undefined) => void; pending: string | null; onUpdate: (setting: RepositorySetting, nextValue: boolean | ReportLanguage, privateAnalysisConsent?: boolean) => Promise<void>; onLogout: () => Promise<void>; logoutPending: boolean }) {
+function SettingsPanel({ onBack, repositories, repository, onSelectRepository, pending, onUpdate, onLogout, logoutPending, language = "en", onLanguage, deviceSettings }: { language?: ReportLanguage; onLanguage?: (value: ReportLanguage) => void; deviceSettings?: ReactNode; onBack: () => void; repositories: ReturnType<typeof toRepositoryWorkspaceRows>; repository: ReturnType<typeof toRepositoryWorkspaceRows>[number] | undefined; onSelectRepository: (repositoryId: number | undefined) => void; pending: string | null; onUpdate: (setting: RepositorySetting, nextValue: boolean | ReportLanguage, privateAnalysisConsent?: boolean) => Promise<void>; onLogout: () => Promise<void>; logoutPending: boolean }) {
   const [privateConsentAccepted, setPrivateConsentAccepted] = useState(false);
   const needsPrivateConsent = repository?.repositoryPrivate === true && repository.privateAnalysisConsentVersion !== "2026-09-24.v1";
   const c = settingsCopy(language);
@@ -1189,7 +1191,16 @@ function SettingsPanel({ onBack, repositories, repository, onSelectRepository, p
       {repository.repositoryPrivate === true && repository.llmAnalysisMode === "enhanced" ? <SettingToggle label={c.enhancedConsent} detail={c.enhancedConsentDetail} checked={repository.hybridPlannerConsentVersion === "2026-08-12.v1"} pending={pending === "hybridPlannerConsent"} onChange={(value) => { void onUpdate("hybridPlannerConsent", value); }} /> : null}
     </> : <p className="dashboard-empty">{c.selectRepository}</p>}
     {onLanguage ? <div className="dashboard-app-settings"><h3>{c.appSettings}</h3><ReportLanguageSetting copy={c} value={language} pending={pending === "reportLanguage"} onChange={onLanguage} /></div> : null}
-    <div className="dashboard-section-heading dashboard-account-settings"><h3>{c.account}</h3><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/account/delete">{c.deleteAccount}</a><button className="dashboard-secondary-action" disabled={logoutPending} onClick={() => { void onLogout(); }}>{logoutPending ? c.signingOut : c.logOut}</button></div>
+    {deviceSettings ? <div className="dashboard-app-settings settings-device">{deviceSettings}</div> : null}
+    <section className="dashboard-account-settings" aria-labelledby="settings-account-title">
+      <h3 id="settings-account-title">{c.account}</h3>
+      <ul className="settings-rows">
+        <li><a href="/privacy">{c.privacyPolicy}<ChevronRight size={16} aria-hidden="true" /></a></li>
+        <li><a href="/terms">{c.termsOfService}<ChevronRight size={16} aria-hidden="true" /></a></li>
+        <li><button type="button" disabled={logoutPending} onClick={() => { void onLogout(); }}>{logoutPending ? c.signingOut : c.logOut}</button></li>
+        <li><a className="is-danger" href="/account/delete">{c.deleteAccount}<ChevronRight size={16} aria-hidden="true" /></a></li>
+      </ul>
+    </section>
   </section>;
 }
 

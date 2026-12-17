@@ -81,7 +81,7 @@ it('uses a language-neutral report back action for native back navigation',()=>{
 });
 
 it('leaves the innermost open layer first on native back: menu, code view, private choice, Inbox, Settings, then the report',()=>{
- expect(NATIVE_BACK_TARGETS).toEqual(['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]']);
+ expect(NATIVE_BACK_TARGETS).toEqual(['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]']);
  // Whatever is open, exactly one control is pressed: the first open layer in that order.
  for(let open=0;open<NATIVE_BACK_TARGETS.length;open++){
   const clicks:string[]=[];
@@ -103,7 +103,7 @@ it('closes the bundled privacy and deletion pages on native back instead of exit
  const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
  vi.stubGlobal('document',{querySelector:()=>null});
  for(const open of [()=>screen('WorkspaceSignIn').props.onPrivacy(),()=>tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()})]){
-  const publicPage=()=>Boolean(screen('PrivacyPolicy'))||nodes().some(n=>n.props.label==='Back to sign in');
+  const publicPage=()=>Boolean(screen('PrivacyPolicy'))||nodes().some(n=>n.props.className==='native-navigation native-topbar');
   open();render();expect(publicPage()).toBe(true);
   const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
   hooks.listeners.backButton({});platform.mockRestore();render();
@@ -191,4 +191,16 @@ it('leaves Back to the public page MobileEntry shows over the hidden workspace',
  expect(querySelector).not.toHaveBeenCalled();expect((App as any).exitApp).not.toHaveBeenCalled();
  render({backActive:true});hooks.listeners.backButton({});platform.mockRestore();
  expect((App as any).exitApp).toHaveBeenCalledOnce();
+});
+
+it('shows the signed-out screens in the stored app language and keeps push out of a strip over the dashboard',async()=>{
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>key==='agentproof.app.report-language.v1'?'ko':null,setItem:vi.fn()});
+ hooks.slots=[];hooks.effects=[];render();await settle();
+ expect(screen('WorkspaceSignIn')?.props.language).toBe('ko');
+ const {WorkspaceSignIn}=await vi.importActual<typeof import('../../src/components/WorkspaceSignIn')>('../../src/components/WorkspaceSignIn');
+ const html=JSON.stringify(WorkspaceSignIn({message:'',onSignIn:async()=>{},language:'ko'}));
+ expect(html).toContain('GitHub로 계속하기');expect(html).not.toContain('Continue with GitHub');
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ expect(screen('PublicGitHubDashboard')).toBeDefined();
+ expect(nodes().some(n=>n.props['aria-label']==='Device notifications')).toBe(false);
 });

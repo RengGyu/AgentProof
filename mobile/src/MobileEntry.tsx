@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { BackButton } from '../../src/components/BackButton';
+import { readAppLanguage } from '../../src/lib/app-language';
 import { MobileApp } from './MobileApp';
 import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
 import { StoreReviewDemo } from '../../src/components/StoreReviewDemo';
@@ -74,10 +75,10 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
   }
   return <div onClickCapture={openPublicLink}>
     {started ? <div hidden={screen !== 'workspace'}><MobileApp apiOrigin={apiOrigin} backActive={screen === 'workspace'} autoSignIn={reviewDemoEnabled} openDeletion={deletionRequest} onPrivacy={() => privacy('workspace')} onTerms={() => terms('workspace')} /></div> : null}
-    {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn message="" onSignIn={async () => { setStarted(true); setScreen('workspace'); }} onReviewDemo={reviewDemoEnabled ? () => setScreen('demo') : undefined} onPrivacy={() => privacy('welcome')} publicOrigin={apiOrigin} /></div> : null}
+    {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn language={readAppLanguage()} message="" onSignIn={async () => { setStarted(true); setScreen('workspace'); }} onReviewDemo={reviewDemoEnabled ? () => setScreen('demo') : undefined} onPrivacy={() => privacy('welcome')} publicOrigin={apiOrigin} /></div> : null}
     {screen === 'demo' && reviewDemoEnabled && !started ? <div className="native-shell"><StoreReviewDemo locale={storeReviewSampleLocale(typeof navigator === 'undefined' ? undefined : navigator.language)} onExit={() => setScreen('welcome')} onPrivacy={() => privacy('demo')} /></div> : null}
     {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} publicUrls={publicUrls} onBack={() => setScreen(returnTo)} /></div> : null}
     {screen === 'terms' ? <div className="native-shell"><TermsOfService publicOrigin={apiOrigin} publicUrls={publicUrls} onBack={() => setScreen(termsReturn)} /></div> : null}
-    {screen === 'deletion' ? <div className="native-shell"><nav className="native-navigation"><BackButton onClick={() => setScreen(deletionReturn)} /></nav><AccountDeletionPanel request={async () => ({ status: 'unauthorized' })} signIn={async () => { setStarted(true); setScreen('workspace'); }} /></div> : null}
+    {screen === 'deletion' ? <div className="native-shell"><nav className="native-navigation"><BackButton onClick={() => setScreen(deletionReturn)} /></nav><AccountDeletionPanel language={readAppLanguage()} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setStarted(true); setScreen('workspace'); }} /></div> : null}
   </div>;
 }
