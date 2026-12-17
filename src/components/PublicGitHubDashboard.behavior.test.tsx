@@ -1004,3 +1004,24 @@ it('opens repository setup once on a double press of Add repositories, and repor
  fail=true;await add().props.onClick();await settle();
  expect(starts()).toBe(2);expect(text()).toContain('Repository setup could not be opened. Try again.');
 });
+
+it("reopens the last used repository after a restart and falls back to the first one when it is gone", async () => {
+  const second = { ...repository, repositoryId: 200, repositoryFullName: "owner/second" };
+  const store = new Map<string, string>();
+  const page = { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: vi.fn((key: string, value: string) => { store.set(key, value); }) }, setInterval: vi.fn(() => 1), clearInterval: vi.fn() };
+  const workspace = () => nodes().find(n => typeof n.type === "function" && n.type.name === "RepositoryPullRequestWorkspace")!;
+  const restart = async () => { vi.stubGlobal("window", page); hooks.slots = []; hooks.effects = []; render(); await settle(); await settle(); };
+  repositories = [repository, second];
+  await restart();
+  expect(workspace().props.repositoryId).toBe(100);
+  await click(find("Open settings"));
+  nodes().find(n => typeof n.props.onSelectRepository === "function")!.props.onSelectRepository(200); await settle();
+  await click(find("Show reports"));
+  expect(workspace().props.repositoryId).toBe(200);
+  expect(store.get("agentproof.workspace.repository.v1")).toBe("200");
+  await restart();
+  expect(workspace().props.repositoryId).toBe(200);
+  repositories = [repository];
+  await restart();
+  expect(workspace().props.repositoryId).toBe(100);
+});

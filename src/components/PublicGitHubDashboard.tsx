@@ -210,6 +210,8 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
   // Load the per-browser read set after mount so server and first client render match.
   useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
+  // The last repository used comes back after a restart instead of the first one in the list.
+  useEffect(() => { if (!previewDemoEnabled && selectedRepositoryId) storeLastRepositoryId(selectedRepositoryId); }, [selectedRepositoryId]);
   useEffect(() => {
     // Drop the one-time result from the address so a reload does not repeat it.
     if (!githubAppResult || typeof window === "undefined") return;
@@ -537,7 +539,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
       if (request !== repositoriesRequest.current) return;
       if (response.ok && Array.isArray(body?.repositories)) {
         setConnectedRepositories(body.repositories);
-        setSelectedRepositoryId((current) => current ?? body.repositories[0]?.repositoryId);
+        setSelectedRepositoryId((current) => current ?? preferredRepositoryId(body.repositories));
         setRepositoriesError("");
       } else {
         if (response.status === 401 || response.status === 403) {
@@ -1221,6 +1223,17 @@ function repositoryLabel(repositoryId: number | undefined, repositories: Dashboa
 }
 
 export { WorkspaceSignIn };
+
+const LAST_REPOSITORY_KEY = "agentproof.workspace.repository.v1";
+function storeLastRepositoryId(repositoryId: number) {
+  try { window.localStorage.setItem(LAST_REPOSITORY_KEY, String(repositoryId)); } catch { /* storage unavailable: the first repository is used next time */ }
+}
+/** The stored repository when this account still has it, else the first connected one. */
+export function preferredRepositoryId(repositories: Array<{ repositoryId?: number }>): number | undefined {
+  let stored: number | undefined;
+  try { stored = Number(window.localStorage.getItem(LAST_REPOSITORY_KEY)) || undefined; } catch { stored = undefined; }
+  return repositories.find(repository => stored !== undefined && repository.repositoryId === stored)?.repositoryId ?? repositories[0]?.repositoryId;
+}
 
 const READ_ACTIVITY_KEY = "agentproof.inbox.read.v1";
 /** Activity IDs are per report/job, so the stored set never marks another account's events. */
