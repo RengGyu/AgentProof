@@ -13,14 +13,16 @@ import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import { BackButton } from '../../src/components/BackButton';
 import { nativeSessionStore } from './session-store';
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
+import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLayer } from './back-stack';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
 function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 /** Hardware Back leaves the innermost open layer first, each through that layer's own control:
- *  an open menu, the code view, the private-analysis choice, the Inbox screen, Settings, then the report. */
-export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]'];
+ *  the cited-code list, an open menu, an analysis confirmation, the code view, the private-analysis choice,
+ *  a generate confirmation, the Inbox screen, Settings, then the report (see back-stack). */
+export const NATIVE_BACK_TARGETS=WORKSPACE_LAYER_CONTROLS.map(control=>control.selector);
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 /** Native shell copy in the one app language (src/lib/app-language). */
 const COPY = {
@@ -38,24 +40,23 @@ export function NativePushSetting({ state, pending, onToggle, language }: { stat
 /** Before a GitHub page opens in the browser tab, a short notice says where the user is going. */
 const GITHUB_NOTICE_MS = 600;
 
-export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean }) {
+/** registerBack: MobileEntry owns the one native Back listener and asks this workspace to close its top layer;
+ *  the handler returns false at the workspace root. Without it, this shell listens itself and exits at the root. */
+export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true, registerBack }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean; registerBack?: (handler: () => boolean) => () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
-  const [refresh, setRefresh] = useState(0);
   const session = useRef<Client | null>(null);
   const push = useRef<ReturnType<typeof createPushRegistration>|null>(null);
   const [pushState,setPushState]=useState<PushState>('unsupported');
   const [pushPending,setPushPending]=useState(false);
   const [notificationReport,setNotificationReport]=useState<string|undefined>();
-  const route=useRef(path);route.current=path;
   const epoch = useRef(0);
   const login = useRef(createLoginAttempt());
   const [publicPage, setPublicPage] = useState<'privacy' | 'deletion' | null>(null);
-  const publicOpen=useRef(publicPage);publicOpen.current=publicPage;
   const [restoring, setRestoring] = useState(true);
   const [language, setLanguage] = useState<AppLanguage>(() => readAppLanguage());
   const languageRef = useRef(language); languageRef.current = language;
@@ -67,6 +68,19 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   useEffect(() => onAppLanguageChange(setLanguage), []);
   // False while MobileEntry shows a public page over this (hidden) workspace: that page owns Back.
   const backOwned = useRef(backActive); backOwned.current = backActive;
+  const backDelegated = useRef(Boolean(registerBack)); backDelegated.current = Boolean(registerBack);
+  /** The workspace's open layers, top first: a bundled public page, then the shared screens' own layers,
+   *  then a sub-screen (analysis, account deletion). The dashboard is the root; a pending deletion stays put. */
+  const backHandler = useRef<() => boolean>(() => false);
+  backHandler.current = () => {
+    const layers: BackLayer[] = [];
+    if (publicPage) layers.push({ id: 'public-page', close: () => setPublicPage(null) });
+    else if (client && !checking) {
+      layers.push(...workspaceLayers());
+      if (path !== '/dashboard' && !(deletionPending && path === '/account/delete')) layers.push({ id: 'sub-screen', close: () => setPath('/dashboard') });
+    }
+    return closeTopLayer(layers);
+  };
 
   const clearLocal = useCallback(() => {
     epoch.current++;
@@ -171,22 +185,21 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(isActive){session.current?.resume();void push.current?.resume();}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
-      if(!backOwned.current)return;
-      // The bundled privacy / deletion pages sit above every other screen: back closes them first.
-      if(publicOpen.current){setPublicPage(null);return;}
-      const back=NATIVE_BACK_TARGETS.map(selector=>document.querySelector<HTMLElement>(selector)).find(Boolean);
-      if(back){back.click();return;}
-      if(route.current!=='/dashboard'){setPath('/dashboard');return;}
-      if(Capacitor.getPlatform()==='android')void NativeApp.exitApp();
+      // Inside MobileEntry its one listener asks this workspace through registerBack instead.
+      if(backDelegated.current||!backOwned.current)return;
+      if(!backHandler.current()&&Capacitor.getPlatform()==='android')void NativeApp.exitApp();
     }).then(keep);
     void Browser.addListener('browserFinished', () => {
       // Android can report the Custom Tab closed a few ms before the sign-in link arrives (GitHub already approved),
       // so give that link a moment before treating the close as a cancelled sign-in.
       if (login.current.active()) setTimeout(() => { if (!disposed && login.current.browserFinished()) setBusy(false); }, SIGN_IN_RETURN_GRACE_MS);
-      if (session.current) setRefresh(value => value + 1);
+      // Returning from a GitHub page refreshes the open workspace in place: its report, scroll and search stay.
+      if (session.current && !login.current.active()) session.current.resume();
     }).then(keep);
     return () => { disposed = true; epoch.current++; session.current?.close(); login.current.finish(); for (const listener of listeners) void listener.remove(); };
   }, [apiOrigin]);
+
+  useEffect(() => registerBack?.(() => backHandler.current()), [registerBack]);
 
   useEffect(()=>{
     if(!client)return;
@@ -267,7 +280,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     </> : analyzing ? <>
       <nav className="native-navigation"><BackButton label={t.backToWorkspace} onClick={() => setPath('/dashboard')} /></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
-    </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} installationId={installation} initialReportId={notificationReport} deviceSettings={pushSettings} />}
+    </> : <PublicGitHubDashboard runtime={client.runtime} installationId={installation} initialReportId={notificationReport} deviceSettings={pushSettings} />}
     </>}
   </div>;
 }

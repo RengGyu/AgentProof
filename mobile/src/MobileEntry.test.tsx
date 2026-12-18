@@ -110,3 +110,41 @@ it('opens the privacy and terms pages at the top and restores the workspace posi
   page.scrollY = 300; find(tree, MobileApp).props.onTerms(); tree = render(false);
   expect(page.scrollY).toBe(0);
 });
+it('goes back through welcome → privacy → terms → privacy to welcome instead of looping between the documents', async () => {
+  let tree = render(); await Promise.resolve();
+  find(tree, WorkspaceSignIn).props.onPrivacy(); tree = render();
+  tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => '/terms' }) }, preventDefault: vi.fn() }); tree = render();
+  expect(find(tree, TermsOfService)).toBeDefined();
+  tree.props.onClickCapture({ target: { closest: () => ({ getAttribute: () => '/privacy' }) }, preventDefault: vi.fn() }); tree = render();
+  expect(find(tree, PrivacyPolicy)).toBeDefined();
+  native.back!(); tree = render(); expect(find(tree, WorkspaceSignIn)).toBeDefined();
+  expect(native.exitApp).not.toHaveBeenCalled();
+  native.back!(); expect(native.exitApp).toHaveBeenCalledOnce();
+});
+it('lets the workspace close its own top layer first and exits only once it is at its root', () => {
+  let tree = render(false);
+  let open = 2; const handler = vi.fn(() => open-- > 0);
+  find(tree, MobileApp).props.registerBack(handler);
+  native.back!(); native.back!(); expect(handler).toHaveBeenCalledTimes(2); expect(native.exitApp).not.toHaveBeenCalled();
+  native.back!(); expect(native.exitApp).toHaveBeenCalledOnce();
+  // A public page over the workspace is closed by Back without asking the hidden workspace.
+  find(tree, MobileApp).props.onPrivacy(); tree = render(false); handler.mockClear();
+  native.back!(); tree = render(false);
+  expect(handler).not.toHaveBeenCalled(); expect(find(tree, PrivacyPolicy)).toBeUndefined(); expect(find(tree, MobileApp).props.backActive).toBe(true);
+});
+it('follows app-language changes on the welcome screen and in the privacy and terms pages', async () => {
+  const target = new EventTarget();
+  vi.stubGlobal('addEventListener', target.addEventListener.bind(target));
+  vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target));
+  vi.stubGlobal('dispatchEvent', target.dispatchEvent.bind(target));
+  vi.stubGlobal('navigator', { language: 'en-US' });
+  const { storeAppLanguage } = await import('../../src/lib/app-language');
+  let tree = render(); expect(find(tree, WorkspaceSignIn).props.language).toBe('en');
+  storeAppLanguage('ko'); tree = render();
+  expect(find(tree, WorkspaceSignIn).props.language).toBe('ko');
+  find(tree, WorkspaceSignIn).props.onPrivacy(); tree = render();
+  expect(find(tree, PrivacyPolicy).props.language).toBe('ko');
+  storeAppLanguage('en'); tree = render();
+  expect(find(tree, PrivacyPolicy).props.language).toBe('en');
+  vi.unstubAllGlobals();
+});
