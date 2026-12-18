@@ -204,3 +204,25 @@ it('shows the signed-out screens in the stored app language and keeps push out o
  expect(screen('PublicGitHubDashboard')).toBeDefined();
  expect(nodes().some(n=>n.props['aria-label']==='Device notifications')).toBe(false);
 });
+
+it('opens GitHub\'s install page from Add repositories and shows that installation when GitHub hands back',async()=>{
+ await signInThroughBrowser();
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async(options:any)=>{hooks.requests.push(options);return {status:200,headers:{},url:options.url,data:{ok:true,installUrl:'https://github.com/apps/diffevidence/installations/new?state=app.1.x.y'}};});
+ await screen('PublicGitHubDashboard').props.runtime.connectRepository();
+ expect(hooks.requests.at(-1)).toMatchObject({url:ORIGIN+'/api/mobile/github-onboarding/start',method:'POST',headers:expect.objectContaining({Authorization:'Bearer '+TOKEN})});
+ expect(Browser.open).toHaveBeenLastCalledWith({url:'https://github.com/apps/diffevidence/installations/new?state=app.1.x.y'});
+ expect(JSON.stringify(vi.mocked(Browser.open).mock.calls)).not.toContain(TOKEN.slice(4));
+ await hooks.listeners.appUrlOpen({url:'agentproof://github/installed?installation_id=321'});render();
+ expect(Browser.close).toHaveBeenCalled();
+ expect(screen('PublicGitHubDashboard').props.installationId).toBe('321');
+});
+it('does not open a non-GitHub install address and reports an unfinished install',async()=>{
+ await signInThroughBrowser();vi.mocked(Browser.open).mockClear();
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async()=>({status:200,headers:{},url:'',data:{installUrl:'https://evil.example/install'}}));
+ await screen('PublicGitHubDashboard').props.runtime.connectRepository();render();
+ expect(Browser.open).not.toHaveBeenCalled();
+ expect(JSON.stringify(tree)).toContain('Repository setup could not be opened');
+ await hooks.listeners.appUrlOpen({url:'agentproof://github/installed?result=invalid'});render();
+ expect(screen('PublicGitHubDashboard').props.installationId).toBeUndefined();
+ expect(JSON.stringify(tree)).toContain('GitHub did not finish the install');
+});

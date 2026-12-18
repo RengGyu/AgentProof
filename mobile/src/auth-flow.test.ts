@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLoginAttempt, endLocalSession, resolveLoginLink } from './auth-flow';
+import { createLoginAttempt, endLocalSession, resolveInstallLink, resolveLoginLink } from './auth-flow';
 
 const pending = { verifier: 'v'.repeat(64) };
 const code = 'a'.repeat(43);
@@ -44,5 +44,15 @@ describe('mobile login link and logout state', () => {
     login.setVerifier(pending.verifier);
     expect(login.callback('agentproof://auth/callback?error=access_denied')).toEqual({ kind: 'cancelled' });
     expect(login.active()).toBe(false);
+  });
+});
+
+describe('resolveInstallLink', () => {
+  it('accepts only the GitHub setup return with a numeric installation id', () => {
+    expect(resolveInstallLink('agentproof://github/installed?installation_id=321')).toEqual({ kind: 'installed', installationId: '321' });
+    expect(resolveInstallLink('agentproof://github/installed?result=invalid')).toEqual({ kind: 'invalid' });
+    expect(resolveInstallLink('agentproof://github/installed?installation_id=1;drop')).toEqual({ kind: 'invalid' });
+    expect(resolveInstallLink('agentproof://auth/callback?code=x')).toEqual({ kind: 'ignored' });
+    expect(resolveInstallLink('https://github.com/installed?installation_id=321')).toEqual({ kind: 'ignored' });
   });
 });

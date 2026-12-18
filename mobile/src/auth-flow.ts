@@ -43,6 +43,18 @@ export function resolveLoginLink(url: string, pending: PendingLogin):
   return { kind: 'exchange', code, verifier: pending.verifier };
 }
 
+/** GitHub's setup redirect for an install started in the app: only a public installation id comes back. */
+export function resolveInstallLink(url: string):
+  | { kind: 'ignored' }
+  | { kind: 'invalid' }
+  | { kind: 'installed'; installationId: string } {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return { kind: 'ignored' }; }
+  if (parsed.protocol !== 'agentproof:' || parsed.host !== 'github' || parsed.pathname !== '/installed') return { kind: 'ignored' };
+  const id = parsed.searchParams.get('installation_id');
+  return id && /^[1-9][0-9]{0,15}$/.test(id) ? { kind: 'installed', installationId: id } : { kind: 'invalid' };
+}
+
 export async function endLocalSession(
   revoke: () => Promise<unknown>,
   clear: () => void

@@ -7,7 +7,7 @@ import { createPushRegistration, pushDeviceId, reportFromPush, type PushState } 
 import { PublicGitHubDashboard, WorkspaceSignIn } from '../../src/components/PublicGitHubDashboard';
 import { AnalyzeWorkspace } from '../../src/components/AnalyzeWorkspace';
 import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/AccountDeletionPanel';
-import { createLoginAttempt } from './auth-flow';
+import { createLoginAttempt, resolveInstallLink } from './auth-flow';
 import { createNativeWorkspaceClient } from './workspace-client';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import { BackButton } from '../../src/components/BackButton';
@@ -24,8 +24,8 @@ export const NATIVE_BACK_TARGETS=['details[data-menu][open] > summary','.report-
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 /** Native shell copy in the one app language (src/lib/app-language). */
 const COPY = {
-  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetup: 'Repository setup opens in your browser. Use the same GitHub account, then return here and refresh.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…' },
-  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetup: '저장소 설정은 브라우저에서 열립니다. 같은 GitHub 계정을 쓰고, 끝나면 여기로 돌아와 새로고침하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…' }
+  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…' },
+  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…' }
 } as const;
 /** Before a GitHub page opens in the browser tab, a short notice says where the user is going. */
 const GITHUB_NOTICE_MS = 600;
@@ -54,6 +54,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const t = COPY[language];
   const m = () => COPY[languageRef.current];
   const [toast, setToast] = useState('');
+  // Set when GitHub hands an app-started install back: the dashboard then lists that installation's repositories.
+  const [installation, setInstallation] = useState<string | undefined>();
   useEffect(() => onAppLanguageChange(setLanguage), []);
   // False while MobileEntry shows a public page over this (hidden) workspace: that page owns Back.
   const backOwned = useRef(backActive); backOwned.current = backActive;
@@ -64,7 +66,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     login.current.finish();
     // Sign-out, expiry and completed deletion all end here: the stored bearer goes with them.
     void nativeSessionStore().erase();
-    setClient(null); setNotificationReport(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
+    setClient(null); setNotificationReport(undefined); setInstallation(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
   }, []);
   const completed = useCallback(() => { clearLocal(); setMessage(m().deleted); }, [clearLocal]);
 
@@ -108,9 +110,17 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? m().signedOutDevice : m().signedOutExpired); }
     });
     next.runtime.signIn = signIn;
+    // Add repositories opens GitHub's own install page; the server's setup redirect brings the user back here.
     next.runtime.connectRepository = async () => {
-      setMessage(m().repoSetup);
-      await Browser.open({ url: `${apiOrigin}/dashboard` });
+      const response = await next.runtime.request('/api/mobile/github-onboarding/start', { method: 'POST', body: '{}' });
+      const body = await response.json().catch(() => null) as { installUrl?: unknown } | null;
+      const installUrl = typeof body?.installUrl === 'string' ? body.installUrl : '';
+      if (!response.ok || !installUrl.startsWith('https://github.com/')) { setMessage(m().repoSetupFailed); return; }
+      setInstallation(undefined); setMessage('');
+      setToast(m().openedOnGitHub);
+      await new Promise(resolve => setTimeout(resolve, GITHUB_NOTICE_MS));
+      setToast('');
+      await Browser.open({ url: installUrl });
     };
     session.current = next;
     setClient(next); setPath('/dashboard'); setMessage('');
@@ -122,6 +132,14 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     const listeners: Array<{ remove(): Promise<void> }> = [];
     const keep = (listener: { remove(): Promise<void> }) => { if (disposed) void listener.remove(); else listeners.push(listener); };
     void NativeApp.addListener('appUrlOpen', async ({ url }) => {
+      const install = resolveInstallLink(url);
+      if (install.kind !== 'ignored') {
+        await Browser.close().catch(() => undefined);
+        if (disposed || !session.current) return;
+        if (install.kind === 'installed') { setInstallation(install.installationId); setPath('/dashboard'); setMessage(''); }
+        else setMessage(m().repoSetupIncomplete);
+        return;
+      }
       const decision = login.current.callback(url);
       if (decision.kind === 'ignored') return;
       const attemptEpoch = epoch.current;
@@ -244,7 +262,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     </> : analyzing ? <>
       <nav className="native-navigation"><BackButton label={t.backToWorkspace} onClick={() => setPath('/dashboard')} /></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
-    </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} initialReportId={notificationReport} deviceSettings={pushSettings} />}
+    </> : <PublicGitHubDashboard key={refresh} runtime={client.runtime} installationId={installation} initialReportId={notificationReport} deviceSettings={pushSettings} />}
     </>}
   </div>;
 }

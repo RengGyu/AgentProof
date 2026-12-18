@@ -120,3 +120,15 @@ it('uses authenticated native GET for queued work and aborts only the local resp
  const rejected=expect(pending).rejects.toThrow();controller.abort();finish({status:200,data:{ok:true,job:{status:'running'}}});await rejected;
  expect(sent).toHaveLength(1);expect(sent[0].url).toBe(origin+'/api/mobile/dashboard-analyze?jobId=one&repositoryId=9&revision=1');expect(sent[0].method).toBe('GET');expect(sent[0].headers.Authorization).toBe('Bearer apm_fixture');expect(sent.some(x=>x.method==='DELETE'||x.method==='POST')).toBe(false);
 });
+it('sends GitHub App setup over the authenticated native onboarding routes',async()=>{
+ const send=vi.fn(async()=>({status:200,data:{ok:true}}));const client=createNativeWorkspaceClient({origin,token:'apm_a',send,onExpired:()=>{},navigate:()=>{}});
+ await client.runtime.request('/api/mobile/github-onboarding/start',{method:'POST',body:'{}'});
+ await client.runtime.request('/api/github/onboarding/repositories?installationId=321');
+ await client.runtime.request('/api/github/onboarding/repositories',{method:'POST',body:JSON.stringify({installationId:321,repositoryId:100})});
+ expect(send.mock.calls.map(([options]:any)=>[options.method,options.url.slice(origin.length),options.headers.Authorization])).toEqual([
+  ['POST','/api/mobile/github-onboarding/start','Bearer apm_a'],
+  ['GET','/api/mobile/github-onboarding/repositories?installationId=321','Bearer apm_a'],
+  ['POST','/api/mobile/github-onboarding/repositories','Bearer apm_a']
+ ]);
+ await expect(client.runtime.request('/api/github/onboarding/start',{method:'POST',body:'{}'})).rejects.toThrow('Unsupported workspace request');
+});

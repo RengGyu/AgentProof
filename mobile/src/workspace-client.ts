@@ -14,7 +14,9 @@ const routes: Record<string, { path: string; methods: string[] }> = {
   '/api/dashboard/analyze': {path:'/api/mobile/dashboard-analyze',methods:['GET','POST']},
   '/api/mobile/push-devices': {path:'/api/mobile/push-devices',methods:['GET','POST','DELETE']},
   '/api/analyze': {path:'/api/mobile/analyze',methods:['POST']},
-  '/api/mobile/account/deletion': {path:'/api/mobile/account/deletion',methods:['GET','POST']}
+  '/api/mobile/account/deletion': {path:'/api/mobile/account/deletion',methods:['GET','POST']},
+  '/api/mobile/github-onboarding/start': {path:'/api/mobile/github-onboarding/start',methods:['POST']},
+  '/api/github/onboarding/repositories': {path:'/api/mobile/github-onboarding/repositories',methods:['GET','POST']}
 };
 /** A 401 about GitHub access to one repository leaves the app sign-in valid; only other 401s end it. */
 const GITHUB_ACCESS_CODES = new Set(['github_reauth_required']);
