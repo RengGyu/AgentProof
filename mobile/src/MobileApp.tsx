@@ -27,6 +27,14 @@ const COPY = {
   en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…' },
   ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…' }
 } as const;
+/** The device's report-notification switch, shown inside Settings. The switch is named by its row; its state is its checked value. */
+export function NativePushSetting({ state, pending, onToggle, language }: { state: PushState; pending: boolean; onToggle: () => void; language: AppLanguage }) {
+  const t = COPY[language];
+  return <label className="dashboard-toggle-row native-push-settings">
+    <span><strong>{t.notifications}</strong><small>{state === 'denied' ? t.offInSystem : state === 'unavailable' ? t.couldNotUpdate : t.notificationsDetail}</small></span>
+    <input type="checkbox" role="switch" className="ui-switch" checked={state === 'on'} disabled={pending || state === 'denied'} aria-label={t.notifications} onChange={onToggle} />
+  </label>;
+}
 /** Before a GitHub page opens in the browser tab, a short notice says where the user is going. */
 const GITHUB_NOTICE_MS = 600;
 
@@ -238,10 +246,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   const logOut = () => { if (client) void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined); };
   const togglePush = () => { if (pushPending) return; const active = session.current; setPushPending(true); void (pushState === 'on' ? push.current?.disable() : push.current?.enable())?.finally(() => { if (session.current === active) setPushPending(false); }); };
   // Push lives in Settings (passed into the shared dashboard), not in a strip over the dashboard.
-  const pushSettings = client && !checking && !deletionPending && pushState !== 'unsupported' ? <label className="dashboard-toggle-row native-push-settings" aria-label={t.notifications}>
-    <span><strong>{t.notifications}</strong><small>{pushState === 'denied' ? t.offInSystem : pushState === 'unavailable' ? t.couldNotUpdate : t.notificationsDetail}</small></span>
-    <input type="checkbox" checked={pushState === 'on'} disabled={pushPending || pushState === 'denied'} aria-label={pushState === 'on' ? t.turnOff : t.enable} onChange={togglePush} />
-  </label> : undefined;
+  const pushSettings = client && !checking && !deletionPending && pushState !== 'unsupported' ? <NativePushSetting state={pushState} pending={pushPending} onToggle={togglePush} language={language} /> : undefined;
   /** The shared native top bar: back arrow, screen title, and at most one quiet text action. */
   const topBar = (title: string, onBack?: () => void, action?: { label: string; run: () => void }) => <header className="native-navigation native-topbar">
     {onBack ? <BackButton label={title === t.deleteAccount ? t.backToWorkspace : t.backToSignIn} onClick={onBack} /> : <span className="native-topbar-spacer" />}

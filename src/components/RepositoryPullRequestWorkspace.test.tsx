@@ -97,7 +97,9 @@ it("uses the requested short PR guide without implementation instructions", asyn
 it("shows readable PR rows and actual available-report badges, without a repository or PR select", async () => {
   render(); await settle();
   expect(nodes().filter(n=>n.type === "select")).toHaveLength(0);
-  expect(text()).toContain("Make PR reports readable"); expect(text()).toContain("open"); expect(text()).toContain("closed");
+  expect(text()).toContain("Make PR reports readable");
+  // Open is the default and says nothing; only a closed PR is labelled.
+  expect(text()).not.toMatch(/\bopen\b/); expect(text()).toContain("Closed");
   expect(text()).toContain("Report available");
   action("View report for PR #7"); action("Regenerate report for PR #7");
   click("Select PR #8"); action("Generate report for PR #8");
