@@ -18,12 +18,13 @@ import { ReportView } from "@/components/ReportView";
 import { clearReportHistory, readReportHistory, saveReportToHistory, type StoredReport } from "@/lib/report-history";
 import type { AnalyzeRequest, VerificationReport } from "@/lib/types";
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from "@/lib/app-language";
+import { uiServerText } from "@/lib/ui-text";
 
 type AnalysisLaunch = { prUrl: string; listedHeadSha: string };
 /** An analysis waiting for the user's go-ahead; prUrl is set when it came from a selected PR. */
 type PendingRun = { prUrl?: string };
 
-/** Workspace copy in the one app language (src/lib/app-language). Server error messages are shown as sent. */
+/** Workspace copy in the one app language (src/lib/app-language). Server error messages pass through uiServerText. */
 const COPY = {
   en: {
     noReport: "No report",
@@ -80,7 +81,8 @@ const COPY = {
     shownHere: " This report is shown here. Recent keeps a local summary when browser storage is available; this action does not add a repository saved report.",
     reopened: "Reopened local summary. Original code evidence and recommendations are not retained here; generate a new report to inspect them.",
     emptyTitle: "Paste a GitHub PR URL",
-    emptyBody: "DiffEvidence will show the top risk, missing proof, first files, test/build status, and next agent ask in one 30-second card."
+    emptyBody: "DiffEvidence will show the top risk, missing proof, first files, test/build status, and next agent ask in one 30-second card.",
+    requestFailed: "Analysis request could not be completed."
   },
   ko: {
     noReport: "보고서 없음",
@@ -137,7 +139,8 @@ const COPY = {
     shownHere: " 이 보고서는 여기에만 표시됩니다. 브라우저 저장소를 쓸 수 있으면 최근 목록에 요약이 남고, 저장소의 저장된 보고서에는 추가되지 않습니다.",
     reopened: "이 기기에 남은 요약을 다시 열었습니다. 원래 코드 근거와 권장 사항은 남아 있지 않으니, 확인하려면 새 보고서를 만드세요.",
     emptyTitle: "GitHub PR URL을 붙여 넣으세요",
-    emptyBody: "DiffEvidence가 가장 큰 위험, 빠진 증명, 먼저 볼 파일, 테스트·빌드 상태, 에이전트에게 다음에 요청할 내용을 30초 카드 하나로 보여 줍니다."
+    emptyBody: "DiffEvidence가 가장 큰 위험, 빠진 증명, 먼저 볼 파일, 테스트·빌드 상태, 에이전트에게 다음에 요청할 내용을 30초 카드 하나로 보여 줍니다.",
+    requestFailed: "분석 요청을 완료하지 못했습니다."
   }
 } as const;
 
@@ -465,9 +468,9 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
             <div className="intake-error" role="alert">
               <AlertTriangle size={14} />
               <div className="intake-error-body">
-                <strong>{error.message}</strong>
+                <strong>{uiServerText(error.message, language, COPY.ko.requestFailed)}</strong>
                 {report ? <span>{t.earlierReport}</span> : null}
-                {error.hint ? <span>{error.hint}</span> : null}
+                {error.hint && uiServerText(error.hint, language, "") ? <span>{uiServerText(error.hint, language, "")}</span> : null}
                 {error.loginRequired ? <button className="button primary" disabled={loading} onClick={signInForAnalysis}>{t.signIn}</button> : null}
                 {error.installRequired ? <button className="button primary" disabled={loading} onClick={installForAnalysis}>{t.install}</button> : null}
                 {error.connectionRequired ? <a className="button primary" href="/dashboard">{t.repositorySettings}</a> : null}
@@ -475,10 +478,10 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
                   setForm((current) => ({ ...current, prUrl: "" }));
                   setError(null);
                 }}>{t.usePasted}</button>
-                {error.guidance && error.guidance.length > 0 ? (
+                {error.guidance && error.guidance.some((item) => uiServerText(item, language, "")) ? (
                   <ul className="intake-error-actions">
-                    {error.guidance.map((item) => (
-                      <li key={item}>{item}</li>
+                    {error.guidance.filter((item) => uiServerText(item, language, "")).map((item) => (
+                      <li key={item}>{uiServerText(item, language, "")}</li>
                     ))}
                   </ul>
                 ) : null}

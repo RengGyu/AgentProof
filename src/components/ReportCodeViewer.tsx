@@ -1,5 +1,6 @@
 "use client";
 import {reportCopy} from "./report-copy";
+import { uiServerText } from "@/lib/ui-text";
 import type {ReportLanguage} from "@/lib/tenant-report-language";
 import { useEffect, useState } from "react";
 import type { PrEvidenceReviewItem } from "@/lib/pr-evidence-review";
@@ -33,7 +34,7 @@ export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient,
         const query = new URLSearchParams({ reportId, reference, ...(compareBase ? { compare: "base" } : {}) });
         const response = await runtime.request(`/api/dashboard/report-code?${query}`, { cache: "no-store", signal: controller.signal });
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error.slice(0, 400) : t.codeLoadFailed);
+        if (!response.ok) throw new Error(typeof body?.error === "string" ? uiServerText(body.error.slice(0, 400), locale === "ko" ? "ko" : "en", t.codeLoadFailed) : t.codeLoadFailed);
         if (!validExcerpt(body, item)) throw new Error(t.codeMismatch);
         if (controller.signal.aborted) return;
         codeCache.delete(cacheKey);

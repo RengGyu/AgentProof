@@ -1,5 +1,6 @@
 import type { PushNotificationsPlugin } from '@capacitor/push-notifications';
 import type { WorkspaceClient } from '../../src/lib/workspace-client';
+import { readAppLanguage } from '../../src/lib/app-language';
 /** unsupported: the server has no push credentials for this platform, so the app shows no notification control. */
 export type PushState='off'|'on'|'denied'|'unavailable'|'unsupported';
 let osCleanup:Promise<unknown>=Promise.resolve();
@@ -70,7 +71,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
    if(permission.receive!=='granted'){enabled=false;set('denied');return;}
    if(options.canDisplay&&!await options.canDisplay()){await disable();set('denied');return;}
    enabled=true;
-   if(options.platform==='android')await options.plugin.createChannel({id:'reports',name:'Reports',importance:4,visibility:0});
+   if(options.platform==='android')await options.plugin.createChannel({id:'reports',name:readAppLanguage()==='ko'?'보고서':'Reports',importance:4,visibility:0});
    nativeRegistered=true;await options.plugin.register();
   }catch{set('unavailable');}
  }

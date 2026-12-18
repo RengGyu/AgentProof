@@ -39,7 +39,10 @@ function render() {
 }
 // Flush effect-driven metadata recovery as React would after the initial async update.
 async function settle() { for(let round=0;round<3;round++) { for(let i=0;i<24;i++) await Promise.resolve(); render(); } }
-function find(label: string) { return nodes().find(n=>n.type === "button" && n.props["aria-label"] === label); }
+/** Tests name controls by their English label; a Korean workspace must carry the Korean label for the same control. */
+const KO_LABELS: Array<[RegExp, string]> = [[/^Select PR #(\d+)$/, "PR #$1 선택"], [/^Generate report for PR #(\d+)$/, "PR #$1 보고서 만들기"], [/^Regenerate report for PR #(\d+)$/, "PR #$1 보고서 다시 만들기"], [/^Regenerate anyway for PR #(\d+)$/, "PR #$1 그래도 다시 만들기"], [/^Start analysis for PR #(\d+)$/, "PR #$1 분석 시작"], [/^Check saved reports for PR #(\d+)$/, "PR #$1 저장된 보고서 확인"], [/^View report for PR #(\d+)$/, "PR #$1 보고서 보기"], [/^Look up PR #(\d+)$/, "PR #$1 찾기"]];
+function shownLabel(label: string) { if (reportLanguage !== "ko") return label; const rule = KO_LABELS.find(([pattern]) => pattern.test(label)); return rule ? label.replace(rule[0], rule[1]) : label; }
+function find(label: string) { return nodes().find(n=>n.type === "button" && n.props["aria-label"] === shownLabel(label)); }
 /** Nothing is selected until the user picks a PR, so a shelf action first selects its PR (as a tap on the row would). */
 function reveal(label: string) {
   const pr = label.match(/(?:report|anyway|analysis) for PR #(\d+)$/)?.[1];
@@ -56,7 +59,7 @@ function click(label: string) {
   if (pr && find(`Start analysis for PR #${pr}`)) { find(`Start analysis for PR #${pr}`)!.props.onClick(); render(); }
 }
 /** An unchanged head needs explicit confirmation without opening another saved version. */
-function regenerateSameHead(number: number) { click(`Regenerate report for PR #${number}`); if(nodes().some(n=>n.props["aria-label"]===`Regenerate anyway for PR #${number}`)) click(`Regenerate anyway for PR #${number}`); }
+function regenerateSameHead(number: number) { click(`Regenerate report for PR #${number}`); if(nodes().some(n=>n.props["aria-label"]===shownLabel(`Regenerate anyway for PR #${number}`))) click(`Regenerate anyway for PR #${number}`); }
 function generated(persistence: any = { status: "saved", id: "saved-new", createdAt: "2026-10-01T01:00:00Z" }, target = { repositoryId: 9, pullRequestNumber: 7, headSha: fetchedHead }) {
   const report = prepareTenantDetailReportForStorage(generateVerificationReportV2FromInput({ ...demoScenarios.clean,
     url: "https://github.com/owner/repo/pull/7", sourceProvenance: {

@@ -62,7 +62,7 @@ const dialog = () => nodes().find(n => typeof n.type === "function" && n.type.na
 async function confirm() { const node = dialog(); expect(node, "confirmation dialog").toBeTruthy(); await node!.props.onConfirm(); await settle(); }
 function find(label: string) { const node = nodes().find(n => n.props["aria-label"] === label); expect(node, label).toBeTruthy(); return node!; }
 async function click(node: Node, insideInbox = false) {
-  tree.props.onClickCapture?.({ target: { closest: () => insideInbox || node.props["aria-label"] === "Open Inbox" ? {} : null } });
+  tree.props.onClickCapture?.({ target: { closest: () => insideInbox || ["Open Inbox", "알림함 열기"].includes(node.props["aria-label"]) ? {} : null } });
   await node.props.onClick();
   await settle();
 }
@@ -809,18 +809,18 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
   expect(text()).toContain('Existing saved reports remain available.');
 });
 
-it('uses icon-only top navigation and shows settings in the repository report language, with a back control',async()=>{
+it('uses icon-only top navigation in the repository report language and shows settings in it, with a back control',async()=>{
  repositories=[{...repository,reportLanguage:'ko'}];
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();
- // The workspace keeps an icon menu; its actions are icon-only and keep their names in aria-label and title.
- const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence home');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
- const toggle=find('Open settings');expect(toggle.props.title).toBe('Open settings');expect(text(toggle)).toBe('');expect(toggle.props['aria-pressed']).toBe(false);
- expect(find('Open Inbox').props.title).toBe('Inbox');expect(text(find('Open Inbox')).trim()).toBe('1');
- expect(find('Refresh reports and activity').props.title).toBe('Refresh reports and activity');expect(text(find('Refresh reports and activity'))).toBe('');
+ // The workspace keeps an icon menu; its actions are icon-only and keep their names in aria-label and title, in the app language.
+ const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence 처음 화면');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
+ const toggle=find('설정 열기');expect(toggle.props.title).toBe('설정 열기');expect(text(toggle)).toBe('');expect(toggle.props['aria-pressed']).toBe(false);
+ expect(find('알림함 열기').props.title).toBe('알림함');expect(text(find('알림함 열기')).trim()).toBe('1');
+ expect(find('보고서와 활동 새로 고침').props.title).toBe('보고서와 활동 새로 고침');expect(text(find('보고서와 활동 새로 고침'))).toBe('');
  const gear=nodes(toggle)[1].type;
  await click(toggle);
  // The same gear stays and reads as pressed while Settings is open; no second icon stands in for "Reports".
- const pressed=find('Show reports');expect(pressed.props.title).toBe('Show reports');expect(pressed.props['aria-pressed']).toBe(true);expect(text(pressed)).toBe('');expect(nodes(pressed)[1].type).toBe(gear);
+ const pressed=find('보고서 보기');expect(pressed.props.title).toBe('보고서 보기');expect(pressed.props['aria-pressed']).toBe(true);expect(text(pressed)).toBe('');expect(nodes(pressed)[1].type).toBe(gear);
  const settings=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel');
  function content(){const s=settings()!,old=hooks.slots,oldIndex=hooks.index;hooks.slots=[];hooks.index=0;try{return (s.type as any)(s.props);}finally{hooks.slots=old;hooks.index=oldIndex;}}
  const panel=content();
@@ -1084,4 +1084,52 @@ it('opens the Inbox as its own screen with a back arrow, relative times and no c
  back.props.onClick();await settle();
  expect(nodes().some(n=>String(n.props.className).includes('dashboard-inbox-screen'))).toBe(false);
  expect(view().props.hidden).toBe(false);
+});
+
+async function startInLanguage(language: "ko" | "en", overrides: Record<string, () => Response> = {}) {
+  const store = new Map<string, string>([["agentproof.app.report-language.v1", language]]);
+  vi.stubGlobal("window", { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: vi.fn((key: string, value: string) => { store.set(key, value); }) }, setInterval: vi.fn(() => 1), clearInterval: vi.fn() });
+  const base = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => overrides[url]?.() ?? base(url, init));
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+}
+
+it("labels the workspace in Korean when the app language is Korean, and in English after switching back", async () => {
+  await startInLanguage("ko");
+  expect(find("작업 메뉴")).toBeTruthy();
+  expect(find("PR 목록")).toBeTruthy();
+  expect(find("보고서 보기 영역")).toBeTruthy();
+  expect(nodes().some(n => n.props["aria-label"] === "Workspace menu")).toBe(false);
+  await click(find("설정 열기"));
+  const settings = nodes().find(n => typeof n.type === "function" && n.type.name === "SettingsPanel")!;
+  expect(settings.props.language).toBe("ko");
+  await settings.props.onLanguage("en"); await settle();
+  expect(find("Workspace menu")).toBeTruthy();
+  expect(find("Show reports")).toBeTruthy();
+  expect(nodes().some(n => n.props["aria-label"] === "작업 메뉴")).toBe(false);
+});
+
+it("shows a load failure from a shared English helper in Korean on a Korean screen", async () => {
+  await startInLanguage("ko", { "/api/dashboard/repositories": () => Response.json({ code: "dashboard_repositories_unauthorized" }, { status: 401 }) });
+  const status = find("작업 화면 새로 고침 상태");
+  expect(text(status)).toContain("로그인 세션이 만료되었습니다.");
+  expect(text(status)).toContain("GitHub로 계속하기");
+  expect(text(status)).not.toMatch(/session has expired|Continue with GitHub/);
+});
+
+it("names the failed parts of a partial refresh in Korean", async () => {
+  await startInLanguage("ko", { "/api/dashboard/reports": () => Response.json({}, { status: 500 }) });
+  const status = text(find("작업 화면 새로 고침 상태"));
+  expect(status).toContain("일부 데이터를 새로 고치지 못했습니다: 보고서.");
+  expect(status).toContain("이미 불러온 내용은 그대로입니다.");
+  expect(status).not.toMatch(/could not be refreshed|reports/);
+});
+
+it("reports a failed sign-out in the app language", async () => {
+  await startInLanguage("ko", { "/api/tenants/auth/session": () => Response.json({}, { status: 500 }) });
+  await click(find("설정 열기"));
+  const settings = nodes().find(n => typeof n.type === "function" && n.type.name === "SettingsPanel")!;
+  await settings.props.onLogout(); await settle();
+  const alert = nodes().find(n => n.props.className === "dashboard-message" && n.props.role === "alert")!;
+  expect(text(alert)).toBe("로그아웃하지 못했습니다. 다시 시도하세요.");
 });

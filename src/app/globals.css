@@ -895,6 +895,30 @@ code {
   margin-top: 6px;
 }
 
+/* Paid-run confirmation: the same card, type scale and action order as the dashboard confirm dialogs. */
+.notice.analyze-confirm {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 20px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-l);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-16);
+  line-height: 1.6;
+  box-shadow: 0 8px 28px rgb(20 24 30 / 10%);
+}
+.notice.analyze-confirm p + p { margin-top: 0; }
+.notice.analyze-confirm code { color: var(--c-muted); font-size: var(--fs-14); overflow-wrap: anywhere; }
+.analyze-confirm .button-row { flex-direction: row-reverse; justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin: 0; }
+.analyze-confirm .button.primary { flex: 0 0 auto; padding: 0 16px; }
+.analyze-confirm [data-confirm-action="cancel"] { border-color: transparent; background: transparent; color: var(--c-ink); }
+.analyze-confirm [data-confirm-action="cancel"]:hover:not(:disabled) { border-color: transparent; background: var(--c-sunken); }
+@media (max-width: 760px) {
+  .analyze-confirm .button-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
 .summary-mode-notice {
   display: flex;
   align-items: flex-start;

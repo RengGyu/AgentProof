@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const source = readFileSync(new URL("./PublicGitHubDashboard.tsx", import.meta.url), "utf8");
 const settingsSource = readFileSync(new URL("./settings-copy.ts", import.meta.url), "utf8");
+// Screen text lives in the copy files (English and Korean); the component refers to it by key.
+const copySource = settingsSource + readFileSync(new URL("./report-copy.ts", import.meta.url), "utf8");
 
 describe("PublicGitHubDashboard saved reports", () => {
   it("checks for an existing verified App installation before opening GitHub installation", () => {
@@ -16,8 +18,8 @@ describe("PublicGitHubDashboard saved reports", () => {
   it("keeps current and updating reports visible in the repository list while stale history stays in Inbox", () => {
     expect(source).toContain("Repository #");
     expect(source).toContain("PR #");
-    expect(source).toContain("formatCreatedAt(report.createdAt)");
-    expect(source).toContain("headPrefix(report.headSha)");
+    expect(source).toContain("formatCreatedAt(report.createdAt, ui)");
+    expect(source).toContain("headPrefix(report.headSha, ui)");
     expect(source).toContain("partitionVisibleRepositoryReports");
     expect(source).toContain("reportWorkspaceStatusLabel");
     expect(source).toContain("reportWorkspaceStatusLabel(report.freshness)");
@@ -28,7 +30,7 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("shows saved-report availability without a misleading verification verdict", () => {
-    expect(source).toContain("Report:");
+    expect(source + copySource).toContain("Report:");
     expect(source).not.toContain("Verification:");
     expect(source).not.toContain("verificationOutcomeLabel(report.verificationOutcome)");
   });
@@ -37,30 +39,30 @@ describe("PublicGitHubDashboard saved reports", () => {
     expect(source).toContain("const DASHBOARD_REPORT_LIST_LIMIT = 5");
     expect(source).toContain("const [reportListExpanded, setReportListExpanded] = useState(false)");
     expect(source).toContain("selectedReports.slice(0, DASHBOARD_REPORT_LIST_LIMIT)");
-    expect(source).toContain("Show all");
-    expect(source).toContain("Show fewer");
+    expect(source + copySource).toContain("Show all");
+    expect(source + copySource).toContain("Show fewer");
   });
 
   it("keeps an undecodable saved-report row in separate history without allowing it to open or copy", () => {
     expect(source).toContain("REPORT UNAVAILABLE");
-    expect(source).toContain("This saved report cannot be opened right now. Run the analysis again if the state does not recover.");
+    expect(source + copySource).toContain("This saved report cannot be opened right now. Run the analysis again if the state does not recover.");
     expect(source).toContain('disabled={report.availability === "unavailable" || report.availability === "analysis_failed"}');
     expect(source).toContain('report.availability === "unavailable" ? "REPORT UNAVAILABLE"');
     expect(source).toContain("unavailableHistoryReports.map");
-    expect(source).toContain("Previous unavailable reports");
+    expect(source + copySource).toContain("Previous unavailable reports");
   });
 
   it("keeps unavailable history separate from current report actions", () => {
     expect(source).toContain("partitionVisibleRepositoryReports");
     expect(source).toContain("unavailableHistoryReports");
-    expect(source).toContain("Previous unavailable reports");
+    expect(source + copySource).toContain("Previous unavailable reports");
     expect(source).toContain("unavailableHistoryExpanded");
     expect(source).not.toContain("hasUnavailableSelectedReport");
   });
 
   it("separates connected repositories from previously saved reports and disables a pending selection", () => {
-    expect(source).toContain("Connected repositories");
-    expect(source).toContain("Repository reports");
+    expect(source + copySource).toContain("Connected repositories");
+    expect(source + copySource).toContain("Repository reports");
     expect(source).toContain("disabled={repositorySelectionPending}");
     expect(source).toContain('"/api/dashboard/repositories"');
   });
@@ -88,8 +90,8 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("uses AgentProof analysis language without exposing provider details", () => {
-    expect(source).toContain('label="Analysis"');
-    expect(source).toContain("Some evidence is unavailable.");
+    expect(source).toContain('label={t.analysisLabel}');
+    expect(source + copySource).toContain("Some evidence is unavailable.");
     expect(source).not.toContain("AI explanation");
     expect(source).not.toContain("AI guidance");
     expect(source).not.toContain("provider response must not persist");
@@ -108,12 +110,12 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("renders the evidence workspace without inventing issue grouping", () => {
-    expect(source).toContain("Repository reports");
-    expect(source).toContain("No current saved reports in this list.");
-    expect(source).toContain('aria-label="Report reader"');
+    expect(source + copySource).toContain("Repository reports");
+    expect(source + copySource).toContain("No current saved reports in this list.");
+    expect(source).toContain('aria-label={ui.reportReader}');
     expect(source).toContain("t.evidenceAndCode");
     expect(source).toContain("report_stale");
-    expect(source).toContain("Saved analysis reports");
+    expect(source + copySource).toContain("Saved analysis reports");
     expect(source).not.toContain("Unlinked PRs");
   });
 
@@ -130,16 +132,16 @@ describe("PublicGitHubDashboard saved reports", () => {
     expect(source).not.toContain("Reports remain available while an update runs.");
     expect(source).not.toContain("New analyses, pending work, and previous-result notices");
     expect(source).not.toContain("New PR events will appear here after analysis.");
-    expect(source).toContain("No report in recent saved reports");
-    expect(source).toContain("Refresh reports and activity");
+    expect(source + copySource).toContain("No report in recent saved reports");
+    expect(source + copySource).toContain("Refresh reports and activity");
     expect(source).toContain("<RotateCw size={18} />");
   });
 
   it("shows a safe refresh-failure explanation in the existing dashboard workspace", () => {
-    expect(source).toContain("Analysis refresh failed");
+    expect(source + copySource).toContain("Analysis refresh failed");
     expect(source).toContain("dashboardAnalysisFailureMessage(event.failure, appLanguage)");
     expect(source).not.toContain("event.failure?.code");
-    expect(source).toContain("This saved report remains available.");
+    expect(source + copySource).toContain("This saved report remains available.");
   });
 
   it("opens the saved previous report when a stale Inbox item is selected", () => {
@@ -159,7 +161,7 @@ describe("PublicGitHubDashboard saved reports", () => {
 
   it("moves an ephemeral preview to the configured OAuth host before starting sign-in", () => {
     expect(source).toContain("github_oauth_callback_origin_mismatch");
-    expect(source).toContain("Opening the configured DiffEvidence address for secure GitHub sign-in.");
+    expect(source + copySource).toContain("Opening the configured DiffEvidence address for secure GitHub sign-in.");
   });
 
   it("keeps repository summary comments opt-in through the existing tenant settings endpoint", () => {
@@ -206,6 +208,6 @@ describe("concise settings and report status", () => {
   it("does not show legacy priority or requirement-evidence fields in the report status", () => {
     expect(source).not.toContain('<SummaryState label="Priority"');
     expect(source).not.toContain('<SummaryState label="Evidence"');
-    expect(source).toContain('<SummaryState label="Analyzed"');
+    expect(source).toContain('<SummaryState label={t.analyzedLabel}');
   });
 });
