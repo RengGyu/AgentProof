@@ -33,15 +33,15 @@ export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient,
         const query = new URLSearchParams({ reportId, reference, ...(compareBase ? { compare: "base" } : {}) });
         const response = await runtime.request(`/api/dashboard/report-code?${query}`, { cache: "no-store", signal: controller.signal });
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error.slice(0, 400) : "Referenced code could not be loaded. Try again.");
-        if (!validExcerpt(body, item)) throw new Error("Code could not be matched to this report reference. Try again.");
+        if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error.slice(0, 400) : t.codeLoadFailed);
+        if (!validExcerpt(body, item)) throw new Error(t.codeMismatch);
         if (controller.signal.aborted) return;
         codeCache.delete(cacheKey);
         codeCache.set(cacheKey, body);
         if (codeCache.size > CODE_CACHE_LIMIT) codeCache.delete(codeCache.keys().next().value!);
         setResult({ key, code: body });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ key, error: error instanceof Error ? error.message : "Referenced code could not be loaded. Try again." });
+        if (!controller.signal.aborted) setResult({ key, error: error instanceof Error ? error.message : t.codeLoadFailed });
       }
     })();
     return () => controller.abort();
@@ -52,12 +52,12 @@ export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient,
   const rangeOutside = Boolean(range && current?.code?.lines.length && !current.code.lines.some(line => highlighted(line.number)));
   return <div className="report-code-viewer">
     {paneOwned ? null : <button className="report-code-action" aria-label={t.codeAction(open,item.label)} aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? t.closeCode : t.readCode}</button>}
-    {open ? <section className="report-code-panel" aria-label={`Referenced code in ${item.label}`}>
+    {open ? <section className="report-code-panel" aria-label={t.codeRegion(item.label)}>
       {current?.code && !fullView && current.code.diff?.status === "modified" ? changedLinesView(current.code, current.code.diff, t, () => setFullView(true)) : !current ? <p role="status">{t.loadingCode}</p> : current.error ? <div role="alert"><p>{current.error}</p><button className="report-code-action" aria-label={locale==='ko'?"참조 코드 다시 읽기":"Retry referenced code"} onClick={() => setRetry(value => value + 1)}>{t.retryCode}</button></div> : current.code ? <>
-        <header><code>{current.code.path}</code>{current.code.diff?.status === "added" ? <span className="report-code-new-file">{t.newFile}</span> : null}<span>Revision {current.code.revision.slice(0, 12)}{range ? ` · lines ${range.startLine}–${range.endLine}` : current.code.focusLine ? ` · line ${current.code.focusLine}` : ""} · excerpt only, secrets redacted</span></header>
-        {current.code.lines.length ? <div className={`report-code-scroll${current.code.diff?.status === "added" ? " is-wrapped" : ""}`} tabIndex={0} role="region" aria-label={`Code lines from ${current.code.path}`}><pre><code>{current.code.lines.map(line => <span className={`report-code-line${highlighted(line.number) ? " is-reference" : ""}`} key={line.number}><span className="report-code-number" aria-label={`Line ${line.number}`}>{line.number}</span><span>{line.text || " "}</span>{"\n"}</span>)}</code></pre></div> : <p>This file is empty at the recorded revision.</p>}
-        {rangeOutside ? <p className="report-code-note">Cited lines {range!.startLine}–{range!.endLine} are outside this excerpt; open them on GitHub.</p> : null}
-        {current.code.truncated ? <p className="report-code-note">{current.code.totalLines} lines in the file.</p> : null}
+        <header><code>{current.code.path}</code>{current.code.diff?.status === "added" ? <span className="report-code-new-file">{t.newFile}</span> : null}<span>{t.codeRevision(current.code.revision.slice(0, 12))}{range ? ` · ${t.codeLines(range.startLine, range.endLine)}` : current.code.focusLine ? ` · ${t.codeLine(current.code.focusLine)}` : ""} · {t.codeExcerptNote}</span></header>
+        {current.code.lines.length ? <div className={`report-code-scroll${current.code.diff?.status === "added" ? " is-wrapped" : ""}`} tabIndex={0} role="region" aria-label={t.codeLinesRegion(current.code.path)}><pre><code>{current.code.lines.map(line => <span className={`report-code-line${highlighted(line.number) ? " is-reference" : ""}`} key={line.number}><span className="report-code-number" aria-label={`Line ${line.number}`}>{line.number}</span><span>{line.text || " "}</span>{"\n"}</span>)}</code></pre></div> : <p>This file is empty at the recorded revision.</p>}
+        {rangeOutside ? <p className="report-code-note">{t.codeCitedOutside(range!.startLine, range!.endLine)}</p> : null}
+        {current.code.truncated ? <p className="report-code-note">{t.codeTotalLines(current.code.totalLines)}</p> : null}
         {current.code.diff?.status === "modified" ? <button type="button" className="report-code-action report-code-view-toggle" onClick={() => setFullView(false)}>{t.showChangedLines}</button> : null}
       </> : null}
     </section> : null}
@@ -71,7 +71,7 @@ function changedLinesView(code: ReportCodeExcerpt, diff: ReportCodeDiff, t: Retu
     <header><code>{code.path}</code><span>{t.changedLines} · {t.diffAgainst(diff.baseRevision.slice(0, 7))} → {code.revision.slice(0, 7)}</span></header>
     <div className="report-code-diff" role="region" aria-label={`${t.changedLines}: ${code.path}`}>{diff.hunks.map((hunk, h) => <pre key={h}><code>{hunk.lines.map((line, i) =>
       <span className={`report-diff-line is-${line.kind}`} key={i}><span className="report-diff-number" aria-hidden="true">{line.kind === "del" ? line.oldNumber : line.newNumber}</span><span className="report-diff-sign" aria-label={line.kind === "add" ? "added" : line.kind === "del" ? "removed" : undefined}>{sign[line.kind]}</span><span className="report-diff-text">{line.text || " "}</span>{"\n"}</span>)}</code></pre>)}</div>
-    {diff.truncated ? <p className="report-code-note">{code.totalLines} lines in the file.</p> : null}
+    {diff.truncated ? <p className="report-code-note">{t.codeTotalLines(code.totalLines)}</p> : null}
     <button type="button" className="report-code-action report-code-view-toggle" onClick={onFull}>{t.showFullExcerpt}</button>
   </>;
 }

@@ -22,7 +22,7 @@ export function WorkspaceSignIn({ message, onSignIn, pending = false, onReviewDe
         <button type="button" className="dashboard-primary-action front-primary" disabled={pending} aria-busy={pending} onClick={() => { void onSignIn(); }}><Github size={18} aria-hidden="true" /> {pending ? t.connecting : t.continue}</button>
         {message ? <p className="workspace-sign-in-status" role="status">{message}</p> : null}
       </div>
-      <HomeSampleReport />
+      <HomeSampleReport language={language === "ko" ? "ko" : "en"} />
     </div>
     <footer className="workspace-sign-in-footer">
       <nav aria-label={t.about}>

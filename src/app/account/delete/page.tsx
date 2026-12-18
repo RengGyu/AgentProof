@@ -20,8 +20,8 @@ async function signIn() {
   window.location.assign(result.authorizationUrl);
 }
 export default function DeleteAccountPage() {
-  return <main style={{ maxWidth: 680, margin: "48px auto", padding: 24 }}>
-    <a href="/dashboard">DiffEvidence</a>
+  return <main className="account-deletion-page">
+    <a className="account-deletion-home" href="/dashboard">DiffEvidence</a>
     <AccountDeletionPanel request={request} signIn={signIn} />
   </main>;
 }

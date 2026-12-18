@@ -58,6 +58,8 @@ function text(value: any = tree): string {
   if (typeof value === "string" || typeof value === "number") return String(value);
   return value?.props ? text(value.props.children ?? null) : "";
 }
+const dialog = () => nodes().find(n => typeof n.type === "function" && n.type.name === "ConfirmDialog");
+async function confirm() { const node = dialog(); expect(node, "confirmation dialog").toBeTruthy(); await node!.props.onConfirm(); await settle(); }
 function find(label: string) { const node = nodes().find(n => n.props["aria-label"] === label); expect(node, label).toBeTruthy(); return node!; }
 async function click(node: Node, insideInbox = false) {
   tree.props.onClickCapture?.({ target: { closest: () => insideInbox || node.props["aria-label"] === "Open Inbox" ? {} : null } });
@@ -293,6 +295,12 @@ it("lets the user close repository selection and connect several repositories wi
   await click(nodes().find(n => n.type === "button" && /Add repositories/.test(text(n)))!); await settle();
   expect(listRequests()).toBe(1);
   await click(nodes().find(n => n.props.className === "dashboard-list-row" && /Owner\/one/.test(text(n)))!);
+  // A public repository connects only after an explicit yes: it turns on automatic (paid) analysis.
+  expect(dialog()!.props.eyebrow).toBe("Owner/one"); expect(dialog()!.props.title).toBe("Connect this repository?");
+  expect(dialog()!.props.body).toContain("paid analysis allowance");
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/github/onboarding/repositories")).toBe(false);
+  await confirm();
+  expect(dialog()).toBeUndefined();
   expect(find("Add repositories")).toBeTruthy();
   const one = nodes().find(n => n.props.className === "dashboard-list-row" && /Owner\/one/.test(text(n)))!;
   expect(one.props.disabled).toBe(true); expect(text(one)).toContain("Connected");
@@ -457,6 +465,8 @@ it("clears inbox only after persistence succeeds, preserves reports and keeps ne
     ? new Promise(resolve => { finish = resolve; }) : normal(url, init));
   await click(find("Open Inbox"));
   find("Clear inbox").props.onClick(); await settle();
+  expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/dashboard/activity" && init?.method === "POST")).toBe(false);
+  await confirm();
   expect(find("Clear inbox").props.disabled).toBe(true);
   expect(text(find("Inbox"))).toContain("PR #2");
   activity = [...activity, { ...activity[0], id: "future", pullRequestNumber: 99, occurredAt: "2026-10-02T00:00:01.000Z" }];
@@ -474,7 +484,7 @@ it("clears inbox only after persistence succeeds, preserves reports and keeps ne
 it("keeps inbox rows on clear failure and ignores an older refresh after a successful clear", async () => {
   await click(find("Open Inbox"));
   fetchMock.mockResolvedValueOnce(Response.json({}, { status: 503 }));
-  await click(find("Clear inbox"), true);
+  await click(find("Clear inbox"), true); await confirm();
   expect(text(find("Inbox"))).toContain("PR #2"); expect(text()).toContain("Inbox could not be cleared");
   const normal = fetchMock.getMockImplementation()! as (url: string, init?: RequestInit) => Promise<Response>;
   let old!: (value: Response) => void;
@@ -482,9 +492,19 @@ it("keeps inbox rows on clear failure and ignores an older refresh after a succe
     ? init?.method === "POST" ? Promise.resolve(Response.json({ ok: true, dismissedThrough: "2026-10-02T00:00:00.000Z" })) : new Promise(resolve => { old = resolve; }) : normal(url, init));
   const refresh = vi.mocked(document.addEventListener).mock.calls.find(call => call[0] === "visibilitychange")![1] as () => void;
   refresh();
-  await click(find("Clear inbox"), true);
+  await click(find("Clear inbox"), true); await confirm();
   old(Response.json({ activity })); await settle();
   expect(text(find("Inbox"))).toContain("No recent activity."); expect(text()).not.toContain("Inbox could not be cleared");
+});
+it("does not clear the inbox or connect a public repository when the confirmation is cancelled", async () => {
+  await click(find("Open Inbox"));
+  await click(find("Clear inbox"), true);
+  expect(dialog()!.props.danger).toBe(true);
+  expect(dialog()!.props.body).toContain("cannot be undone");
+  dialog()!.props.onCancel(); await settle();
+  expect(dialog()).toBeUndefined();
+  expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/dashboard/activity" && init?.method === "POST")).toBe(false);
+  expect(text(find("Inbox"))).toContain("PR #2");
 });
 it("closes inbox immediately and exposes report loading, success and unavailable states", async () => {
   activity = [{ ...activity[0], kind: "report_ready", reportId: report.id }];

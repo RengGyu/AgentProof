@@ -1,9 +1,15 @@
+/* Row problem report: the shared tokens; one primary action, native radios in 44px rows. */
 .report-row-feedback { margin-top: 4px; font-size: var(--fs-16); line-height: 1.5; }
-.report-row-feedback > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--fs-14); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.report-row-feedback > summary { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--c-muted); font-size: var(--fs-14); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .report-row-feedback fieldset { margin: 4px 0 12px; padding: 0; border: 0; }
-.report-row-feedback legend { padding: 0; font-weight: 600; }
-.report-row-feedback-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.report-row-feedback-choice input { flex: none; width: 18px; height: 18px; margin: 0; }
-.report-row-feedback textarea { display: block; box-sizing: border-box; width: 100%; max-width: 560px; min-height: 88px; margin-top: 4px; padding: 8px; font: inherit; font-size: var(--fs-16); }
-.report-row-feedback button { min-height: 44px; margin-top: 12px; padding: 8px 16px; font: inherit; font-size: var(--fs-14); cursor: pointer; }
-.report-row-feedback button:disabled { cursor: default; opacity: .5; }
+.report-row-feedback legend { padding: 0; font-size: var(--fs-14); font-weight: 600; }
+.report-row-feedback-choice { display: flex; align-items: center; gap: 12px; min-height: var(--tap); font-size: var(--fs-16); cursor: pointer; }
+.report-row-feedback-choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--c-ink); cursor: pointer; }
+.report-row-feedback fieldset > label:not(.report-row-feedback-choice) { display: block; margin-top: 12px; font-size: var(--fs-14); font-weight: 600; }
+.report-row-feedback textarea { display: block; box-sizing: border-box; width: 100%; max-width: 560px; min-height: 88px; margin-top: 4px; padding: 8px 12px; border: 1px solid var(--c-control); border-radius: var(--radius); background: var(--c-surface); color: var(--c-ink); font: inherit; font-size: var(--fs-16); font-weight: 400; line-height: 1.5; resize: vertical; }
+.report-row-feedback :is(input, textarea, button):focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.report-row-feedback button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); margin-top: 12px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--c-action); color: #fff; font: inherit; font-size: var(--fs-14); font-weight: 600; cursor: pointer; }
+.report-row-feedback button:hover:not(:disabled) { background: var(--c-action-hover); }
+.report-row-feedback button:disabled { cursor: not-allowed; opacity: .45; }
+.report-row-feedback [role="alert"]:not(:empty) { color: var(--c-fail); font-size: var(--fs-14); }
+.report-row-feedback [role="status"]:not(:empty) { color: var(--c-ok); font-size: var(--fs-14); }

@@ -25,6 +25,18 @@ export interface DashboardActivityEvent {
   };
 }
 
+/** The stored state stays English (it also picks the icon and tone); the reader sees it in the app language. */
+const ACTIVITY_STATE_KO: Readonly<Record<DashboardActivityEvent["state"], string>> = {
+  "Analysis ready": "분석 완료",
+  "Report stale": "이전 결과",
+  "Analysis pending": "분석 대기 중",
+  "Needs attention": "확인 필요",
+  "Analysis completed": "분석 끝남"
+};
+export function activityStateLabel(state: DashboardActivityEvent["state"], language?: string): string {
+  return language === "ko" ? ACTIVITY_STATE_KO[state] ?? state : state;
+}
+
 export function buildDashboardActivity(input: {
   reports: DashboardSavedReport[];
   jobs: TenantAnalysisJobSummary[];

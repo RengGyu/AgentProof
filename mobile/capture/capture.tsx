@@ -8,6 +8,7 @@ import * as MobileAppModule from '../src/MobileApp';
 import { PublicGitHubDashboard } from '../../src/components/PublicGitHubDashboard';
 import { WorkspaceSignIn } from '../../src/components/WorkspaceSignIn';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
+import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 import { getStoreReviewSample } from '../../src/lib/store-review-demo';
 import type { WorkspaceClient } from '../../src/lib/workspace-client';
 import '../../src/app/globals.css';
@@ -74,6 +75,11 @@ const runtime: WorkspaceClient = {
         const items = q.get('repositoryId') ? saved.filter(item => item.repositoryId === repositoryId) : saved;
         return json(q.get('scope') === 'history' ? { reports: items, hasMore: false, jobs: [] } : { reports: items });
       }
+      // Add repositories: one installation with a public and a private repository (nothing is connected).
+      case '/api/github/onboarding/callback':
+        if (params.get('onboarding') === 'error') throw new TypeError('capture: setup unavailable');
+        return json({ next: 'select_repository', installationId: 7 });
+      case '/api/github/onboarding/repositories': return json({ repositories: [{ id: 201, fullName: 'sample-org/docs-site', private: false }, { id: 202, fullName: 'sample-org/payments-api', private: true }] });
       case '/api/tenants/repositories': { const body = JSON.parse(String(init.body ?? '{}')); const repo = repositories.find(r => r.repositoryId === body.repositoryId) ?? repositories[0]; Object.assign(repo, body.settings ?? {}); return json({ repository: repo }); }
       default: return json({ error: 'capture_mock_unavailable' }, 404);
     }
@@ -91,9 +97,14 @@ function PushSetting() {
   </label>;
 }
 
-const screen = new URLSearchParams(location.search).get('screen') ?? 'dashboard';
+const params = new URLSearchParams(location.search);
+const screen = params.get('screen') ?? 'dashboard';
+// ?lang=ko: the app language chosen on this device (the dashboard and signed-out screens read it after mount).
+if (params.get('lang') === 'ko' || params.get('lang') === 'en') localStorage.setItem('agentproof.app.report-language.v1', params.get('lang')!);
 const view = screen === 'welcome'
-  ? <div className="native-shell"><WorkspaceSignIn language="en" message="" onSignIn={async () => undefined} onPrivacy={() => undefined} publicOrigin={ORIGIN} /></div>
+  ? <div className="native-shell"><WorkspaceSignIn language={params.get('lang') === 'ko' ? 'ko' : 'en'} message="" onSignIn={async () => undefined} onPrivacy={() => undefined} publicOrigin={ORIGIN} /></div>
+  : screen === 'deletion'
+    ? <main className="account-deletion-page"><a className="account-deletion-home" href="#">DiffEvidence</a><AccountDeletionPanel request={async () => ({ status: 'ready' })} signIn={async () => undefined} /></main>
   : screen === 'privacy'
     ? <div className="native-shell"><PrivacyPolicy publicOrigin={ORIGIN} publicUrls={{ privacy: `${ORIGIN}/privacy`, deletion: `${ORIGIN}/account/delete` }} language="en" onLanguage={() => undefined} onBack={() => undefined} /></div>
     : <div className="native-shell"><PublicGitHubDashboard runtime={runtime} deviceSettings={<PushSetting />} /></div>;

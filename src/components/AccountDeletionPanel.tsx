@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import "./AccountDeletionPanel.css";
+import { onAppLanguageChange, readAppLanguage, type AppLanguage } from "@/lib/app-language";
 
 export type DeletionStatus = "ready" | "pending" | "completed" | "unauthorized" | "shared_workspace" | "unavailable";
 export type DeletionResult = { status: DeletionStatus };
@@ -39,12 +40,20 @@ const COPY = {
   }
 } as const;
 
-export default function AccountDeletionPanel({ request, signIn, onCompleted, language = "en" }: {
+export default function AccountDeletionPanel({ request, signIn, onCompleted, language: languageProp }: {
   request: (remove: boolean) => Promise<DeletionResult>;
   signIn: () => Promise<void>;
   onCompleted?: () => void;
+  /** Omitted: the app-wide language chosen on this device (read after mount, so server and first render agree). */
   language?: "en" | "ko";
 }) {
+  const [deviceLanguage, setDeviceLanguage] = useState<AppLanguage>("en");
+  useEffect(() => {
+    if (languageProp) return;
+    setDeviceLanguage(readAppLanguage());
+    return onAppLanguageChange(setDeviceLanguage);
+  }, [languageProp]);
+  const language = languageProp ?? deviceLanguage;
   const t = COPY[language === "ko" ? "ko" : "en"];
   const [status, setStatus] = useState<DeletionStatus>();
   const [confirmation, setConfirmation] = useState("");
@@ -83,10 +92,10 @@ export default function AccountDeletionPanel({ request, signIn, onCompleted, lan
       {error && <p role="alert">{error}</p>}
     </div>
     {status === "ready" && <form onSubmit={event => { event.preventDefault(); if (confirmation === "DELETE") void run(true); }}>
-      <label>{t.confirm}<input aria-label="Type DELETE to confirm" value={confirmation} autoComplete="off" onChange={event => setConfirmation(event.target.value)} /></label>
-      <button type="submit" disabled={busy || confirmation !== "DELETE"}>{busy ? t.deleting : t.delete}</button>
+      <label>{t.confirm}<input value={confirmation} autoComplete="off" onChange={event => setConfirmation(event.target.value)} /></label>
+      <button type="submit" className="is-danger" disabled={busy || confirmation !== "DELETE"}>{busy ? t.deleting : t.delete}</button>
     </form>}
-    {status === "pending" && <button disabled={busy} onClick={() => void run(true)}>{busy ? t.retrying : t.retry}</button>}
+    {status === "pending" && <button className="is-danger" disabled={busy} onClick={() => void run(true)}>{busy ? t.retrying : t.retry}</button>}
     {status === "unavailable" && <button disabled={busy} onClick={() => void run(false)}>{t.checkAgain}</button>}
     {status === "unauthorized" && <button disabled={busy} onClick={() => { setBusy(true); void signIn().catch(() => setError(t.signInFailed)).finally(() => setBusy(false)); }}>{t.continue}</button>}
   </section>;

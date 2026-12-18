@@ -685,8 +685,9 @@ it('uses the existing repository language for the active check and unlocks after
   expect(text()).toContain('결과 확인 중…'); expect(action('Regenerate report for PR #7').props.disabled).toBe(true);
   fail(new TypeError('private-canary')); await settle();
   expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
-  expect(text()).toContain('저장된 보고서 확인'); expect(text()).toContain(networkMessage);
-  expect(text()).not.toContain('private-canary');
+  // The failure message follows the app language too.
+  expect(text()).toContain('저장된 보고서 확인'); expect(text()).toContain('응답을 받지 못했습니다. 서버 완료 여부를 알 수 없습니다.');
+  expect(text()).not.toContain(networkMessage); expect(text()).not.toContain('private-canary');
 });
 
 it('aborts a pending history check on repository change and ignores its late result', async () => {
