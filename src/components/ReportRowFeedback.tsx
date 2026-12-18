@@ -3,6 +3,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import "./ReportRowFeedback.css";
 import type { PurposeReview } from "@/lib/purpose-contract";
 import type { WorkspaceClient } from "@/lib/workspace-client";
+import { useAppLanguage } from "./AppLanguageText";
 import { REPORT_FEEDBACK_CATEGORIES, REPORT_FEEDBACK_MEMO_LIMIT, sendReportFeedback, shownReportVerdict, type ReportFeedbackCategory, type ReportFeedbackResult } from "@/lib/report-feedback";
 
 const copy = {
@@ -22,7 +23,9 @@ const copy = {
 
 /** One saved report row. Render it only for a stored report opened by its own workspace member. */
 export function ReportRowFeedback({ reportId, clause, locale, runtime }: { reportId: string; clause: PurposeReview["clauses"][number]; locale?: string; runtime: Pick<WorkspaceClient, "request"> }) {
+  // The form is part of the report row (report language); the send result is an app message (app language).
   const t = locale === "ko" ? copy.ko : copy.en;
+  const appLanguage = useAppLanguage(), result = appLanguage === "ko" ? copy.ko : copy.en;
   const name = useId();
   const [category, setCategory] = useState<ReportFeedbackCategory | null>(null);
   const [memo, setMemo] = useState("");
@@ -48,6 +51,6 @@ export function ReportRowFeedback({ reportId, clause, locale, runtime }: { repor
       <p>{t.notice}</p>
       <button type="submit" disabled={!category || state === "sending"}>{state === "sending" ? t.sending : t.send}</button>
     </form>}
-    <p role={state === "failed" || state === "limited" || state === "unavailable" ? "alert" : "status"}>{state === "saved" || state === "limited" || state === "unavailable" || state === "failed" ? t[state] : ""}</p>
+    <p role={state === "failed" || state === "limited" || state === "unavailable" ? "alert" : "status"} lang={state !== "idle" && state !== "sending" && appLanguage !== (locale === "ko" ? "ko" : "en") ? appLanguage : undefined}>{state === "saved" || state === "limited" || state === "unavailable" || state === "failed" ? result[state] : ""}</p>
   </details>;
 }

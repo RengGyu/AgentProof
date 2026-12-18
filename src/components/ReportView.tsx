@@ -30,6 +30,8 @@ import type { CheckStatus, PriorityLevel, RequirementStatus, VerificationReport 
 import { deriveRequirementPresentationV2, isVerificationReportV2 } from "@/lib/requirement-presentation-v2";
 import { PrEvidenceReview } from "@/components/PrEvidenceReview";
 import {reportCopy} from "./report-copy";
+import { reportDerivedText, reportViewCopy, type ReportViewCopy } from "./report-view-copy";
+import { reportDisplayLanguage } from "@/lib/report-display-language";
 import { ReportTopSummary } from "@/components/ReportTopSummary";
 
 interface ReportViewProps {
@@ -38,7 +40,10 @@ interface ReportViewProps {
 }
 
 export function ReportView({ report, mode = "full" }: ReportViewProps) {
-  const t = reportCopy(isVerificationReportV2(report)?report.purposeReview?.locale:undefined);
+  // Every label inside the report follows the report's own language, never the app setting.
+  const language = reportDisplayLanguage(report);
+  const t = reportCopy(language);
+  const v = reportViewCopy(language);
   const isSummaryMode = mode === "summary";
   const markdown = useMemo(() => reportToMarkdown(report), [report]);
   const githubComment = useMemo(() => reportToGitHubComment(report), [report]);
@@ -88,9 +93,9 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
   }, [report.requirements]);
   const verificationAnswer = useMemo(
     () => isVerificationReportV2(report)
-      ? getStrictVerificationAnswer([...requirementPresentationById.values()])
-      : getVerificationAnswer(report.summary.priority, report.summary.evidenceCoverage, report.testing.ciStatus),
-    [report, report.summary.evidenceCoverage, report.summary.priority, report.testing.ciStatus, requirementPresentationById]
+      ? getStrictVerificationAnswer([...requirementPresentationById.values()], v)
+      : getVerificationAnswer(report.summary.priority, report.summary.evidenceCoverage, report.testing.ciStatus, v),
+    [report, report.summary.evidenceCoverage, report.summary.priority, report.testing.ciStatus, requirementPresentationById, v]
   );
   const firstPriorityFiles = useMemo(
     () =>
@@ -100,19 +105,19 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
     [report.reviewPriority]
   );
   const missingProofSummary = useMemo(
-    () => getMissingProofSummary(report, requirementStats),
-    [report, requirementStats]
+    () => getMissingProofSummary(report, requirementStats, v),
+    [report, requirementStats, v]
   );
   const repromptLead = useMemo(
-    () => getRepromptLead(report.reprompt.prompt, isSummaryMode),
-    [isSummaryMode, report.reprompt.prompt]
+    () => getRepromptLead(report.reprompt.prompt, isSummaryMode, v),
+    [isSummaryMode, report.reprompt.prompt, v]
   );
-  const uncertaintyLine = useMemo(() => getUncertaintyLine(report, isSummaryMode), [isSummaryMode, report]);
+  const uncertaintyLine = useMemo(() => getUncertaintyLine(report, isSummaryMode, v), [isSummaryMode, report, v]);
   const visibleLimitations = useMemo(
     () => [...new Set((ordinaryPrReview?.mode === "change_summary"
       ? report.limitations.filter((item) => !isPurposeOnlyLimitation(item))
-      : report.limitations).map(presentEvidenceLimitation))],
-    [ordinaryPrReview?.mode, report.limitations]
+      : report.limitations).map((item) => reportDerivedText(presentEvidenceLimitation(item), language)))],
+    [language, ordinaryPrReview?.mode, report.limitations]
   );
 
   async function copyText(text: string, action: "report" | "comment" | "reprompt") {
@@ -151,24 +156,22 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
   }
 
   return (
-    <section className="report">
+    <section className="report" lang={language === "ko" ? "ko" : undefined}>
       <div className="panel summary-card decision-card">
         <div className="summary-head">
           <div className="summary-title">
-            <p className="eyebrow">Verification report</p>
+            <p className="eyebrow">{v.verificationReport}</p>
             <h1>{report.source.title}</h1>
-            <p>{ordinaryPrReview ? (ordinaryPrReview.mode === "change_summary" ? "Review the collected code, test, and execution evidence." : "Trace each stated objective to code, tests, and execution evidence.") : report.summary.oneLine}</p>
+            <p>{ordinaryPrReview ? (ordinaryPrReview.mode === "change_summary" ? v.changeSummaryLead : v.objectivesLead) : report.summary.oneLine}</p>
           </div>
-          <PriorityChip priority={report.summary.priority} />
+          <PriorityChip priority={report.summary.priority} v={v} />
         </div>
 
         <ReportTopSummary report={report} review={ordinaryPrReview ?? undefined} executionItems={executionEvidence} />
         {isSummaryMode ? (
           <div className="notice summary-mode-notice">
             <AlertCircle size={15} />
-            <span>
-              Summary-only view: raw evidence, patch/log excerpts, agent claims, evidence references, and re-prompt text are omitted.
-            </span>
+            <span>{v.summaryOnlyNotice}</span>
           </div>
         ) : null}
 
@@ -176,26 +179,26 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <div className="decision-copy">
             <span>
               <ShieldAlert size={15} />
-              Evidence answer
+              {v.evidenceAnswer}
             </span>
             <strong>{verificationAnswer.title}</strong>
             <p>{verificationAnswer.body}</p>
           </div>
           <div className="risk-strip">
-            <span className="risk-strip-title">Inspect first</span>
+            <span className="risk-strip-title">{v.inspectFirst}</span>
             <ul>
               {report.summary.topRisks.slice(0, 2).map((risk) => (
                 <li key={risk}>{risk}</li>
               ))}
               {firstPriorityFiles.map((item) => (
-                <li key={`${item.path}-${item.priority}`}>{formatPriorityLabel(item.priority)}: {item.path}</li>
+                <li key={`${item.path}-${item.priority}`}>{formatPriorityLabel(item.priority, v)}: {item.path}</li>
               ))}
             </ul>
           </div>
         </div>
 
         {ordinaryPrAssessment ? (
-          <div className="notice" aria-label="Ordinary PR evidence assessment">
+          <div className="notice" aria-label={v.ordinaryAssessment}>
             <ShieldAlert size={15} />
             <span>
               <strong>{ordinaryPrAssessment.heading}:</strong> {ordinaryPrAssessment.conclusionLabel}. {ordinaryPrAssessment.sourceLabel}. {ordinaryPrAssessment.countsLabel}
@@ -204,17 +207,17 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           </div>
         ) : null}
 
-        <div className="reviewer-brief" aria-label="30-second reviewer card">
+        <div className="reviewer-brief" aria-label={v.reviewerCard}>
           <div className="reviewer-brief-item">
-            <span>Top risk</span>
+            <span>{v.topRisk}</span>
             <strong>{report.summary.topRisks[0] ?? verificationAnswer.title}</strong>
           </div>
           <div className="reviewer-brief-item">
-            <span>Missing proof</span>
+            <span>{v.missingProof}</span>
             <strong>{missingProofSummary}</strong>
           </div>
           <div className="reviewer-brief-item">
-            <span>First files</span>
+            <span>{v.firstFiles}</span>
             {firstPriorityFiles.length > 0 ? (
               <ul>
                 {firstPriorityFiles.map((item) => (
@@ -222,20 +225,20 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                 ))}
               </ul>
             ) : (
-              <strong>No concrete file path flagged.</strong>
+              <strong>{v.noFileFlagged}</strong>
             )}
           </div>
           <div className="reviewer-brief-item">
-            <span>Test/build</span>
-            <strong className={statusClass(report.testing.ciStatus)}>{formatStatus(report.testing.ciStatus)}</strong>
+            <span>{v.testBuild}</span>
+            <strong className={statusClass(report.testing.ciStatus)}>{formatStatus(report.testing.ciStatus, v)}</strong>
           </div>
           <div className="reviewer-brief-item">
-            <span>Ask agent next</span>
+            <span>{v.askAgentNext}</span>
             <strong>{repromptLead}</strong>
             {!isSummaryMode ? (
               <button className="button compact brief-copy" onClick={() => copyText(report.reprompt.prompt, "reprompt")}>
                 {copiedAction === "reprompt" ? <CheckCircle2 size={15} /> : <Bot size={15} />}
-                {copiedAction === "reprompt" ? "Copied" : "Copy"}
+                {copiedAction === "reprompt" ? v.copied : v.copy}
               </button>
             ) : null}
           </div>
@@ -248,23 +251,23 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
 
         <div className="metric-grid">
           <Metric
-            label="Requirements"
+            label={v.metricRequirements}
             value={`${requirementStats.met}/${report.requirements.length}`}
             icon={<ListChecks size={17} />}
           />
-          <Metric label="Coverage" value={`${report.summary.evidenceCoverage}%`} icon={<Gauge size={17} />} />
+          <Metric label={v.metricCoverage} value={`${report.summary.evidenceCoverage}%`} icon={<Gauge size={17} />} />
           <Metric
-            label="Test/Build"
-            value={formatStatus(report.testing.ciStatus)}
+            label={v.metricTestBuild}
+            value={formatStatus(report.testing.ciStatus, v)}
             icon={<GitCommitVertical size={17} />}
             tone={statusClass(report.testing.ciStatus)}
           />
-          <Metric label="Missing Tests" value={String(report.testing.missingTests.length)} icon={<TestTube2 size={17} />} />
-          <Metric label="Proof Gaps" value={String(report.proofGraph.summary.gapCount)} icon={<ShieldAlert size={17} />} />
+          <Metric label={v.metricMissingTests} value={String(report.testing.missingTests.length)} icon={<TestTube2 size={17} />} />
+          <Metric label={v.metricProofGaps} value={String(report.proofGraph.summary.gapCount)} icon={<ShieldAlert size={17} />} />
         </div></> : null}
 
-      {isVerificationReportV2(report) && report.ordinaryDocumentationSummary ? <details className="pr-evidence-context" aria-label="Scoped documentation evidence"><summary>Documentation evidence</summary><ul>{presentOrdinaryDocumentationSummary(report.ordinaryDocumentationSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
-      {isVerificationReportV2(report) && report.ordinaryStaticSummary ? <details className="pr-evidence-context" aria-label="Scoped static evidence"><summary>Static evidence</summary><ul>{presentOrdinaryStaticSummary(report.ordinaryStaticSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
+      {isVerificationReportV2(report) && report.ordinaryDocumentationSummary ? <details className="pr-evidence-context" aria-label={v.scopedDocumentation}><summary>{v.documentationEvidence}</summary><ul>{presentOrdinaryDocumentationSummary(report.ordinaryDocumentationSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
+      {isVerificationReportV2(report) && report.ordinaryStaticSummary ? <details className="pr-evidence-context" aria-label={v.scopedStatic}><summary>{v.staticEvidence}</summary><ul>{presentOrdinaryStaticSummary(report.ordinaryStaticSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
 
         <div className="action-dock">
           <div className="action-dock-copy">
@@ -300,28 +303,28 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
 
       <div className="report-body">
         <div className="stack report-main">
-          {ordinaryPrReview ? <div className="card section-card"><PrEvidenceReview review={ordinaryPrReview} leadInSummary /></div> : <div className="card section-card">
+          {ordinaryPrReview ? <div className="card section-card"><PrEvidenceReview review={ordinaryPrReview} leadInSummary language={language} /></div> : <div className="card section-card">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Coverage</p>
-                <h2>Requirement Evidence</h2>
+                <p className="eyebrow">{v.coverageEyebrow}</p>
+                <h2>{v.requirementEvidence}</h2>
               </div>
               <span className="muted small">
-                {requirementStats.partial + requirementStats.missing + requirementStats.unclear} need verification
+                {v.needVerification(requirementStats.partial + requirementStats.missing + requirementStats.unclear)}
               </span>
             </div>
             {report.requirements.map((requirement) => {
               const presentation = requirementPresentationById.get(requirement.requirementId);
               return <div className="requirement" key={requirement.requirementId}>
                 <div className="requirement-status">
-                  <StatusChip status={presentation?.outcome ?? requirement.status} />
-                  <span>{Math.round(requirement.confidence * 100)}% confidence</span>
+                  <StatusChip status={presentation?.outcome ?? requirement.status} v={v} />
+                  <span>{v.confidence(Math.round(requirement.confidence * 100))}</span>
                 </div>
                 <div className="requirement-body">
                   <p>{requirement.requirementText}</p>
-                  {presentation ? <p className="muted small requirement-note"><span>Outcome:</span> {presentation.outcomeLabel}<br /><span>Outcome basis:</span> {presentation.outcomeBasis}<br /><span>Observed evidence:</span> {presentation.observationLabel}</p> : null}
+                  {presentation ? <p className="muted small requirement-note"><span>{v.outcome}</span> {presentation.outcomeLabel}<br /><span>{v.outcomeBasis}</span> {presentation.outcomeBasis}<br /><span>{v.observedEvidence}</span> {presentation.observationLabel}</p> : null}
                   <p className="muted small requirement-note">
-                    <span>Evidence note:</span> {requirement.reviewerNote}
+                    <span>{v.evidenceNote}</span> {requirement.reviewerNote}
                   </p>
                   {requirement.gaps.length > 0 ? (
                     <ul className="plain-list">
@@ -331,12 +334,13 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                     </ul>
                   ) : null}
                   {!isSummaryMode && requirement.evidenceRefs.length > 0 ? (
-                    <EvidenceRefDetails refs={requirement.evidenceRefs} evidenceById={evidenceById} />
+                    <EvidenceRefDetails refs={requirement.evidenceRefs} evidenceById={evidenceById} v={v} />
                   ) : null}
                   <ProofNodeDetails
                     node={proofNodeByRequirement.get(requirement.requirementId)}
                     evidenceById={evidenceById}
                     isSummaryMode={isSummaryMode}
+                    v={v}
                   />
                 </div>
               </div>;
@@ -346,8 +350,8 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <div className="card section-card">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Human verification</p>
-                <h2>Verification Priority</h2>
+                <p className="eyebrow">{v.humanVerification}</p>
+                <h2>{v.verificationPriority}</h2>
               </div>
             </div>
             <ul className="plain-list">
@@ -355,14 +359,14 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                 report.reviewPriority.map((item) => (
                   <li key={`${item.path}-${item.reason}`}>
                     <span className={`evidence-label priority-${item.priority}`}>
-                      {formatPriorityLabel(item.priority)} - {formatReviewPriorityPath(item.path)}
+                      {formatPriorityLabel(item.priority, v)} - {formatReviewPriorityPath(item.path, v)}
                     </span>
                     {item.reason}
-                    {!isSummaryMode ? <EvidenceRefDetails refs={item.evidenceRefs} evidenceById={evidenceById} /> : null}
+                    {!isSummaryMode ? <EvidenceRefDetails refs={item.evidenceRefs} evidenceById={evidenceById} v={v} /> : null}
                   </li>
                 ))
               ) : (
-                <li>No priority files detected from available evidence.</li>
+                <li>{v.noPriorityFiles}</li>
               )}
             </ul>
           </div>
@@ -372,26 +376,26 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
               <summary>
                 <span>
                   <FileText size={15} />
-                  Agent Claims
+                  {v.agentClaims}
                 </span>
-                <small>{report.claims.length} extracted</small>
+                <small>{v.extracted(report.claims.length)}</small>
               </summary>
               {report.claims.length > 0 ? (
                 <ul className="plain-list">
                   {report.claims.map((claim) => (
                     <li key={claim.id}>
                       <span className={claim.supported ? "evidence-label status-met" : "evidence-label status-unclear"}>
-                        {claim.supported ? "SUPPORTED" : "UNPROVEN"} - {claim.id}
+                        {claim.supported ? v.supported : v.unproven} - {claim.id}
                       </span>
                       {claim.text}
                       {claim.evidenceRefs.length > 0 ? (
-                        <span className="muted small"> Evidence: {claim.evidenceRefs.join(", ")}</span>
+                        <span className="muted small"> {v.claimEvidence} {claim.evidenceRefs.join(", ")}</span>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="muted small">No explicit implementation claims were found in the PR description.</p>
+                <p className="muted small">{v.noClaims}</p>
               )}
             </details>
           ) : null}
@@ -401,9 +405,9 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
               <summary>
                 <span>
                   <ClipboardList size={15} />
-                  Evidence Index
+                  {v.evidenceIndex}
                 </span>
-                <small>{report.evidenceIndex.length} items</small>
+                <small>{v.items(report.evidenceIndex.length)}</small>
               </summary>
               <ul className="evidence-list">
                 {report.evidenceIndex.slice(0, 12).map((item) => (
@@ -423,8 +427,8 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <div className="card section-card">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Risk</p>
-                <h2>Risks & Scope</h2>
+                <p className="eyebrow">{v.riskEyebrow}</p>
+                <h2>{v.risksAndScope}</h2>
               </div>
             </div>
             <ul className="plain-list">
@@ -440,14 +444,14 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                   </li>
                 ))
               ) : (
-                <li>No out-of-scope file cluster found from available evidence.</li>
+                <li>{v.noOutOfScope}</li>
               )}
             </ul>
             {!isSummaryMode && report.scope.evidenceRefs && report.scope.evidenceRefs.length > 0 ? (
               report.scope.provenance && report.scope.provenance.length > 0 ? (
-                <FindingProvenanceDetails provenance={report.scope.provenance} />
+                <FindingProvenanceDetails provenance={report.scope.provenance} v={v} />
               ) : (
-                <EvidenceRefDetails refs={report.scope.evidenceRefs} evidenceById={evidenceById} />
+                <EvidenceRefDetails refs={report.scope.evidenceRefs} evidenceById={evidenceById} v={v} />
               )
             ) : null}
           </div>
@@ -455,14 +459,14 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <div className="card section-card">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Execution</p>
-                <h2>Testing Evidence</h2>
+                <p className="eyebrow">{v.executionEyebrow}</p>
+                <h2>{v.testingEvidence}</h2>
               </div>
             </div>
             <ul className="plain-list">
-              <li>Test/build: {formatStatus(report.testing.ciStatus)}</li>
-              <li>Lint: {formatStatus(report.testing.lintStatus)}</li>
-              <li>Typecheck: {formatStatus(report.testing.typecheckStatus)}</li>
+              <li>{v.testBuild}: {formatStatus(report.testing.ciStatus, v)}</li>
+              <li>{v.lint}: {formatStatus(report.testing.lintStatus, v)}</li>
+              <li>{v.typecheck}: {formatStatus(report.testing.typecheckStatus, v)}</li>
               {report.testing.missingTests.length > 0 ? (
                 report.testing.missingTests.map((item) => (
                   <li key={item.path}>
@@ -470,15 +474,15 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                     {item.why}
                     {!isSummaryMode ? (
                       item.provenance && item.provenance.length > 0 ? (
-                        <FindingProvenanceDetails provenance={item.provenance} />
+                        <FindingProvenanceDetails provenance={item.provenance} v={v} />
                       ) : (
-                        <EvidenceRefDetails refs={item.evidenceRefs} evidenceById={evidenceById} />
+                        <EvidenceRefDetails refs={item.evidenceRefs} evidenceById={evidenceById} v={v} />
                       )
                     ) : null}
                   </li>
                 ))
               ) : (
-                <li>No missing test evidence detected.</li>
+                <li>{v.noMissingTests}</li>
               )}
             </ul>
           </div>
@@ -488,25 +492,25 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
               <summary>
                 <span>
                   <GitCommitVertical size={15} />
-                  Execution Evidence
+                  {v.executionEvidence}
                 </span>
-                <small>{executionEvidence.length} items</small>
+                <small>{v.items(executionEvidence.length)}</small>
               </summary>
               {executionEvidence.length > 0 ? (
                 <ul className="evidence-list">
                   {executionEvidence.map((item) => (
                     <li key={item.id}>
                       <span className={`evidence-label status-${item.status}`}>
-                        {item.status.toUpperCase()} - {item.id} - {item.kind} - {item.locator ?? item.label} -{" "}
+                        {language === "ko" ? v.checkStatus[item.status] ?? item.status : item.status.toUpperCase()} - {item.id} - {item.kind} - {item.locator ?? item.label} -{" "}
                         {Math.round(item.confidence * 100)}%
                       </span>
                       {item.displaySummary}
-                      <FailureLocationLine locations={item.failureLocations} />
+                      <FailureLocationLine locations={item.failureLocations} v={v} />
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="muted small">No test/build check or log evidence was available.</p>
+                <p className="muted small">{v.noExecutionEvidence}</p>
               )}
             </details>
           ) : null}
@@ -515,12 +519,12 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
             <div className="card section-card">
               <div className="card-title-row">
                 <div>
-                  <p className="eyebrow">Next agent task</p>
-                  <h2>Agent Re-prompt</h2>
+                  <p className="eyebrow">{v.nextAgentTask}</p>
+                  <h2>{v.agentReprompt}</h2>
                 </div>
                 <button className="button compact" onClick={() => copyText(report.reprompt.prompt, "reprompt")}>
                   {copiedAction === "reprompt" ? <CheckCircle2 size={15} /> : <Bot size={15} />}
-                  {copiedAction === "reprompt" ? "Copied" : "Copy"}
+                  {copiedAction === "reprompt" ? v.copied : v.copy}
                 </button>
               </div>
               <pre className="reprompt">{presentEvidenceText(report.reprompt.prompt)}</pre>
@@ -530,8 +534,8 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <div className="card section-card">
             <div className="section-heading">
               <div>
-                <p className="eyebrow">Boundary</p>
-                <h2>Limitations</h2>
+                <p className="eyebrow">{v.boundaryEyebrow}</p>
+                <h2>{v.limitations}</h2>
               </div>
             </div>
             {visibleLimitations.length > 0 ? (
@@ -541,7 +545,7 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
                 ))}
               </ul>
             ) : (
-              <p className="muted small">No major data limitations detected.</p>
+              <p className="muted small">{v.noLimitations}</p>
             )}
           </div>
         </aside>
@@ -569,12 +573,12 @@ function Metric({
   );
 }
 
-function PriorityChip({ priority }: { priority: PriorityLevel }) {
-  return <span className={`priority-chip priority-${priority}`}>{formatPriorityLabel(priority)}</span>;
+function PriorityChip({ priority, v }: { priority: PriorityLevel; v: ReportViewCopy }) {
+  return <span className={`priority-chip priority-${priority}`}>{formatPriorityLabel(priority, v)}</span>;
 }
 
-function StatusChip({ status }: { status: RequirementStatus }) {
-  const label = status === "met" ? "Evidence linked" : status === "partial" ? "Evidence to review" : status === "missing" ? "Evidence gap" : "No verified outcome";
+function StatusChip({ status, v }: { status: RequirementStatus; v: ReportViewCopy }) {
+  const label = v.requirementStatus[status] ?? v.requirementStatus.unclear;
   return (
     <span className={`priority-chip status-${status}`}>
       <ClipboardList size={14} />
@@ -585,38 +589,42 @@ function StatusChip({ status }: { status: RequirementStatus }) {
 
 function EvidenceRefDetails({
   refs,
-  evidenceById
+  evidenceById,
+  v
 }: {
   refs?: string[];
   evidenceById: Map<string, VerificationReport["evidenceIndex"][number]>;
+  v: ReportViewCopy;
 }) {
   if (!refs || refs.length === 0) return null;
 
   return (
     <details className="evidence-details">
-      <summary>Cited evidence ({refs.length})</summary>
-      <EvidenceRefs refs={refs} evidenceById={evidenceById} compact />
+      <summary>{v.citedEvidenceCount(refs.length)}</summary>
+      <EvidenceRefs refs={refs} evidenceById={evidenceById} compact v={v} />
     </details>
   );
 }
 
 function FindingProvenanceDetails({
-  provenance
+  provenance,
+  v
 }: {
   provenance?: VerificationReport["testing"]["missingTests"][number]["provenance"] | VerificationReport["scope"]["provenance"];
+  v: ReportViewCopy;
 }) {
   if (!provenance || provenance.length === 0) return null;
 
   return (
     <details className="evidence-details">
-      <summary>Finding provenance ({provenance.length})</summary>
+      <summary>{v.findingProvenance(provenance.length)}</summary>
       <div className="evidence-ref-block">
-        <span className="evidence-label">Resolved source evidence</span>
+        <span className="evidence-label">{v.resolvedSource}</span>
         <ul className="evidence-list compact-list">
           {provenance.map((item) => (
             <li key={`${item.evidenceRef}-${item.locator ?? item.sourceType}`}>
               <span className="evidence-label">
-                {item.evidenceRef} - {item.sourceType} - {item.locator ?? "location not recorded"} - {Math.round(item.confidence * 100)}%
+                {item.evidenceRef} - {item.sourceType} - {item.locator ?? v.locationNotRecorded} - {Math.round(item.confidence * 100)}%
               </span>
               {item.evidenceText}
             </li>
@@ -630,17 +638,19 @@ function FindingProvenanceDetails({
 function EvidenceRefs({
   refs,
   evidenceById,
-  compact = false
+  compact = false,
+  v
 }: {
   refs?: string[];
   evidenceById: Map<string, VerificationReport["evidenceIndex"][number]>;
   compact?: boolean;
+  v: ReportViewCopy;
 }) {
   if (!refs || refs.length === 0) return null;
 
   return (
     <div className="evidence-ref-block">
-      <span className="evidence-label">Cited evidence</span>
+      <span className="evidence-label">{v.citedEvidence}</span>
       <ul className={`evidence-list${compact ? " compact-list" : ""}`}>
         {refs.map((ref) => {
           const evidence = evidenceById.get(ref);
@@ -653,7 +663,7 @@ function EvidenceRefs({
                   ? ` - ${evidence.kind} - ${evidence.locator ?? evidence.label} - ${Math.round(evidence.confidence * 100)}%`
                   : ""}
               </span>
-              {evidence ? presentEvidenceText(evidence.summary) : "Evidence item was not found in this report."}
+              {evidence ? presentEvidenceText(evidence.summary) : v.evidenceNotFound}
             </li>
           );
         })}
@@ -665,11 +675,13 @@ function EvidenceRefs({
 function ProofNodeDetails({
   node,
   evidenceById,
-  isSummaryMode
+  isSummaryMode,
+  v
 }: {
   node?: VerificationReport["proofGraph"]["nodes"][number];
   evidenceById: Map<string, VerificationReport["evidenceIndex"][number]>;
   isSummaryMode: boolean;
+  v: ReportViewCopy;
 }) {
   if (!node) return null;
 
@@ -683,12 +695,11 @@ function ProofNodeDetails({
   return (
     <details className="evidence-details">
       <summary>
-        Proof graph: implementation {node.implementationEvidenceRefs.length}, tests {node.targetedTestEvidenceRefs.length},
-        execution {node.executionEvidenceRefs.length}, gaps {node.gapSignals.length}
+        {v.proofGraph(node.implementationEvidenceRefs.length, node.targetedTestEvidenceRefs.length, node.executionEvidenceRefs.length, node.gapSignals.length)}
       </summary>
       {node.firstFiles.length > 0 ? (
         <p className="muted small requirement-note">
-          <span>First files:</span> {node.firstFiles.join(", ")}
+          <span>{v.firstFilesLabel}</span> {node.firstFiles.join(", ")}
         </p>
       ) : null}
       {node.gapSignals.length > 0 ? (
@@ -696,26 +707,28 @@ function ProofNodeDetails({
           {node.gapSignals.map((gap) => (
             <li key={`${node.requirementId}-${gap.kind}-${gap.message}`}>
               <span className={`evidence-label priority-${gap.severity}`}>
-                {formatPriorityLabel(gap.severity)} - {gap.kind.replaceAll("_", " ")}
+                {formatPriorityLabel(gap.severity, v)} - {gap.kind.replaceAll("_", " ")}
               </span>
               {gap.message}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="muted small">No requirement-level proof gap detected from available evidence.</p>
+        <p className="muted small">{v.noProofGap}</p>
       )}
       {!isSummaryMode && citedRefs.length > 0 ? (
-        <EvidenceRefs refs={citedRefs} evidenceById={evidenceById} compact />
+        <EvidenceRefs refs={citedRefs} evidenceById={evidenceById} compact v={v} />
       ) : null}
     </details>
   );
 }
 
 function FailureLocationLine({
-  locations
+  locations,
+  v
 }: {
   locations: ReturnType<typeof getExecutionEvidenceItems>[number]["failureLocations"];
+  v: ReportViewCopy;
 }) {
   if (locations.length === 0) return null;
 
@@ -724,7 +737,7 @@ function FailureLocationLine({
 
   return (
     <p className="muted small requirement-note">
-      <span>Failure locations:</span>{" "}
+      <span>{v.failureLocations}</span>{" "}
       {shown.map((location, index) => {
         const locator = location.line ? `${location.path}:${location.line}` : location.path;
 
@@ -735,7 +748,7 @@ function FailureLocationLine({
           </span>
         );
       })}
-      {hiddenCount > 0 ? `, +${hiddenCount} more` : ""}
+      {hiddenCount > 0 ? v.moreLocations(hiddenCount) : ""}
     </p>
   );
 }
@@ -748,19 +761,18 @@ function isPurposeOnlyLimitation(value: string): boolean {
   return value.startsWith("No original task text was provided and no single valid linked issue was available");
 }
 
-function formatStatus(status: CheckStatus): string {
-  if (status === "unknown") return "Not collected";
-  return status.charAt(0).toUpperCase() + status.slice(1);
+function formatStatus(status: CheckStatus, v: ReportViewCopy): string {
+  return v.checkStatus[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function formatPriorityLabel(priority: PriorityLevel): string {
-  if (priority === "blocker") return "Critical evidence gap";
-  return priority.charAt(0).toUpperCase() + priority.slice(1);
+function formatPriorityLabel(priority: PriorityLevel, v: ReportViewCopy): string {
+  return v.priority[priority] ?? priority.charAt(0).toUpperCase() + priority.slice(1);
 }
 
 function getMissingProofSummary(
   report: VerificationReport,
-  requirementStats: Record<RequirementStatus, number>
+  requirementStats: Record<RequirementStatus, number>,
+  v: ReportViewCopy
 ): string {
   const weakRequirements = requirementStats.partial + requirementStats.missing + requirementStats.unclear;
   const missingTests = report.testing.missingTests.length;
@@ -768,100 +780,73 @@ function getMissingProofSummary(
   const parts: string[] = [];
 
   if (report.testing.ciStatus !== "passed") {
-    parts.push(`test/build ${formatStatus(report.testing.ciStatus).toLowerCase()}`);
+    parts.push(v.missingParts.testBuild(formatStatus(report.testing.ciStatus, v)));
   }
 
   if (missingTests > 0) {
-    parts.push(`${missingTests} missing test lead${missingTests === 1 ? "" : "s"}`);
+    parts.push(v.missingParts.missingTests(missingTests));
   }
 
   if (proofGaps > 0) {
-    parts.push(`${proofGaps} proof gap${proofGaps === 1 ? "" : "s"}`);
+    parts.push(v.missingParts.proofGaps(proofGaps));
   }
 
   if (weakRequirements > 0) {
-    parts.push(`${weakRequirements} requirement${weakRequirements === 1 ? "" : "s"} need proof`);
+    parts.push(v.missingParts.weak(weakRequirements));
   }
 
-  return parts.length > 0 ? parts.join(" | ") : "No obvious missing proof in the first pass.";
+  return parts.length > 0 ? parts.join(" | ") : v.missingParts.none;
 }
 
-function getRepromptLead(prompt: string, isSummaryMode: boolean): string {
+function getRepromptLead(prompt: string, isSummaryMode: boolean, v: ReportViewCopy): string {
   if (isSummaryMode) {
-    return "Hidden in summary-only view.";
+    return v.repromptHidden;
   }
 
   const lead = prompt
     .split(/\n+/)
     .map((line) => line.trim())
     .find((line) => line.length > 0 && !/^agentproof/i.test(line));
-  const normalized = lead?.replace(/^[-*\d.)\s]+/, "").trim() || "Use the generated re-prompt below.";
+  const normalized = lead?.replace(/^[-*\d.)\s]+/, "").trim() || v.repromptFallback;
 
   return normalized.length > 130 ? `${normalized.slice(0, 127).trim()}...` : normalized;
 }
 
-function getUncertaintyLine(report: VerificationReport, isSummaryMode: boolean): string {
+function getUncertaintyLine(report: VerificationReport, isSummaryMode: boolean, v: ReportViewCopy): string {
   const firstLimitation = report.limitations.find((limitation) =>
     !/shared report omits raw evidence/i.test(limitation)
   );
 
   if (firstLimitation) {
-    return presentEvidenceLimitation(`Limit: ${firstLimitation}`);
+    const line = presentEvidenceLimitation(`Limit: ${firstLimitation}`);
+    return line.startsWith("Limit: ") ? `${v.limitPrefix} ${line.slice(7)}` : v.someUnverified(line);
   }
 
   if (isSummaryMode) {
-    return "Summary-only view omits raw evidence and re-prompt text; use it as a handoff, not validation.";
+    return v.summaryUncertainty;
   }
 
-  return "This is human decision support; it does not prove correctness, security, or merge readiness.";
+  return v.fullUncertainty;
 }
 
-function formatReviewPriorityPath(path: string): string {
-  if (path === "Requirement evidence") return "Requirement-level gap (no concrete file cited)";
-  if (path === "Changed files") return "Changed-file spot check";
-  if (path === "Test/build checks") return "Test/build check";
-  if (path === "Static or merge-gate checks") return "Static or merge-gate check";
-  return path;
+function formatReviewPriorityPath(path: string, v: ReportViewCopy): string {
+  return v.priorityPath[path] ?? path;
 }
 
-function getVerificationAnswer(priority: PriorityLevel, evidenceCoverage: number, ciStatus: CheckStatus) {
-  if (priority === "blocker") {
-    return {
-      title: "Not enough evidence yet",
-      body: "A critical evidence gap or failed execution signal needs human verification before this PR has enough evidence."
-    };
-  }
-
-  if (priority === "high") {
-    return {
-      title: "Evidence is weak in key areas",
-      body: "Start with the priority files and test/build proof before deciding whether the request is satisfied."
-    };
-  }
-
+function getVerificationAnswer(priority: PriorityLevel, evidenceCoverage: number, ciStatus: CheckStatus, v: ReportViewCopy) {
+  if (priority === "blocker") return v.answer.blocker;
+  if (priority === "high") return v.answer.high;
   if (priority === "medium") {
-    return {
-      title: "Review the listed evidence",
-      body: `Coverage is ${evidenceCoverage}% with ${formatStatus(ciStatus).toLowerCase()} test/build evidence. Check the listed gaps first.`
-    };
+    return { title: v.answer.medium.title, body: v.answer.medium.body(evidenceCoverage, formatStatus(ciStatus, v)) };
   }
-
-  return {
-    title: "Mostly supported by available evidence",
-    body: "The report found aligned proof, but this remains a human decision handoff rather than an approval."
-  };
+  return v.answer.low;
 }
 
-function getStrictVerificationAnswer(presentations: Array<ReturnType<typeof deriveRequirementPresentationV2>>) {
+function getStrictVerificationAnswer(presentations: Array<ReturnType<typeof deriveRequirementPresentationV2>>, v: ReportViewCopy) {
   const primary = presentations.find((item) => item.outcome !== "met") ?? presentations[0];
-  if (!primary) {
-    return {
-      title: "No requirement outcome available",
-      body: "No strict contract requirement outcome was produced."
-    };
-  }
+  if (!primary) return v.answer.none;
   return {
     title: primary.outcomeLabel,
-    body: `${primary.outcomeBasis} Observed evidence: ${primary.observationLabel}.`
+    body: `${primary.outcomeBasis} ${v.answer.observed} ${primary.observationLabel}.`
   };
 }

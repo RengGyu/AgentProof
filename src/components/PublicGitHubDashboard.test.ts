@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(new URL("./PublicGitHubDashboard.tsx", import.meta.url), "utf8");
 const settingsSource = readFileSync(new URL("./settings-copy.ts", import.meta.url), "utf8");
 // Screen text lives in the copy files (English and Korean); the component refers to it by key.
-const copySource = settingsSource + readFileSync(new URL("./report-copy.ts", import.meta.url), "utf8");
+const copySource = settingsSource + readFileSync(new URL("./report-copy.ts", import.meta.url), "utf8") + readFileSync(new URL("./report-view-copy.ts", import.meta.url), "utf8");
 
 describe("PublicGitHubDashboard saved reports", () => {
   it("checks for an existing verified App installation before opening GitHub installation", () => {
@@ -77,11 +77,12 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("renders only the agreed sanitized detail categories", () => {
-    expect(source).toContain(">Requirements and PR objectives<");
+    expect(source).toContain("<h5>{v.requirementsAndObjectives}</h5>");
+    expect(copySource).toContain('"Requirements and PR objectives"');
     expect(source).toContain("RequirementEvidenceList");
     expect(source).toContain("toDashboardRequirementViewModels");
-    expect(source).toContain(">Priority files<");
-    expect(source).toContain(">Suggested next step<");
+    expect(source).toContain("<h5>{v.priorityFiles}</h5>");
+    expect(source).toContain("<h5>{v.suggestedNextStep}</h5>");
     expect(source).not.toContain(">Limitations<");
     expect(source).not.toContain("rawDiff");
     expect(source).not.toContain("rawLog");

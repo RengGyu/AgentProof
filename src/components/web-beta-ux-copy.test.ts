@@ -39,10 +39,12 @@ describe("web beta guided reviewer UX copy", () => {
   });
 
   it("keeps the 30-second card focused on reviewer decision signals plus uncertainty", () => {
-    const reportView = readFileSync(join(root, "src/components/ReportView.tsx"), "utf8");
+    // Labels live in report-view-copy.ts (report language); ReportView keeps the structure.
+    const reportView = readFileSync(join(root, "src/components/ReportView.tsx"), "utf8") + readFileSync(join(root, "src/components/report-view-copy.ts"), "utf8");
 
     for (const expected of [
-      'aria-label="30-second reviewer card"',
+      "aria-label={v.reviewerCard}",
+      "30-second reviewer card",
       "Top risk",
       "Missing proof",
       "First files",
@@ -57,9 +59,9 @@ describe("web beta guided reviewer UX copy", () => {
   });
 
   it("renders generic priority fallbacks as reviewer-friendly labels", () => {
-    const reportView = readFileSync(join(root, "src/components/ReportView.tsx"), "utf8");
+    const reportView = readFileSync(join(root, "src/components/ReportView.tsx"), "utf8") + readFileSync(join(root, "src/components/report-view-copy.ts"), "utf8");
 
-    expect(reportView).toContain("formatReviewPriorityPath(item.path)");
+    expect(reportView).toContain("formatReviewPriorityPath(item.path, v)");
     expect(reportView).toContain("Requirement-level gap (no concrete file cited)");
     expect(reportView).toContain("Changed-file spot check");
     expect(reportView).toContain("Test/build check");

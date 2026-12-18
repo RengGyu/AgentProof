@@ -1,6 +1,7 @@
 "use client";
 import {reportCopy} from "./report-copy";
 import { uiServerText } from "@/lib/ui-text";
+import { useAppLanguage } from "./AppLanguageText";
 import type {ReportLanguage} from "@/lib/tenant-report-language";
 import { useEffect, useState } from "react";
 import type { PrEvidenceReviewItem } from "@/lib/pr-evidence-review";
@@ -10,6 +11,8 @@ import { webWorkspaceClient, type WorkspaceClient } from "@/lib/workspace-client
 // Validated excerpts already read on this page, in memory only (never stored).
 // Bounded, and cleared on sign-out, so reopening code needs no new request.
 const codeCache = new Map<string, ReportCodeExcerpt>();
+type CodeError = { kind: "server"; text: string } | { kind: "mismatch" } | { kind: "failed" };
+class CodeLoadError extends Error { constructor(readonly detail: CodeError) { super(detail.kind); } }
 const CODE_CACHE_LIMIT = 40;
 export function clearReportCodeCache() { codeCache.clear(); }
 
@@ -18,9 +21,11 @@ export function clearReportCodeCache() { codeCache.clear(); }
 /** compareBase (E97): also ask for the same file at the report's base and show the changed lines first. */
 export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient, initiallyOpen = false, range, locale, paneOwned = false, compareBase = false }: { item: PrEvidenceReviewItem; reportId: string; runtime?: WorkspaceClient; initiallyOpen?: boolean; locale?: ReportLanguage; range?: { startLine: number; endLine: number }; paneOwned?: boolean; compareBase?: boolean }) {
   const t = reportCopy(locale);
+  // A load error is an app message, not report content: it follows the app language.
+  const appLanguage = useAppLanguage(), appText = reportCopy(appLanguage);
   const [open, setOpen] = useState(initiallyOpen || paneOwned);
   const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<{ key: string; code?: ReportCodeExcerpt; error?: string } | null>(null);
+  const [result, setResult] = useState<{ key: string; code?: ReportCodeExcerpt; error?: CodeError } | null>(null);
   const reference = reportCodeReference(item);
   const cacheKey = `${reportId}:${reference}${compareBase ? ":base" : ""}`;
   const [fullView, setFullView] = useState(false);
@@ -34,15 +39,15 @@ export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient,
         const query = new URLSearchParams({ reportId, reference, ...(compareBase ? { compare: "base" } : {}) });
         const response = await runtime.request(`/api/dashboard/report-code?${query}`, { cache: "no-store", signal: controller.signal });
         const body = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(typeof body?.error === "string" ? uiServerText(body.error.slice(0, 400), locale === "ko" ? "ko" : "en", t.codeLoadFailed) : t.codeLoadFailed);
-        if (!validExcerpt(body, item)) throw new Error(t.codeMismatch);
+        if (!response.ok) throw new CodeLoadError(typeof body?.error === "string" ? { kind: "server", text: body.error.slice(0, 400) } : { kind: "failed" });
+        if (!validExcerpt(body, item)) throw new CodeLoadError({ kind: "mismatch" });
         if (controller.signal.aborted) return;
         codeCache.delete(cacheKey);
         codeCache.set(cacheKey, body);
         if (codeCache.size > CODE_CACHE_LIMIT) codeCache.delete(codeCache.keys().next().value!);
         setResult({ key, code: body });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ key, error: error instanceof Error ? error.message : t.codeLoadFailed });
+        if (!controller.signal.aborted) setResult({ key, error: error instanceof CodeLoadError ? error.detail : { kind: "failed" } });
       }
     })();
     return () => controller.abort();
@@ -54,7 +59,7 @@ export function ReportCodeViewer({ item, reportId, runtime = webWorkspaceClient,
   return <div className="report-code-viewer">
     {paneOwned ? null : <button className="report-code-action" aria-label={t.codeAction(open,item.label)} aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? t.closeCode : t.readCode}</button>}
     {open ? <section className="report-code-panel" aria-label={t.codeRegion(item.label)}>
-      {current?.code && !fullView && current.code.diff?.status === "modified" ? changedLinesView(current.code, current.code.diff, t, () => setFullView(true)) : !current ? <p role="status">{t.loadingCode}</p> : current.error ? <div role="alert"><p>{current.error}</p><button className="report-code-action" aria-label={locale==='ko'?"참조 코드 다시 읽기":"Retry referenced code"} onClick={() => setRetry(value => value + 1)}>{t.retryCode}</button></div> : current.code ? <>
+      {current?.code && !fullView && current.code.diff?.status === "modified" ? changedLinesView(current.code, current.code.diff, t, () => setFullView(true)) : !current ? <p role="status">{t.loadingCode}</p> : current.error ? <div role="alert" lang={appLanguage !== (locale === "ko" ? "ko" : "en") ? appLanguage : undefined}><p>{current.error.kind === "mismatch" ? appText.codeMismatch : current.error.kind === "server" ? uiServerText(current.error.text, appLanguage, appText.codeLoadFailed) : appText.codeLoadFailed}</p><button className="report-code-action" aria-label={appLanguage === "ko" ? "참조 코드 다시 읽기" : "Retry referenced code"} onClick={() => setRetry(value => value + 1)}>{appText.retryCode}</button></div> : current.code ? <>
         <header><code>{current.code.path}</code>{current.code.diff?.status === "added" ? <span className="report-code-new-file">{t.newFile}</span> : null}<span>{t.codeRevision(current.code.revision.slice(0, 12))}{range ? ` · ${t.codeLines(range.startLine, range.endLine)}` : current.code.focusLine ? ` · ${t.codeLine(current.code.focusLine)}` : ""} · {t.codeExcerptNote}</span></header>
         {current.code.lines.length ? <div className={`report-code-scroll${current.code.diff?.status === "added" ? " is-wrapped" : ""}`} tabIndex={0} role="region" aria-label={t.codeLinesRegion(current.code.path)}><pre><code>{current.code.lines.map(line => <span className={`report-code-line${highlighted(line.number) ? " is-reference" : ""}`} key={line.number}><span className="report-code-number" aria-label={`Line ${line.number}`}>{line.number}</span><span>{line.text || " "}</span>{"\n"}</span>)}</code></pre></div> : <p>This file is empty at the recorded revision.</p>}
         {rangeOutside ? <p className="report-code-note">{t.codeCitedOutside(range!.startLine, range!.endLine)}</p> : null}

@@ -8,6 +8,8 @@ import {purposeChangeParts, purposeClauseDisplay, purposeConflictingRequests, pu
 import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-review';
 import {reportCopy, type ReportCopy} from './report-copy';
 import {ReportRowFeedback} from './ReportRowFeedback';
+import {reportViewCopy} from './report-view-copy';
+import {purposeReviewDisplayLanguage, reportDisplayLanguage} from '@/lib/report-display-language';
 import {CHANGE_CELL_CHIPS, changeCell, changeCellLiterals, changeSentences, markCodeTokens, middleTruncateFolder, type ChangeCell} from '@/lib/change-cell';
 import type {WorkspaceClient} from '@/lib/workspace-client';
 type PurposeReview = NonNullable<NonNullable<DashboardReportDetail['report']>['purposeReview']>;
@@ -110,7 +112,8 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
   useEffect(()=>{if(selectedClause)setOpenRows(rows=>rows.has(selectedClause)?rows:new Set([...rows,selectedClause]));},[selectedClause]);
   if(!saved?.clauses.length)return <LegacySummary report={report} review={review}/>;
   // Every row note shows on screen as in the exports, including the plain line that nothing specific was named to check.
-  const t=reportCopy(saved.locale),rows=purposeTableRows(saved);
+  // Labels follow the report's own language (stored locale, or the documented fallback), never the app setting.
+  const language=purposeReviewDisplayLanguage(saved),t=reportCopy(language),v=reportViewCopy(language),rows=purposeTableRows(saved);
   // Screen-only count per verdict state, most urgent first; derived from the same rows the table shows. A fit row with open items counts apart.
   const counts=COUNT_ORDER.map(group=>[group,rows.filter(r=>countGroup(r.clause)===group).length] as const).filter(([,n])=>n>0);
   // Counts only on a report with more than one row; a single-row report keeps its row note only.
@@ -195,9 +198,9 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
     {d.scopeNotes.length?<section className="report-scope-notes"><h4>{t.scopeLabel}</h4>{d.scopeNotes.map((item,i)=>description(c,item,'scope',i))}</section>:null}
     {!d.readerRow&&!d.readerPresentation&&d.detailTests.length?<section className="report-primary-changes"><h4>{t.relatedTests}</h4>{d.detailTests.map((item,i)=>description(c,item,'test',i))}</section>:null}
     </PointNotes>:null}
-    {feedback?<ReportRowFeedback key={feedback.reportId} reportId={feedback.reportId} clause={c} locale={saved.locale} runtime={feedback.runtime}/>:null}
+    {feedback?<ReportRowFeedback key={feedback.reportId} reportId={feedback.reportId} clause={c} locale={language} runtime={feedback.runtime}/>:null}
   </div>;};
-  return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={saved.locale==='ko'?'ko':undefined}>
+  return <section className="report-top-summary report-hierarchy" aria-label={t.summary} lang={language === "ko" ? "ko" : undefined}>
     <div className="report-overview">
       {report?.purposeAssessmentSummary?.limitations.includes('localization_no_source_seeded')?<section className="report-localization-seed-limitation" aria-label={t.localizationNoSourceSeeded}><h3>{t.localizationNoSourceSeeded}</h3><p>{t.localizationNoSourceSeededNote}</p></section>:null}
       {report?.purposeAssessmentSummary?.limitations.includes('localization_invalid')?<section className="report-localization-limitation" aria-label={t.localizationInvalid}><h3>{t.localizationInvalid}</h3><p>{t.localizationInvalidNote}</p></section>:null}
@@ -230,10 +233,10 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       {actions??null}
       {/* Report-level summary blocks have no owning clause; their refs may span several purposes. */}
       {saved.readerSummary?<PointNotes id="report-reader-summary" keepOpen={readCode?.selected?.origin?.kind==='reader_summary'} label={t.reportSummary}><section className="report-primary-changes report-reader-summary">{saved.readerSummary.blocks.map((b,i)=>{const origin:CodeOrigin={clauseId:'',kind:'reader_summary',index:i};return <div className={`report-claim${isOrigin(origin)?' is-code-origin':''}`} data-claim="reader_summary" key={i}><p>{b.text}</p>{refs(b.evidenceRefs,origin)}</div>;})}</section></PointNotes>:null}
-      <details className="report-execution-records"><summary><span>{t.executionRecords}</span>{recorded.length?<span className="report-execution-compact">{recorded.map(([name,state])=><span key={name} className={`dashboard-status tone-${state==='passed'?'ok':state==='failed'?'fail':'wait'}`}><i aria-hidden="true"/>{name} {t.checkState[state as 'passed'|'failed'|'pending']}</span>)}</span>:null}</summary>
+      <details className="report-execution-records"><summary><span>{t.executionRecords}</span>{recorded.length?<span className="report-execution-compact">{recorded.map(([name,state])=><span key={name} className={`dashboard-status tone-${state==='passed'?'ok':state==='failed'?'fail':'wait'}`}><i aria-hidden="true"/>{v.checkNames[name as string]??name} {t.checkState[state as 'passed'|'failed'|'pending']}</span>)}</span>:null}</summary>
         {saved.readerWriting?<p className="report-section-label">{t.writingTime.replace('{writer}',(saved.readerWriting.wallMs/1000).toFixed(1)).replace('{total}',(saved.readerWriting.totalMs/1000).toFixed(1))}</p>:null}
         {!recorded.length?<p>{t.noChecks}</p>:null}
-        {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}>{e.label}: {e.status} — {e.displaySummary}</li>)}</ul>:null}
+        {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}>{e.label}: {language==='ko'?v.checkStatus[e.status]??e.status:e.status} — {e.displaySummary}</li>)}</ul>:null}
       </details>
       {/* Said once, after everything else; a host that has more below the summary says it at its own end instead. */}
       {omitVerdictNotice?null:<p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>}
@@ -242,30 +245,31 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
 }
 
 function LegacySummary({report,review}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview}) {
-  const t=reportCopy(report?.purposeReview?.locale);
+  const language=reportDisplayLanguage(report),t=reportCopy(language),v=reportViewCopy(language);
   const checks = [["CI", report?.testing?.ciStatus], ["Lint", report?.testing?.lintStatus], ["Typecheck", report?.testing?.typecheckStatus]];
   const recorded = checks.filter(([, state]) => state === "passed" || state === "failed" || state === "pending");
   const failed = checks.find(([, state]) => state === "failed");
   const pending = checks.find(([, state]) => state === "pending");
   const tone = (state?: string) => state === "passed" ? "ok" : state === "failed" ? "fail" : state === "pending" ? "wait" : "none";
   const checkChips = recorded.length
-    ? <ul className="report-check-chips">{recorded.map(([name, state]) => <li key={name} className={`dashboard-status tone-${tone(state)}`}><i aria-hidden="true" />{`${name} ${t.checkState[state as "passed" | "failed" | "pending"]}`}</li>)}{recorded.length < checks.length ? <li className="dashboard-status tone-none"><i aria-hidden="true" />{t.otherChecks}</li> : null}</ul>
+    ? <ul className="report-check-chips">{recorded.map(([name, state]) => <li key={name} className={`dashboard-status tone-${tone(state)}`}><i aria-hidden="true" />{`${v.checkNames[name as string] ?? name} ${t.checkState[state as "passed" | "failed" | "pending"]}`}</li>)}{recorded.length < checks.length ? <li className="dashboard-status tone-none"><i aria-hidden="true" />{t.otherChecks}</li> : null}</ul>
     : <span className="dashboard-status tone-none"><i aria-hidden="true" />{t.noChecks}</span>;
   const gap = report?.requirements?.find(item => item.gaps.length > 0);
   const first = review?.objectives.flatMap(objective => [objective.firstInspection, ...objective.code, ...objective.tests]).find(Boolean);
   const path = first?.label;
   const contractInvalid = report?.verificationContract?.state === "invalid";
   const blocked = report?.generalPrAssessmentSummary?.overallConclusion === "collection_blocked";
-  const next = failed ? `Review the failing ${failed[0]} check.`
-    : blocked ? (path ? `Inspect ${path}${first?.line ? ` at line ${first.line}` : ""}; resolve unverified requirements.` : "Inspect the linked source and code for unresolved requirements.")
-    : contractInvalid ? "Review the invalid verification contract."
-    : pending ? `Wait for ${pending[0]}, then refresh.`
+  const checkName = (check?: (string | undefined)[]) => v.checkNames[check?.[0] ?? ""] ?? check?.[0] ?? "";
+  const next = failed ? v.legacyNext.failing(checkName(failed))
+    : blocked ? (path ? v.legacyNext.blockedAt(path, first?.line) : v.legacyNext.blocked)
+    : contractInvalid ? v.legacyNext.contractInvalid
+    : pending ? v.legacyNext.pending(checkName(pending))
     : gap ? gap.gaps[0]
-    : !recorded.length ? "Collect execution results for this commit."
-    : path ? `Inspect ${path}${first?.line ? ` at line ${first.line}` : ""}.`
-    : "Review the referenced evidence.";
-  const presentedNext = presentEvidenceLimitation(next);
+    : !recorded.length ? v.legacyNext.collect
+    : path ? v.legacyNext.inspect(path, first?.line)
+    : v.legacyNext.referenced;
+  const presentedNext = v.someUnverified(presentEvidenceLimitation(next));
   const briefNext = presentedNext.length > 130 ? `${presentedNext.slice(0, 127).trimEnd()}…` : presentedNext;
   const nextTone = failed || blocked || contractInvalid ? "fail" : pending ? "wait" : "focus";
-  return <section className="report-top-summary" aria-label={t.summary}><dl><div><dt>Inspect first</dt><dd className={`report-next tone-${nextTone}`}>{briefNext}</dd></div><div><dt>{t.checks}</dt><dd>{checkChips}</dd></div></dl></section>;
+  return <section className="report-top-summary" aria-label={t.summary} lang={language === "ko" ? "ko" : undefined}><dl><div><dt>{v.inspectFirst}</dt><dd className={`report-next tone-${nextTone}`}>{briefNext}</dd></div><div><dt>{t.checks}</dt><dd>{checkChips}</dd></div></dl></section>;
 }
