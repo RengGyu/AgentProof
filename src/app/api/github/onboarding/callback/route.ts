@@ -17,12 +17,20 @@ import {
   verifyGitHubInstallationAccess
 } from "@/lib/public-github-auth";
 import { csrfFailureResponse, verifySameOriginMutationRequest } from "@/lib/csrf";
+import { isMobileGitHubInstallState, mobileInstallReturnUrl } from "@/lib/mobile-github-onboarding";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   if (url.searchParams.get("existing") === "1") return activateExistingInstallation(request);
   const installationId = normalizeInstallationId(url.searchParams.get("installation_id"));
   const setupAction = normalizeSetupAction(url.searchParams.get("setup_action"));
+  // Started in the app: the Custom Tab holds none of the web cookies, so hand the
+  // user straight back.  The app then proves ownership with its own bearer call.
+  if (isMobileGitHubInstallState(url.searchParams.get("state"))) {
+    const headers = privateHeadersWithCookies();
+    headers.set("Location", mobileInstallReturnUrl(setupAction ? installationId : null));
+    return new Response(null, { status: 302, headers });
+  }
 
   if (!installationId || !setupAction) {
     return terminalFailure(request, "invalid", {

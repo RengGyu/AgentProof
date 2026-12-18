@@ -891,7 +891,7 @@ function normalizeRepositoryFullName(value: unknown): string | null {
   return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized) ? normalized : null;
 }
 
-function normalizeAppSlug(value: string | undefined): string | null {
+export function normalizeAppSlug(value: string | undefined): string | null {
   if (!value) return null;
   const normalized = redactSecrets(value).trim();
 
