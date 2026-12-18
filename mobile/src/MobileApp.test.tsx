@@ -76,12 +76,14 @@ it('keeps a cold push target opaque through login and passes it to the authentic
  expect(screen('PublicGitHubDashboard').props.initialReportId).toBe('tenant_a_report_123');
 });
 
-it('uses a language-neutral report back action for native back navigation',()=>{
+it('uses a language-neutral report back action for native back navigation',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
  const click=vi.fn(),querySelector=vi.fn((selector:string)=>selector==='[data-report-action="back"]'?{click}:null);vi.stubGlobal('document',{querySelector});hooks.listeners.backButton({});expect(querySelector).toHaveBeenCalledWith('[data-report-action="back"]');expect(click).toHaveBeenCalledTimes(1);
 });
 
-it('leaves the innermost open layer first on native back: menu, code view, private choice, Inbox, Settings, then the report',()=>{
- expect(NATIVE_BACK_TARGETS).toEqual(['details[data-menu][open] > summary','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]']);
+it('leaves the innermost open layer first on native back: code list, menu, confirmations, code view, private choice, Inbox, Settings, then the report',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ expect(NATIVE_BACK_TARGETS).toEqual(['dialog.report-code-sheet[open] .report-code-sheet-close','details[data-menu][open] > summary','.analyze-confirm [data-confirm-action="cancel"]','.report-code-close','.analysis-choice-actions > .dashboard-text-action:not(:disabled)','.dashboard-shelf-confirm .dashboard-text-action','.inbox-back','.dashboard-inbox-action[aria-expanded="true"]','.settings-back','[data-report-action="back"]']);
  // Whatever is open, exactly one control is pressed: the first open layer in that order.
  for(let open=0;open<NATIVE_BACK_TARGETS.length;open++){
   const clicks:string[]=[];
@@ -89,6 +91,53 @@ it('leaves the innermost open layer first on native back: menu, code view, priva
   hooks.listeners.backButton({});
   expect(clicks).toEqual([NATIVE_BACK_TARGETS[open]]);
  }
+});
+
+it('closes the cited-code list and a generate confirmation before the report, skips hidden controls, and exits only at the root',async()=>{
+ const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
+ const open=new Set(['dialog.report-code-sheet[open] .report-code-sheet-close','.dashboard-shelf-confirm .dashboard-text-action','[data-report-action="back"]']);
+ const clicks:string[]=[];
+ // The settings screen's back sits inside a hidden part of the page: not an open layer.
+ const control=(selector:string)=>({click:()=>{clicks.push(selector);open.delete(selector);},closest:(query:string)=>query==='[hidden]'&&selector==='.settings-back'?{}:null});
+ vi.stubGlobal('document',{querySelectorAll:(selector:string)=>open.has(selector)||selector==='.settings-back'?[control(selector)]:[]});
+ for(let press=0;press<3;press++)hooks.listeners.backButton({});
+ expect(clicks).toEqual(['dialog.report-code-sheet[open] .report-code-sheet-close','.dashboard-shelf-confirm .dashboard-text-action','[data-report-action="back"]']);
+ expect((App as any).exitApp).not.toHaveBeenCalled();
+ // An analysis screen goes back to the dashboard; the dashboard is the root.
+ screen('PublicGitHubDashboard').props.runtime.navigate('/analyze?launch=x');render();
+ hooks.listeners.backButton({});render();expect(screen('PublicGitHubDashboard')).toBeDefined();
+ expect((App as any).exitApp).not.toHaveBeenCalled();
+ hooks.listeners.backButton({});expect((App as any).exitApp).toHaveBeenCalledOnce();
+ platform.mockRestore();
+});
+
+it('answers Back through MobileEntry when it owns the one native listener',async()=>{
+ const {App}=await import('@capacitor/app');(App as any).exitApp=vi.fn();
+ let handler:(()=>boolean)|undefined;const registerBack=vi.fn((next:()=>boolean)=>{handler=next;return ()=>{handler=undefined;};});
+ render({registerBack});
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ render({registerBack});
+ const click=vi.fn();vi.stubGlobal('document',{querySelector:(selector:string)=>selector==='.settings-back'?{click}:null});
+ // Its own listener stays out of the way, so one press never acts twice.
+ const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
+ hooks.listeners.backButton({});expect(click).not.toHaveBeenCalled();expect((App as any).exitApp).not.toHaveBeenCalled();
+ expect(handler!()).toBe(true);expect(click).toHaveBeenCalledOnce();
+ vi.stubGlobal('document',{querySelector:()=>null});
+ expect(handler!()).toBe(false);expect((App as any).exitApp).not.toHaveBeenCalled();
+ platform.mockRestore();
+});
+
+it('refreshes the open workspace in place when a GitHub page closes, without remounting it',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ const before=screen('PublicGitHubDashboard');const resumed=vi.fn();before.props.runtime.subscribeResume(resumed);
+ hooks.listeners.browserFinished({});await settle();
+ const after=screen('PublicGitHubDashboard');
+ // Same element identity: no key change, so the open report, scroll and search survive.
+ expect(after.key).toBe(before.key);expect(after.key).toBeNull();
+ expect(after.props.runtime).toBe(before.props.runtime);
+ expect(resumed).toHaveBeenCalledTimes(1);
 });
 
 it('opens bundled privacy and pre-login deletion without a browser or service request',async()=>{
