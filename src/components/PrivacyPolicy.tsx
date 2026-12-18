@@ -13,10 +13,12 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
       <h2 id="privacy-ko-title">개인정보처리방침</h2>
       <p>운영자: Renggyu (개인 개발자, Google Play 개발자명: Renggyu). 개인정보 문의 및 삭제 요청: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
       <p>시행일: <time dateTime="2026-11-16">2026년 11월 16일</time> (대한민국 표준시, Asia/Seoul). 이 방침은 DiffEvidence 서비스와 모바일 앱에 적용되며, 아래 2026년 12월 변경 사항은 각 항목에 적힌 때부터 적용됩니다.</p>
+      <div className="policy-updates" role="note" aria-label="2026년 12월 변경 사항">
       <p>2026년 12월 변경: 보고서 문제 신고의 수집 항목과 보관 방법을 추가했습니다. 이 변경은 신고 기능이 서비스에 게시되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: AI 분석·작성 처리업체를 OpenAI에서 Anthropic으로 바꿨습니다. 이 변경은 Anthropic 경로가 서비스에 게시되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 모바일 앱이 다시 시작해도 로그인을 유지하도록 세션 bearer를 기기 보안 저장소에 보관합니다. 이 변경은 해당 앱 버전이 배포되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 모바일 세션 유효기간을 12시간에서 사용할 때 갱신되는 90일 비활동 만료(로그인 후 최대 1년)로 바꿨습니다. 이 변경은 서비스에 게시되는 때부터 적용됩니다.</p>
+      </div>
       <h3>1. 수집하는 정보와 이용 목적</h3>
       <ul>
         <li>GitHub 식별자, 계정·회원 식별자, 세션, 저장소 권한과 설치 정보를 로그인·접근 제어·저장소 연결에 사용합니다. 서버는 세션 해시와 암호화한 GitHub 인증정보를 처리할 수 있습니다.</li>
@@ -47,10 +49,12 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
       <h2 id="privacy-en-title">Privacy Policy</h2>
       <p>Operator: Renggyu, an individual developer (Google Play developer name: Renggyu). Privacy questions and deletion requests: <a href="mailto:wjdrb3434@gmail.com">wjdrb3434@gmail.com</a>.</p>
       <p>Effective date: <time dateTime="2026-11-16">November 16, 2026</time> (Korea Standard Time, Asia/Seoul). This policy applies to the DiffEvidence service and mobile app; the December 2026 updates below each apply from the point stated in that update.</p>
+      <div className="policy-updates" role="note" aria-label="December 2026 updates">
       <p>December 2026 update: added what is collected and kept when you report a problem with a report. It applies when that feature is published to the service.</p>
       <p>December 2026 update: the AI analysis and writing processor changed from OpenAI to Anthropic. It applies when the Anthropic route is published to the service.</p>
       <p>December 2026 update: the mobile app keeps its session bearer in device secure storage so sign-in survives app restarts. It applies when that app version is released.</p>
       <p>December 2026 update: mobile sessions changed from 12 hours to a rolling 90-day inactivity expiry, renewed when used and valid at most one year after sign-in. It applies when the change is published to the service.</p>
+      </div>
       <h3>1. Information and purposes</h3>
       <ul>
         <li>We use GitHub identity, account/member identifiers, sessions, repository permissions and installation metadata for sign-in, access control and repository connections. Server records may contain session hashes and encrypted GitHub credentials.</li>

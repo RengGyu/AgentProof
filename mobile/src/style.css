@@ -1,19 +1,19 @@
 /* The product screens use the same stylesheet as mobile web. Only native chrome
    and safe-area spacing live here. */
-html { background: #f4f4f3; }
-.native-shell { --bg:#f4f4f3; --panel:#fff; --panel-muted:#f4f4f3; --ink:#1d1c1a; --muted:#5c5a56; --line:#d5d2cd; --strong:#1d1c1a; --strong-ink:#fff; min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+html { background: var(--c-canvas); }
+.native-shell { min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
 .native-shell :is(.github-dashboard, .workspace-sign-in) { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-.native-message { max-width: 1180px; margin: 12px 16px 0; display: flex; gap: 10px; align-items: center; padding: 10px 6px 10px 12px; color: #5c3d00; background: #fff5dc; border: 1px solid #f3dfa8; border-radius: 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.native-message { max-width: 1180px; margin: 12px 16px 0; display: flex; gap: 10px; align-items: center; padding: 10px 6px 10px 12px; color: var(--c-wait); background: var(--c-wait-bg); border: 1px solid #f3dfa8; border-radius: var(--radius-l); font-size: var(--fs-14); line-height: 20px; overflow-wrap: anywhere; }
 .native-message > svg { flex: none; }
 .native-message > span { flex: 1; min-width: 0; }
-.native-message > button { flex: none; min-width: 32px; min-height: 32px; border: 0; background: none; color: #8a6a2a; font-size: 20px; line-height: 1; cursor: pointer; }
+.native-message > button { flex: none; min-width: 32px; min-height: 32px; border: 0; background: none; color: var(--c-wait); font-size: var(--fs-20); line-height: 1; cursor: pointer; }
 @media (min-width: 1212px) { .native-message { margin: 12px auto 0; } }
-.native-navigation { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 4px 16px; border-bottom: 1px solid #e2e1de; background: var(--bg); }
+.native-navigation { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px; padding: 4px 16px; border-bottom: 1px solid var(--c-line); background: var(--bg); }
 /* The native top bar matches the dashboard bar: back arrow, centred title, one quiet text action. */
-.native-topbar-title { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.native-topbar-title { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-16); font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .native-topbar-spacer { flex: 0 0 44px; }
-.native-topbar-action { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
-.native-toast { position: fixed; z-index: 50; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 999px; background: #24272c; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.native-topbar-action { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font: inherit; font-size: var(--fs-16); font-weight: 500; cursor: pointer; }
+.native-toast { position: fixed; z-index: 50; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: var(--radius-pill); background: var(--c-ink); color: #fff; font-size: var(--fs-14); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
 .native-shell .github-session-loading { display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px 16px; }
 .native-shell .github-session-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .native-shell .account-deletion-panel { padding-inline: 16px; }
@@ -25,5 +25,30 @@ html { background: #f4f4f3; }
 /* The sticky top bar stops under the status bar; a fixed strip keeps scrolled content out of that area. */
 .native-shell .dashboard-topbar { top: env(safe-area-inset-top, 0px); }
 .native-shell::before { content: ""; position: fixed; z-index: 40; inset: 0 0 auto 0; height: env(safe-area-inset-top, 0px); background: var(--bg); pointer-events: none; }
-.native-shell .account-deletion-panel button { border: 0; border-radius: 10px; background: var(--strong); color: var(--strong-ink); font-weight: 600; }
-.native-shell .account-deletion-panel input { border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.native-shell .account-deletion-panel button { border: 0; border-radius: var(--radius); background: var(--strong); color: var(--strong-ink); font-weight: 600; }
+.native-shell .account-deletion-panel input { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+
+
+/* Native welcome: brand and promise at the top, the sample in the middle, the one action pinned above the home indicator. */
+.native-shell .workspace-sign-in { display: flex; flex-direction: column; padding: 0 var(--sp-4); }
+.native-shell .workspace-sign-in .workspace-sign-in-body { display: flex; flex-direction: column; gap: 0; padding: 40px 0 0; }
+.native-shell .workspace-sign-in .workspace-sign-in-panel { display: contents; }
+.native-shell .workspace-sign-in .workspace-sign-in-mark { order: 1; margin: 0 0 24px; }
+.native-shell .workspace-sign-in.github-front h1 { order: 2; font-size: 32px; font-weight: 700; line-height: 38px; letter-spacing: -.02em; }
+.native-shell .workspace-sign-in .workspace-sign-in-lede { order: 3; margin: 8px 0 0; font-size: var(--fs-16); line-height: 24px; }
+.native-shell .workspace-sign-in .front-sample { order: 4; margin: 32px 0 0; }
+.native-shell .workspace-sign-in .front-sample-code { display: none; }
+.native-shell .workspace-sign-in .front-primary {
+  order: 5; position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 2;
+  width: 100%; min-height: 52px; margin: 32px 0 0; border-radius: var(--radius-l); font-size: var(--fs-16); font-weight: 600;
+  box-shadow: 0 0 0 12px var(--c-canvas);
+}
+.native-shell .workspace-sign-in .workspace-sign-in-status { order: 6; }
+.native-shell .workspace-sign-in .workspace-sign-in-footer { margin-top: 16px; border-top: 0; }
+.native-shell .workspace-sign-in .workspace-sign-in-footer nav { justify-content: center; gap: 0 16px; min-height: 0; }
+.native-shell .workspace-sign-in .workspace-sign-in-footer :is(a, button) { font-size: var(--fs-12); }
+
+/* Privacy and terms in the app: a sticky top bar with the back arrow, then a readable column. */
+.native-shell .store-information { max-width: 40rem; padding-top: 0; }
+.native-shell .store-information-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; margin: 0 calc(-1 * var(--page-gutter, 16px)) 8px; padding: 4px var(--page-gutter, 16px); min-height: 52px; background: var(--c-canvas); border-bottom: 1px solid var(--c-line); }
+.native-shell .store-information-top .app-back-button { margin-left: -12px; }

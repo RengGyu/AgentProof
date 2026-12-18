@@ -99,3 +99,18 @@ sips -s format png <saved.jpg> --out <out-dir>/after-N.png
 ```
 
 Name files `before-N.png` / `after-N.png` with N from the table. When finished, reset the viewport with `resize_window` preset `desktop` and stop the preview with `preview_stop`.
+
+## Output used for the Claude variant
+
+- Folder: `/Users/jeonggyuju/Project_folder/AgentProof-ui-compare/claude/`. It holds `before-1..7.png` (base `0583aaa0`) and `after-1..7.png` (branch `claude/ui-variant-claude-3789fd`).
+- `compare-N.png` sets before and after side by side at half size. It was made with Pillow:
+
+```bash
+python3 -c "from PIL import Image
+for i in range(1,8):
+    a,b=[Image.open(f'{k}-{i}.png').convert('RGB') for k in ('before','after')]
+    c=Image.new('RGB',(a.width*2+24,a.height),'white'); c.paste(a,(0,0)); c.paste(b,(a.width+24,0))
+    c.resize((c.width//2,c.height//2)).save(f'compare-{i}.png')"
+```
+
+- Both variants share the base `0583aaa0`, so the `before-N.png` here also serve as the Neon variant's before shots. Put the Neon after shots in a sibling folder, for example `/Users/jeonggyuju/Project_folder/AgentProof-ui-compare/neon/`.

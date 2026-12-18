@@ -76,7 +76,7 @@ export function HomeSampleReport() {
   const file = SAMPLE_FILES[selected];
   const ref = (key: SampleKey) => <button type="button" className="front-sample-ref" aria-pressed={selected === key} aria-label={`Show sample ${SAMPLE_FILES[key].path} lines ${SAMPLE_FILES[key].range}`} onClick={() => { setSelected(key); setSwitched(true); }}><code>{SAMPLE_FILES[key].path}:{SAMPLE_FILES[key].range}</code></button>;
   return <figure className="front-sample" aria-labelledby="front-sample-caption">
-    <figcaption id="front-sample-caption" className="front-sample-bar"><span className="front-sample-dots" aria-hidden="true"><i /><i /><i /></span><span>Sample report · Fictional repository</span></figcaption>
+    <figcaption id="front-sample-caption" className="front-sample-bar"><span>Sample report · Fictional repository</span></figcaption>
     <div className="front-sample-panes">
       <div className="front-sample-report">
         <p className="front-sample-pr">PR #128</p>
