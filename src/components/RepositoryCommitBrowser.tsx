@@ -15,8 +15,8 @@ type PullRequest = { number: number; title: string; state: string; headSha: stri
 
 /** PR workspace copy, in the one app language. */
 const PR_COPY = {
-  en: { heading: "Pull requests", recent: "Recent 20 PRs", search: "Search PR # or title", clear: "Clear search", lookingUp: "Looking up…", openThis: "Open this PR", notListed: "Not in the recent list · look up on GitHub", noMatch: "No matching pull request in the recent list.", none: "No pull requests found.", loading: "Loading pull requests…", generating: "Generating…", available: "Report available", previousHead: "Previous head report", statusLoading: "Loading…", statusUnavailable: "Status unavailable", noReport: "No saved report", versions: (n: number) => `${n} versions`, analysisOff: "Analysis is off for this repository (Settings).", savedVersions: "Saved versions", saved: (n: number) => `${n} saved`, regenerate: "Regenerate", generate: "Generate report", regenerateTitle: "Saves a new version. Existing versions are kept.", sameHead: (sha: string) => `Already saved for this commit (${sha}). Regenerate only if checks or settings changed.`, regenerateAnyway: "Regenerate anyway", confirmGenerate: "Run a new analysis for this PR? It usually takes 1–3 minutes and counts toward your analysis limit.", startAnalysis: "Start analysis", cancel: "Cancel", loadingVersions: "Loading versions…", noSaved: "No saved report yet.", latest: "Latest", viewing: "Viewing", unavailable: "Unavailable", previousHeadShort: "Previous head", otherReports: (n: number) => `Other PRs with saved reports (${n})`, otherRepo: (repo: string) => `That pull request belongs to ${repo}. Select that repository first.`, refresh: "Refresh pull requests", closed: "Closed" },
-  ko: { heading: "풀 리퀘스트", recent: "최근 PR 20개", search: "PR 번호나 제목 검색", clear: "검색 지우기", lookingUp: "찾는 중…", openThis: "이 PR 열기", notListed: "최근 목록에 없음 · GitHub에서 찾기", noMatch: "최근 목록에 맞는 PR이 없습니다.", none: "PR이 없습니다.", loading: "PR 불러오는 중…", generating: "생성 중…", available: "보고서 있음", previousHead: "이전 커밋 보고서", statusLoading: "불러오는 중…", statusUnavailable: "상태 확인 불가", noReport: "보고서 없음", versions: (n: number) => `버전 ${n}개`, analysisOff: "이 저장소는 분석이 꺼져 있습니다(설정).", savedVersions: "저장된 버전", saved: (n: number) => `${n}개 저장됨`, regenerate: "다시 생성", generate: "보고서 생성", regenerateTitle: "새 버전으로 저장합니다. 기존 버전은 유지됩니다.", sameHead: (sha: string) => `이 커밋(${sha})의 보고서가 이미 있습니다. 검사나 설정이 바뀐 경우에만 다시 생성하세요.`, regenerateAnyway: "그래도 다시 생성", confirmGenerate: "이 PR을 새로 분석할까요? 보통 1~3분 걸리고 분석 한도에 포함됩니다.", startAnalysis: "분석 시작", cancel: "취소", loadingVersions: "버전 불러오는 중…", noSaved: "저장된 보고서가 아직 없습니다.", latest: "최신", viewing: "보는 중", unavailable: "열 수 없음", previousHeadShort: "이전 커밋", otherReports: (n: number) => `저장된 보고서가 있는 다른 PR (${n})`, otherRepo: (repo: string) => `이 PR은 ${repo} 저장소에 있습니다. 먼저 그 저장소를 선택하세요.`, refresh: "PR 새로고침", closed: "닫힘" }
+  en: { heading: "Pull requests", recent: "Recent 20 PRs", search: "Search PR # or title", clear: "Clear search", lookingUp: "Looking up…", openThis: "Open this PR", notListed: "Not in the recent list · look up on GitHub", noMatch: "No matching pull request in the recent list.", none: "No pull requests found.", loading: "Loading pull requests…", generating: "Generating…", available: "Report available", previousHead: "Previous head report", statusLoading: "Loading…", statusUnavailable: "Status unavailable", noReport: "No saved report", versions: (n: number) => `${n} versions`, analysisOff: "Analysis is off for this repository (Settings).", savedVersions: "Saved versions", saved: (n: number) => `${n} saved`, regenerate: "Regenerate", generate: "Generate report", regenerateTitle: "Saves a new version. Existing versions are kept.", sameHead: (sha: string) => `Already saved for this commit (${sha}). Regenerate only if checks or settings changed.`, regenerateAnyway: "Regenerate anyway", confirmGenerate: "Run a new analysis for this PR? It usually takes 1–3 minutes and counts toward your analysis limit.", startAnalysis: "Start analysis", cancel: "Cancel", loadingVersions: "Loading versions…", noSaved: "No saved report yet.", latest: "Latest", viewing: "Viewing", unavailable: "Unavailable", previousHeadShort: "Previous head", otherReports: (n: number) => `Other PRs with saved reports (${n})`, otherRepo: (repo: string) => `That pull request belongs to ${repo}. Select that repository first.`, refresh: "Refresh pull requests", closed: "Closed", savedHead: (sha: string) => `Saved · analyzed head ${sha}`, checkingSaved: "Checking saved reports. Server completion is not yet confirmed.", loadFailed: "Could not load pull requests. Check repository access and try again.", jobsUnavailable: "Analysis status could not be checked. Saved reports remain available.", noResponse: "Response not received. Server completion is unknown. Check saved reports before generating again.", historyFailed: "Saved report history could not be loaded. Try again.", signInAgain: "Sign in again to use this workspace.", openSettings: "Open repository settings to continue.", superseded: "Another analysis replaced this request. Check saved reports.", busyMessage: "Generating an evidence report from the PR’s current GitHub head…", mismatch: "The result could not be matched to this PR. Previous reports are unchanged.", notSaved: "Report generated, but it could not be saved. Previous reports are unchanged. Try again.", otherRepository: "That pull request belongs to another repository. Select that repository first.", noMatchLookup: "No matching pull request in the recent list. Enter a PR number to look it up.", notFound: "Pull request not found or not accessible with this repository connection.", checkingResults: "Checking results…", checkSaved: "Check saved reports", timeNotRecorded: "Time not recorded" },
+  ko: { heading: "풀 리퀘스트", recent: "최근 PR 20개", search: "PR 번호나 제목 검색", clear: "검색 지우기", lookingUp: "찾는 중…", openThis: "이 PR 열기", notListed: "최근 목록에 없음 · GitHub에서 찾기", noMatch: "최근 목록에 맞는 PR이 없습니다.", none: "PR이 없습니다.", loading: "PR 불러오는 중…", generating: "생성 중…", available: "보고서 있음", previousHead: "이전 커밋 보고서", statusLoading: "불러오는 중…", statusUnavailable: "상태 확인 불가", noReport: "보고서 없음", versions: (n: number) => `버전 ${n}개`, analysisOff: "이 저장소는 분석이 꺼져 있습니다(설정).", savedVersions: "저장된 버전", saved: (n: number) => `${n}개 저장됨`, regenerate: "다시 생성", generate: "보고서 생성", regenerateTitle: "새 버전으로 저장합니다. 기존 버전은 유지됩니다.", sameHead: (sha: string) => `이 커밋(${sha})의 보고서가 이미 있습니다. 검사나 설정이 바뀐 경우에만 다시 생성하세요.`, regenerateAnyway: "그래도 다시 생성", confirmGenerate: "이 PR을 새로 분석할까요? 보통 1~3분 걸리고 분석 한도에 포함됩니다.", startAnalysis: "분석 시작", cancel: "취소", loadingVersions: "버전 불러오는 중…", noSaved: "저장된 보고서가 아직 없습니다.", latest: "최신", viewing: "보는 중", unavailable: "열 수 없음", previousHeadShort: "이전 커밋", otherReports: (n: number) => `저장된 보고서가 있는 다른 PR (${n})`, otherRepo: (repo: string) => `이 PR은 ${repo} 저장소에 있습니다. 먼저 그 저장소를 선택하세요.`, refresh: "PR 새로고침", closed: "닫힘", savedHead: (sha: string) => `저장됨 · 분석한 커밋 ${sha}`, checkingSaved: "저장된 보고서를 확인하는 중입니다. 서버 완료는 아직 확인되지 않았습니다.", loadFailed: "PR을 불러오지 못했습니다. 저장소 접근을 확인하고 다시 시도하세요.", jobsUnavailable: "분석 상태를 확인하지 못했습니다. 저장된 보고서는 그대로 볼 수 있습니다.", noResponse: "응답을 받지 못했습니다. 서버 완료 여부를 알 수 없습니다. 다시 생성하기 전에 저장된 보고서를 확인하세요.", historyFailed: "저장된 보고서 기록을 불러오지 못했습니다. 다시 시도하세요.", signInAgain: "이 작업공간을 쓰려면 다시 로그인하세요.", openSettings: "계속하려면 저장소 설정을 여세요.", superseded: "다른 분석이 이 요청을 대신했습니다. 저장된 보고서를 확인하세요.", busyMessage: "PR의 현재 GitHub 커밋으로 근거 보고서를 만드는 중…", mismatch: "결과를 이 PR과 맞추지 못했습니다. 이전 보고서는 그대로입니다.", notSaved: "보고서를 만들었지만 저장하지 못했습니다. 이전 보고서는 그대로입니다. 다시 시도하세요.", otherRepository: "이 PR은 다른 저장소에 있습니다. 먼저 그 저장소를 선택하세요.", noMatchLookup: "최근 목록에 맞는 PR이 없습니다. PR 번호를 입력해 찾으세요.", notFound: "PR을 찾지 못했거나 이 저장소 연결로 접근할 수 없습니다.", checkingResults: "결과 확인 중…", checkSaved: "저장된 보고서 확인", timeNotRecorded: "시간 기록 없음" }
 } as const;
 type Generation = {
   repositoryId: number; number: number; status: "busy" | "queued" | "running" | "checking" | "saved" | "unsaved" | "error"; message: string;
@@ -41,6 +41,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   onGeneratedReport: (detail: DashboardReportDetail) => void;
   runtime?: WorkspaceClient;
 }) {
+  const t = PR_COPY[reportLanguage === "ko" ? "ko" : "en"];
   const [reload, setReload] = useState(0);
   const cached = cache?.get(repositoryId);
   const [selected, setSelected] = useState(cached?.selected ?? 0);
@@ -100,7 +101,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       for (const [key, requestKey] of failedRequests) {
         const failed = previous[key];
         if (failed?.requestKey === requestKey && failed.transportFailure && !running.current.has(key))
-          next = { ...next, [key]: { ...failed, status: "checking", message: "Checking saved reports. Server completion is not yet confirmed." } };
+          next = { ...next, [key]: { ...failed, status: "checking", message: t.checkingSaved } };
       }
       return next;
     });
@@ -112,7 +113,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
         if (!response.ok || !Array.isArray(body.pullRequests)) throw new Error();
         if (valid()) setPrState({ repositoryId, items: body.pullRequests });
       } catch {
-        if (valid()) setPrState(previous => ({ repositoryId, items: previous?.repositoryId === repositoryId ? previous.items : [], error: "Could not load pull requests. Check repository access and try again." }));
+        if (valid()) setPrState(previous => ({ repositoryId, items: previous?.repositoryId === repositoryId ? previous.items : [], error: t.loadFailed }));
       }
     })();
     void (async () => {
@@ -136,7 +137,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
         }
         if (valid() && historyRequest.current === requestId) {
           const savedReports = [...items.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-          setHistory({ repositoryId, items: savedReports, loading: false, loaded: true, ...(jobsUnavailable?{error:'Analysis status could not be checked. Saved reports remain available.'}:{}) });
+          setHistory({ repositoryId, items: savedReports, loading: false, loaded: true, ...(jobsUnavailable?{error:t.jobsUnavailable}:{}) });
           setGenerations(previous => {
             let next = previous;
             for (const [key, requestKey] of failedRequests) {
@@ -149,7 +150,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
               // A saved version confirms availability, not delivery of the failed POST.
               if (found) next = { ...next, [key]: { ...failed, status: "saved", transportFailure: false,
                 message: "A new saved report was found. The earlier response was not confirmed." } };
-              else next = { ...next, [key]: { ...failed, status: "error", message: "Response not received. Server completion is unknown. Check saved reports before generating again." } };
+              else next = { ...next, [key]: { ...failed, status: "error", message: t.noResponse } };
             }
             for(const job of activeJobs){
               const key=generationKey(job.pullRequestNumber),previous=next[key];
@@ -161,13 +162,13 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
         }
       } catch {
         if (valid() && historyRequest.current === requestId) {
-          setHistory(previous => ({ repositoryId, items: previous?.repositoryId === repositoryId ? previous.items : [], loading: false, loaded: previous?.repositoryId === repositoryId && previous.loaded, error: "Saved report history could not be loaded. Try again." }));
+          setHistory(previous => ({ repositoryId, items: previous?.repositoryId === repositoryId ? previous.items : [], loading: false, loaded: previous?.repositoryId === repositoryId && previous.loaded, error: t.historyFailed }));
           setGenerations(previous => {
             let next = previous;
             for (const [key, requestKey] of failedRequests) {
               const failed = previous[key];
               if (failed?.requestKey === requestKey && failed.status === "checking" && failed.transportFailure && !running.current.has(key))
-                next = { ...next, [key]: { ...failed, status: "error", message: "Response not received. Server completion is unknown. Check saved reports before generating again." } };
+                next = { ...next, [key]: { ...failed, status: "error", message: t.noResponse } };
             }
             return next;
           });
@@ -200,11 +201,11 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
         try{
           const response=await runtime.request(`/api/dashboard/analyze?jobId=${encodeURIComponent(g.job!.id)}&repositoryId=${repositoryId}&revision=${g.job!.revision}`,{cache:'no-store',signal:controller.signal});
           if(!current())return;
-          if(response.status===401||response.status===403){update({status:'error',message:response.status===401?'Sign in again to use this workspace.':'Open repository settings to continue.'});return;}
+          if(response.status===401||response.status===403){update({status:'error',message:response.status===401?t.signInAgain:t.openSettings});return;}
           const body=await response.json();const job=body?.job;
           if(!response.ok||!isDashboardAnalysisJob(job)||job.id!==g.job!.id||job.repositoryId!==repositoryId||job.pullRequestNumber!==g.number||job.headSha!==g.headSha)throw new Error('job_status_unavailable');
           if(!current())return;
-          if(job.status==='superseded'||job.revision!==g.job!.revision){update({status:'error',message:'Another analysis replaced this request. Check saved reports.'});return;}
+          if(job.status==='superseded'||job.revision!==g.job!.revision){update({status:'error',message:t.superseded});return;}
           if(job.status==='saved'){
             if(!job.reportId)throw new Error('job_saved_ack_missing');
             const detailResponse=await runtime.request(`/api/dashboard/reports?id=${encodeURIComponent(job.reportId)}`,{cache:'no-store',signal:controller.signal});
@@ -221,7 +222,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             ++historyRequest.current;
             setHistory(previous=>({repositoryId,items:[{...detail},...(previous?.repositoryId===repositoryId?previous.items.filter(r=>r.id!==detail.id):[])].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),loading:false,loaded:true}));
             if(selection.current.number===g.number&&selection.current.version===g.selectionVersion)onGeneratedReport(detail);
-          }else if(job.status==='failed')update({status:'error',message:dashboardAnalysisFailureMessage(),transportFailure:false});
+          }else if(job.status==='failed')update({status:'error',message:dashboardAnalysisFailureMessage(undefined, reportLanguage),transportFailure:false});
           else if(job.status==='unknown')update({status:'error',job,message:reportLanguage==='ko'?'분석은 종료됐지만 저장된 결과를 확인하지 못했습니다. 저장된 보고서를 확인하세요.':'Analysis ended without a confirmed saved result. Check saved reports.',transportFailure:false});
           else update({status:job.status==='running'?'running':job.status==='queued'?'queued':'checking',message:jobMessage(job.status)});
           jobBackoff.current.delete(key);
@@ -274,9 +275,9 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
     let diagnostic:ReturnType<typeof startAnalysisClientDiagnostic>;
     const recordAbort=()=>diagnostic?.record('abort');
     running.current.set(key, controller);
-    setGenerations(previous => ({ ...previous, [key]: { ...attempt, status: "busy", message: "Generating an evidence report from the PR’s current GitHub head…" } }));
+    setGenerations(previous => ({ ...previous, [key]: { ...attempt, status: "busy", message: t.busyMessage } }));
     const valid = () => !controller.signal.aborted && running.current.get(key) === controller && selection.current.repositoryId === repositoryId;
-    let failureMessage = dashboardAnalysisFailureMessage();
+    let failureMessage = dashboardAnalysisFailureMessage(undefined, reportLanguage);
     let responseStatus:number|undefined;let receivePhase:'transport'|'body'|'validation'|'display'='transport';
     try {
       const clientRequestId=attempt.requestKey;
@@ -300,7 +301,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       if (!valid()) {diagnostic?.record('view_ignored');return;}
       if (!response.ok) diagnostic?.record('http_error',{status:response.status});
       if (!response.ok) {
-        failureMessage = dashboardAnalysisFailureMessage({ code: response.status === 401 ? "workspace_session_changed" : body?.code });
+        failureMessage = dashboardAnalysisFailureMessage({ code: response.status === 401 ? "workspace_session_changed" : body?.code }, reportLanguage);
         throw new Error("analysis_http_failure");
       }
       if(response.status===202){
@@ -320,7 +321,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
           !validReport || body.report.source?.provenance?.origin !== "github_snapshot" || body.report.source.provenance.headSha !== target.headSha ||
           !["saved", "failed"].includes(body.persistence?.status) ||
           (body.persistence.status === "saved" && (typeof body.persistence.id !== "string" || !Number.isFinite(Date.parse(body.persistence.createdAt))))) {
-        failureMessage = "The result could not be matched to this PR. Previous reports are unchanged.";
+        failureMessage = t.mismatch;
         throw new Error("analysis_result_invalid");
       }
       const saved = body.persistence.status === "saved";
@@ -341,7 +342,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
         ] }));
       }
       setGenerations(previous => ({ ...previous, [key]: { ...attempt, status: saved ? "saved" : "unsaved",
-        message: saved ? `Saved · analyzed head ${target.headSha.slice(0,12)}` : "Report generated, but it could not be saved. Previous reports are unchanged. Try again." } }));
+        message: saved ? t.savedHead(target.headSha.slice(0,12)) : t.notSaved } }));
       receivePhase='display';
       diagnostic?.record(selection.current.version===version?'view_selected':'view_ignored',{version:selection.current.version});
       if (selection.current.version === version) onGeneratedReport(detail);
@@ -350,7 +351,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       const transportFailure = (receivePhase === 'transport' || receivePhase === 'body') && !controller.signal.aborted && error instanceof TypeError;
       if (valid()) {
         setGenerations(previous => ({ ...previous, [key]: { ...attempt, status: transportFailure ? "checking" : "error", transportFailure,
-          message: transportFailure ? "Checking saved reports. Server completion is not yet confirmed." : failureMessage } }));
+          message: transportFailure ? t.checkingSaved : failureMessage } }));
         // Metadata GET only, once; no POST retry and no polling loop.
         if (transportFailure) setReload(value => value + 1);
       }
@@ -392,11 +393,11 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   function submitSearch(event: { preventDefault(): void }) {
     event.preventDefault();
     if (lookup.busy || !search || !lookup.value.trim()) return;
-    if (search.otherRepository) { setLookup(previous => ({ ...previous, error: "That pull request belongs to another repository. Select that repository first." })); return; }
+    if (search.otherRepository) { setLookup(previous => ({ ...previous, error: t.otherRepository })); return; }
     const best = search.matches[0];
     if (best && (search.lookupNumber === undefined || best.number === search.lookupNumber)) { openPr(best); return; }
     if (search.lookupNumber !== undefined) { void lookupPr(search.lookupNumber); return; }
-    setLookup(previous => ({ ...previous, error: "No matching pull request in the recent list. Enter a PR number to look it up." }));
+    setLookup(previous => ({ ...previous, error: t.noMatchLookup }));
   }
 
   /** Uses the existing single-PR lookup, so tenant, installation and live repository checks still apply. */
@@ -420,7 +421,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
       setLookup({ value: raw, error: "", busy: false });
       openPr(found);
     } catch {
-      if (current()) setLookup({ value: raw, error: "Pull request not found or not accessible with this repository connection.", busy: false });
+      if (current()) setLookup({ value: raw, error: t.notFound, busy: false });
     }
   }
 
@@ -447,7 +448,6 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   }
 
   const historyPending = !savedHistory || (!savedHistory.loaded && !savedHistory.error);
-  const t = PR_COPY[reportLanguage === "ko" ? "ko" : "en"];
   return <section className={`dashboard-section dashboard-pr-workspace pane-${pane}`} aria-label="Pull requests and reports">
     <div className="dashboard-pr-column dashboard-pr-index">
       <div className="dashboard-section-heading"><div><h3>{t.heading}</h3><p className="dashboard-section-copy">{t.recent}</p></div><button className="dashboard-icon-button" aria-label="Refresh pull requests" title={t.refresh} onClick={()=>setReload(value=>value+1)} disabled={busy} aria-busy={savedHistory?.loading || undefined}><RotateCw size={16} className={savedHistory?.loading ? "spin" : undefined} /></button></div>
@@ -486,7 +486,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             return <div className="dashboard-pr-shelf" onKeyDown={event => { if (event.key === "Escape" && confirmRegenerate === pr.number) cancelRegenerate(); }}>
             {/* Kept visible in the selected PR area: no-report generation, same-head confirmation, progress and errors. */}
           {!canGenerate ? <p className="dashboard-shelf-note">{t.analysisOff}</p> : null}
-          {shelfProgress && shelfProgress.status !== "busy" ? <p role={(shelfProgress.status === "error" && !shelfProgress.transportFailure) || shelfProgress.status === "unsaved" ? "alert" : "status"} className={`dashboard-shelf-note${shelfProgress.status === "saved" ? " tone-ok" : shelfProgress.status === "error" && !shelfProgress.transportFailure || shelfProgress.status === "unsaved" ? " tone-fail" : ""}`} aria-busy={shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading || undefined}>{shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading ? <><Loader2 size={14} className="spin" aria-hidden={true} />{reportLanguage === "ko" ? "결과 확인 중…" : "Checking results…"}</> : shelfProgress.message}</p> : null}
+          {shelfProgress && shelfProgress.status !== "busy" ? <p role={(shelfProgress.status === "error" && !shelfProgress.transportFailure) || shelfProgress.status === "unsaved" ? "alert" : "status"} className={`dashboard-shelf-note${shelfProgress.status === "saved" ? " tone-ok" : shelfProgress.status === "error" && !shelfProgress.transportFailure || shelfProgress.status === "unsaved" ? " tone-fail" : ""}`} aria-busy={shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading || undefined}>{shelfProgress.jobChecking || shelfProgress.status === "checking" && !shelfProgress.job && savedHistory?.loading ? <><Loader2 size={14} className="spin" aria-hidden={true} />{reportLanguage === "ko" ? "결과 확인 중…" : t.checkingResults}</> : shelfProgress.message}</p> : null}
           {/* How long to expect while the report is being made: the 39-run E85 measurement took 53-171 s (median 92 s). */}
           {shelfProgress && ['busy','queued','running'].includes(shelfProgress.status) ? <p className="dashboard-shelf-note dashboard-duration-hint">{reportLanguage === "ko" ? "분석은 보통 1~3분 걸립니다." : "Analysis usually takes 1–3 minutes."}</p> : null}
           {shelfProgress && (shelfProgress.status === "error" && shelfProgress.transportFailure || shelfProgress.job && (['queued','running','checking'].includes(shelfProgress.status)||shelfProgress.job.status==='unknown')) ? <button className="dashboard-text-action" aria-label={`Check saved reports for PR #${shelfPr.number}`} disabled={shelfProgress.job ? shelfProgress.jobChecking : savedHistory?.loading} onClick={() => checkSavedReports(shelfPr.number)}>{reportLanguage === "ko" ? "저장된 보고서 확인" : "Check saved reports"}</button> : null}
@@ -500,7 +500,7 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
           return <li key={item.id} className={viewing ? "viewing" : undefined}>
             <button className="dashboard-version-card" aria-label={item === shelfLatest ? `View report for PR #${shelfPr.number}` : `View report version ${item.id}`} aria-current={viewing ? "true" : undefined} disabled={unavailable} onClick={()=>{selectPr(shelfPr.number);onOpenReport(item.id);}}>
               <span className="dashboard-version-badges"><span className="dashboard-version-tag">{versionLabel(index)}</span>{item === shelfLatest ? <span className="dashboard-version-latest">{t.latest}</span> : null}{viewing ? <span className="dashboard-version-viewing">{t.viewing}</span> : null}</span>
-              <span className="dashboard-version-meta"><time dateTime={item.createdAt}>{formatVersionTime(item.createdAt)}</time><code>{item.headSha?.slice(0,7) ?? "no head"}</code></span>
+              <span className="dashboard-version-meta"><time dateTime={item.createdAt}>{formatVersionTime(item.createdAt, t.timeNotRecorded)}</time><code>{item.headSha?.slice(0,7) ?? "no head"}</code></span>
               {unavailable ? <span className="dashboard-status tone-fail"><i aria-hidden="true" />{t.unavailable}</span> : item.headSha !== shelfPr.headSha ? <span className="dashboard-status tone-wait"><i aria-hidden="true" />{t.previousHeadShort}</span> : null}
             </button>
           </li>;
@@ -509,14 +509,14 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
           </div>; })() : null}
         </li>;
       })}</ul>
-      {otherReports.length ? <details className="dashboard-pr-history"><summary>{t.otherReports(otherReports.length)}</summary>{otherReports.map(item=><button key={item.id} className="dashboard-list-row" aria-label={`View report version ${item.id}`} disabled={item.availability !== "available"} onClick={()=>{selectPr(item.pullRequestNumber ?? 0);onOpenReport(item.id);}}><FileCheck2 size={15} /><span>PR #{item.pullRequestNumber} · {formatVersionTime(item.createdAt)}<small>head {item.headSha?.slice(0,7) ?? "not recorded"}{item.availability !== "available" ? " · Unavailable" : ""}</small></span></button>)}</details> : null}
+      {otherReports.length ? <details className="dashboard-pr-history"><summary>{t.otherReports(otherReports.length)}</summary>{otherReports.map(item=><button key={item.id} className="dashboard-list-row" aria-label={`View report version ${item.id}`} disabled={item.availability !== "available"} onClick={()=>{selectPr(item.pullRequestNumber ?? 0);onOpenReport(item.id);}}><FileCheck2 size={15} /><span>PR #{item.pullRequestNumber} · {formatVersionTime(item.createdAt, t.timeNotRecorded)}<small>head {item.headSha?.slice(0,7) ?? "not recorded"}{item.availability !== "available" ? " · Unavailable" : ""}</small></span></button>)}</details> : null}
     </div>
   </section>;
 }
 
-function formatVersionTime(value: string) {
+function formatVersionTime(value: string, missing = "Time not recorded") {
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Time not recorded";
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : missing;
 }
 
 export function RepositoryCommitBrowser({ repositories, runtime = webWorkspaceClient }: { repositories: DashboardRepositoryGrant[]; runtime?: WorkspaceClient }) {

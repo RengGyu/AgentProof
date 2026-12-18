@@ -1,6 +1,17 @@
-.account-deletion-panel { line-height: 1.6; }
-.account-deletion-panel h1 { line-height: 1.15; }
-.account-deletion-panel button { min-height: 44px; padding: 10px 16px; font: inherit; cursor: pointer; }
-.account-deletion-panel button:disabled { cursor: default; opacity: .5; }
-.account-deletion-panel label { display: block; margin: 20px 0 12px; }
-.account-deletion-panel input { display: block; width: 100%; max-width: 320px; min-height: 44px; margin-top: 8px; padding: 8px; font: inherit; }
+/* Account deletion: one reading column on the shared tokens; the only coloured control is the destructive one. */
+.account-deletion-page { max-width: 44rem; min-height: 100svh; margin: 0 auto; padding: 0 var(--sp-4) var(--sp-8); color: var(--c-ink); font-family: var(--font-ui); }
+.account-deletion-page > .account-deletion-home { display: inline-flex; align-items: center; min-height: var(--tap); margin: var(--sp-2) 0 var(--sp-4); color: var(--c-ink); font-size: var(--fs-16); font-weight: 600; text-decoration: none; }
+.account-deletion-panel { font-size: var(--fs-16); line-height: 1.6; }
+.account-deletion-panel h1 { margin: 0 0 var(--sp-4); font-size: var(--fs-24); font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+.account-deletion-panel p { max-width: 65ch; margin: 0 0 var(--sp-3); }
+.account-deletion-panel [role="status"] p { color: var(--c-muted); font-size: var(--fs-14); }
+.account-deletion-panel [role="alert"] { padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--c-fail); border-radius: var(--radius); background: var(--c-fail-bg); color: var(--c-ink); }
+.account-deletion-panel label { display: block; margin: var(--sp-6) 0 var(--sp-3); font-size: var(--fs-14); font-weight: 600; }
+.account-deletion-panel input { display: block; width: 100%; max-width: 320px; min-height: var(--tap); margin-top: var(--sp-2); padding: 0 var(--sp-3); border: 1px solid var(--c-control); border-radius: var(--radius); background: var(--c-surface); color: var(--c-ink); font: inherit; font-size: var(--fs-16); }
+.account-deletion-panel input:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.account-deletion-panel button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 var(--sp-4); border: 0; border-radius: var(--radius); background: var(--c-sunken); color: var(--c-ink); font: inherit; font-size: var(--fs-16); font-weight: 600; cursor: pointer; }
+.account-deletion-panel button:hover:not(:disabled) { background: var(--c-line); }
+.account-deletion-panel button.is-danger { background: var(--c-fail); color: #fff; }
+.account-deletion-panel button.is-danger:hover:not(:disabled) { background: #a32a24; }
+.account-deletion-panel button:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.account-deletion-panel button:disabled { cursor: not-allowed; opacity: .45; }

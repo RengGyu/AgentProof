@@ -22,7 +22,7 @@ describe("PublicGitHubDashboard saved reports", () => {
     expect(source).toContain("reportWorkspaceStatusLabel");
     expect(source).toContain("reportWorkspaceStatusLabel(report.freshness)");
     expect(source).toContain('event.kind === "report_stale"');
-    expect(source).toContain("Previous result");
+    expect(source).toContain('activityStateLabel("Report stale", appLanguage)');
     // Legacy report priority is not shown in the list or report status.
     expect(source).not.toContain("<strong>Priority:</strong>");
   });
@@ -137,7 +137,7 @@ describe("PublicGitHubDashboard saved reports", () => {
 
   it("shows a safe refresh-failure explanation in the existing dashboard workspace", () => {
     expect(source).toContain("Analysis refresh failed");
-    expect(source).toContain("dashboardAnalysisFailureMessage(event.failure)");
+    expect(source).toContain("dashboardAnalysisFailureMessage(event.failure, appLanguage)");
     expect(source).not.toContain("event.failure?.code");
     expect(source).toContain("This saved report remains available.");
   });
@@ -163,7 +163,8 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("keeps repository summary comments opt-in through the existing tenant settings endpoint", () => {
-    expect(source).toContain("Summary comments");
+    expect(source).toContain("{ui.summaryComments}");
+    expect(settingsSource).toContain('summaryComments: "Summary comments"');
     expect(source).toContain('"/api/tenants/repositories"');
     expect(source).toContain('method: "PATCH"');
     expect(source).toContain("c.commentsOff");
@@ -171,17 +172,19 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("asks for an explicit ON/OFF private analysis choice only when a private repository is selected", () => {
-    expect(source).toContain("Connect with analysis OFF");
-    expect(source).toContain("Connect with analysis ON");
-    expect(source).toContain("selected changed-code excerpts");
+    expect(settingsSource).toContain('connectAnalysisOff: "Connect with analysis OFF"');
+    expect(settingsSource).toContain('connectAnalysisOn: "Connect with analysis ON"');
+    expect(settingsSource).toContain("selected changed-code excerpts");
+    expect(source).toContain("{ui.connectAnalysisOff}");
+    expect(source).toContain("{ui.connectAnalysisOn}");
     expect(source).toContain("privateAnalysisConsentOnConnect");
     expect(source).toContain("repository.private ?");
   });
 
   it("requires an explicit private enhanced-planning consent checkbox with the approved disclosure", () => {
-    expect(source).toContain("Separately allow bounded redacted private Issue and PR source spans for enhanced planning.");
+    expect(settingsSource).toContain("Separately allow bounded redacted private Issue and PR source spans for enhanced planning.");
     expect(source).toContain("hybridPlannerConsent");
-    expect(source).toContain("Private enhanced planning consent");
+    expect(settingsSource).toContain("Private enhanced planning consent");
     expect(source).toContain('repository.repositoryPrivate === true && repository.llmAnalysisMode === "enhanced"');
   });
 });
@@ -191,8 +194,9 @@ describe("concise settings and report status", () => {
     expect(settingsSource).toContain('approvePrivate: "Allow private PR analysis"');
     expect(settingsSource).toContain('approvePrivate: "비공개 PR 분석 허용"');
     // shouldHandlePullRequestAction: opened, reopened, synchronize (new commits), ready_for_review.
-    expect(settingsSource).toContain('automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits."');
-    expect(settingsSource).toContain('automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다."');
+    // The toggle also says that each report uses the paid analysis allowance.
+    expect(settingsSource).toContain('automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits. Each report uses the paid analysis allowance."');
+    expect(settingsSource).toContain('automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다. 보고서마다 유료 분석 한도가 사용됩니다."');
     expect(settingsSource).not.toContain("reportLanguageHelp");
     expect(settingsSource).not.toContain("approvePrivateHelp");
     // The legal notice text is unchanged and still reachable; it is open while consent is needed.

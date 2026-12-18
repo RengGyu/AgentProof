@@ -18,6 +18,7 @@ These steps capture the same seven screens for any UI variant of DiffEvidence. T
   - The Settings screen gets the native push row through `deviceSettings`. If the variant's `mobile/src/MobileApp.tsx` exports `NativePushSetting`, the harness renders that component; otherwise it renders the base commit's markup.
   - `vite.capture.config.ts` is the app's `mobile/vite.config.ts` plus an alias that maps `crypto`/`node:crypto` to `crypto-stub.ts`. A shared module imports Node crypto for server signing, and Vite dev cannot tree-shake it. No captured screen calls it.
 - Screens: `?screen=welcome` (the welcome `MobileEntry` shows: `WorkspaceSignIn`), `?screen=privacy` (`PrivacyPolicy`, English), `?screen=dashboard` (everything else, reached by clicking).
+- More screens and switches: `?screen=deletion` (`AccountDeletionPanel` in the web page layout, status `ready`), `&lang=ko|en` (stores the app language before the first render), `&onboarding=error` (Add repositories fails, showing the error banner). Without `onboarding=error`, Add repositories lists one public and one private repository, so the paid-connect confirmation and the private consent dialog can be opened.
 
 ## Set up a variant
 

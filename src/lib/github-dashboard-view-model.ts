@@ -234,11 +234,41 @@ const ANALYSIS_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 };
 const ANALYSIS_FAILURE_DEFAULT = "Analysis did not finish. Existing saved reports remain available.";
 
-export function dashboardAnalysisFailureMessage(failure?: { code?: string; summary?: string }): string {
-  if (typeof failure?.code === "string" && Object.hasOwn(ANALYSIS_FAILURE_MESSAGES, failure.code)) return ANALYSIS_FAILURE_MESSAGES[failure.code];
+/** The same messages in Korean, chosen by the app language at display time. Servers keep sending the English text. */
+const ANALYSIS_FAILURE_MESSAGES_KO: Readonly<Record<string, string>> = {
+  "private-consent-required": "코드 분석 안내에 동의하기 전까지 비공개 저장소 분석은 꺼져 있습니다. 계속하려면 저장소 설정을 여세요.",
+  github_private_consent_required: "코드 분석 안내에 동의하기 전까지 비공개 저장소 분석은 꺼져 있습니다. 계속하려면 저장소 설정을 여세요.",
+  "analysis-disabled": "이 저장소는 분석이 꺼져 있습니다. 저장소 설정에서 켜세요.",
+  "grant-disabled": "저장소 접근이 꺼져 있습니다. 설정에서 저장소 연결을 확인하세요.",
+  github_save_reports_disabled: "이 저장소는 보고서 저장이 꺼져 있습니다. 저장된 보고서를 만들기 전에 저장소 설정을 여세요.",
+  github_connection_required: "저장된 보고서를 만들기 전에 설정에서 저장소 연결을 확인하세요.",
+  github_install_required: "저장된 보고서를 만들기 전에 설정에서 이 저장소를 연결하세요.",
+  github_private_denied: "비공개 저장소에 접근할 수 없습니다. 설정에서 저장소 접근을 확인하세요.",
+  github_reauth_required: "저장된 보고서를 만들기 전에 다시 로그인하세요.",
+  workspace_connection_required: "저장된 보고서를 만들기 전에 설정에서 저장소 연결을 확인하세요.",
+  github_app_pr_head_changed: "분석 중에 PR이 바뀌었습니다. 현재 버전으로 새 분석을 시작하세요.",
+  github_fetch_failed: "GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+  github_rate_limited: "GitHub가 잠시 요청을 제한하고 있습니다. 조금 기다린 뒤 다시 시도하세요.",
+  github_secondary_rate_limited: "GitHub가 잠시 요청을 제한하고 있습니다. 조금 기다린 뒤 다시 시도하세요.",
+  soft_stop: "유료 분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.",
+  hard_pause: "유료 분석이 잠시 멈춰 있습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.",
+  duplicate: "이미 분석이 진행 중입니다. 새로 시작하기 전에 저장된 보고서를 확인하세요.",
+  analysis_limit_reached: "계정의 분석 한도에 도달했습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.",
+  analysis_recently_requested: "이 PR 버전은 방금 분석을 요청했습니다. 몇 분 뒤 다시 시도하세요.",
+  analysis_limit_unavailable: "분석 한도를 확인하지 못해 분석을 시작하지 않았습니다. 잠시 후 다시 시도하세요.",
+  workspace_session_changed: "저장된 보고서를 만들기 전에 다시 로그인하세요."
+};
+const ANALYSIS_FAILURE_DEFAULT_KO = "분석이 끝나지 않았습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.";
+
+export function dashboardAnalysisFailureMessage(failure?: { code?: string; summary?: string }, language?: string): string {
+  const ko = language === "ko";
+  if (typeof failure?.code === "string" && Object.hasOwn(ANALYSIS_FAILURE_MESSAGES, failure.code)) return ko ? ANALYSIS_FAILURE_MESSAGES_KO[failure.code] : ANALYSIS_FAILURE_MESSAGES[failure.code];
   // A projected DTO has no code; accept only exact messages produced here, including legacy reads.
-  if (!failure?.code && typeof failure?.summary === "string" && Object.values(ANALYSIS_FAILURE_MESSAGES).includes(failure.summary)) return failure.summary;
-  return ANALYSIS_FAILURE_DEFAULT;
+  if (!failure?.code && typeof failure?.summary === "string") {
+    const code = Object.keys(ANALYSIS_FAILURE_MESSAGES).find(key => ANALYSIS_FAILURE_MESSAGES[key] === failure.summary || ANALYSIS_FAILURE_MESSAGES_KO[key] === failure.summary);
+    if (code) return ko ? ANALYSIS_FAILURE_MESSAGES_KO[code] : ANALYSIS_FAILURE_MESSAGES[code];
+  }
+  return ko ? ANALYSIS_FAILURE_DEFAULT_KO : ANALYSIS_FAILURE_DEFAULT;
 }
 
 /** Safe queue acknowledgement/status; no provider payload or internal error is public. */
