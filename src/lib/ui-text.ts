@@ -17,6 +17,7 @@ const KO: Record<string, string> = {
   "GitHub App setup took too long or was already used. Choose Add repositories to start again.": "GitHub App 설정 시간이 지났거나 이미 사용된 요청입니다. 저장소 추가를 눌러 다시 시작하세요.",
   "GitHub did not return the installation details. Choose Add repositories to start again.": "GitHub가 설치 정보를 보내지 않았습니다. 저장소 추가를 눌러 다시 시작하세요.",
   "GitHub App setup is temporarily unavailable. Please try again in a moment.": "GitHub App 설정을 잠시 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+  "GitHub login could not be completed. Try again.": "GitHub 로그인을 완료하지 못했습니다. 다시 시도하세요.",
   "GitHub installation is temporarily unavailable. Try again later.": "GitHub 설치를 잠시 사용할 수 없습니다. 나중에 다시 시도하세요.",
   "Start again from Add repositories.": "저장소 추가에서 다시 시작하세요.",
   "GitHub App installation could not start.": "GitHub App 설치를 시작하지 못했습니다.",

@@ -14,6 +14,11 @@ const GITHUB_APP_SETUP_RESULT_MESSAGES = new Map<string, string>([
   ["unavailable", "GitHub App setup is temporarily unavailable. Please try again in a moment."]
 ]);
 
+/** Plain text for the GitHub login result the login callback adds as ?login= when a browser page arrives there; unknown values show nothing. */
+export function githubLoginResultMessage(result: unknown): string {
+  return result === "failed" ? "GitHub login could not be completed. Try again." : "";
+}
+
 /** Plain text for the post-install result the GitHub App callback adds as ?githubApp=; unknown values show nothing. */
 export function githubAppSetupResultMessage(result: unknown): string {
   return typeof result === "string" ? GITHUB_APP_SETUP_RESULT_MESSAGES.get(result) ?? "" : "";

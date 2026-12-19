@@ -30,6 +30,7 @@ let tree: Node;
 let runtime: any;
 let initialReportId:string|undefined;
 let githubAppResult:string|undefined;
+let loginResult:string|undefined;
 const repository = { installationId: 321, repositoryId: 100, repositoryFullName: "Owner/repo", enabled: true, analysisEnabled: true, saveReportsEnabled: true, commentEnabled: false };
 const report = { id: "report-one", repositoryId: 100, pullRequestNumber: 1, headSha: "a".repeat(40), priority: "low", createdAt: "2026-09-29T00:00:00Z", freshness: "current" };
 let reports: any[];
@@ -41,7 +42,7 @@ const focusedReport = { focus: vi.fn(), scrollIntoView: vi.fn(), querySelector: 
 const focusedPrList = { focus: vi.fn(), scrollIntoView: vi.fn() };
 function render() {
   hooks.index = 0;
-  tree = PublicGitHubDashboard({ runtime, initialReportId, githubAppResult });
+  tree = PublicGitHubDashboard({ runtime, initialReportId, githubAppResult, loginResult });
   for (const node of nodes()) if (node.props["aria-label"] === "Selected report" && node.props.ref) node.props.ref.current = focusedReport;
   for (const node of nodes()) if (node.props["aria-label"] === "Pull request list" && node.props.ref) node.props.ref.current = focusedPrList;
   hooks.effects.splice(0).forEach(work => work());
@@ -70,7 +71,7 @@ beforeEach(async () => {
   focusedReport.focus.mockClear(); focusedReport.scrollIntoView.mockClear();
   evidenceToggle.focus.mockClear(); focusedReport.querySelector.mockClear();
   focusedPrList.focus.mockClear(); focusedPrList.scrollIntoView.mockClear();
-  runtime = undefined; initialReportId=undefined; githubAppResult=undefined; hooks.slots = []; hooks.index = 0; hooks.effects = [];
+  runtime = undefined; initialReportId=undefined; githubAppResult=undefined; loginResult=undefined; hooks.slots = []; hooks.index = 0; hooks.effects = [];
   reports = [report];
   repositories = [repository];
   activity = [{ id: "job:one", kind: "analysis_completed", state: "Analysis completed", occurredAt: report.createdAt, repositoryId: 100, pullRequestNumber: 2 }];
@@ -93,7 +94,6 @@ afterEach(() => { vi.unstubAllGlobals(); });
 it("uses one web repository selection for PRs and reports and opens generated results in place", async () => {
   const workspace = () => nodes().find(n => typeof n.type === "function" && n.type.name === "RepositoryPullRequestWorkspace");
   expect(workspace()).toBeTruthy();
-  expect(nodes().some(n => typeof n.type === "function" && n.type.name === "RepositoryCommitBrowser")).toBe(false);
   expect(workspace()!.props.repositoryId).toBe(100);
   workspace()!.props.onGeneratedReport({ ...report, id: "generated", report: { requirements: [], evidenceIndex: [] } }); await settle();
   expect(nodes().some(n => n.props["aria-label"] === "Selected report")).toBe(true);
@@ -534,9 +534,9 @@ it("opens the inbox-linked saved report even when its repository is no longer co
   expect(nodes().find(n => typeof n.type === "function" && n.type.name === "QuickSummaryPanel")?.props.detail.repositoryId).toBe(200);
 });
 
-it("renders repositories from the supplied session transport and passes it to the PR browser",async()=>{
+it("renders repositories from the supplied session transport and passes it to the PR workspace",async()=>{
   hooks.slots=[];hooks.index=0;hooks.effects=[];
-  runtime={storage:window.localStorage,launchStorage:window.localStorage,navigate:()=>{},request:async(path:string)=>{
+  runtime={inPlacePrReports:true,storage:window.localStorage,launchStorage:window.localStorage,navigate:()=>{},request:async(path:string)=>{
     if(path==="/api/dashboard/session")return Response.json({signedIn:true});
     if(path==="/api/dashboard/repositories")return Response.json({repositories:[{...repository,repositoryFullName:"Native/account-only"}]});
     if(path==="/api/dashboard/reports")return Response.json({reports:[]});
@@ -545,7 +545,7 @@ it("renders repositories from the supplied session transport and passes it to th
   render();await settle();await settle();
   expect(text()).toContain("Native/account-only");
   expect(text()).not.toContain("Owner/repo");
-  const browser=nodes().find(n=>typeof n.type==="function"&&n.type.name==="RepositoryCommitBrowser");
+  const browser=nodes().find(n=>typeof n.type==="function"&&n.type.name==="RepositoryPullRequestWorkspace");
   expect(browser?.props.runtime).toBe(runtime);
 });
 
@@ -604,6 +604,24 @@ it("explains a GitHub App setup result on the sign-in screen and drops it from t
   const signIn = nodes().find(n => typeof n.type === "function" && n.type.name === "WorkspaceSignIn")!;
   expect(signIn.props.message).toBe("GitHub finished installing the app, but it is not linked to this DiffEvidence account yet. Choose Add repositories to link it.");
   expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard");
+});
+
+it("explains a failed GitHub login on the sign-in screen in the app language and drops it from the address", async () => {
+  const replaceState = vi.fn();
+  const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => url === "/api/dashboard/session" ? Response.json({ signedIn: false }) : normal(url, init));
+  loginResult = "failed";
+  const signIn = () => nodes().find(n => typeof n.type === "function" && n.type.name === "WorkspaceSignIn")!;
+  for (const [language, expected] of [["en", "GitHub login could not be completed. Try again."], ["ko", "GitHub 로그인을 완료하지 못했습니다. 다시 시도하세요."]] as const) {
+    const store = new Map<string, string>([["agentproof.app.report-language.v1", language]]);
+    vi.stubGlobal("window", { localStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: vi.fn() }, setInterval: vi.fn(() => 1), clearInterval: vi.fn(), location: { href: "https://diffevidence.example/dashboard?login=failed" }, history: { state: null, replaceState } });
+    hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+    expect(signIn().props.language).toBe(language);
+    expect(signIn().props.message).toBe(expected);
+  }
+  expect(replaceState).toHaveBeenCalledWith(null, "", "/dashboard");
+  hooks.slots = []; hooks.effects = []; loginResult = "<script>raw</script>"; render(); await settle(); await settle();
+  expect(signIn().props.message).toBe("");
 });
 
 it("shows a GitHub App setup result to a signed-in user until the next setup attempt, ignoring unknown values", async () => {
@@ -809,8 +827,8 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
   expect(text()).toContain('Existing saved reports remain available.');
 });
 
-it('uses icon-only top navigation in the repository report language and shows settings in it, with a back control',async()=>{
- repositories=[{...repository,reportLanguage:'ko'}];
+it('uses icon-only top navigation in the device language before any choice and shows settings in it, with a back control',async()=>{
+ vi.stubGlobal('navigator',{language:'ko-KR'});
  hooks.slots=[];hooks.effects=[];render();await settle();await settle();
  // The workspace keeps an icon menu; its actions are icon-only and keep their names in aria-label and title, in the app language.
  const brand=nodes().find(n=>n.type==='a'&&n.props.className==='dashboard-brand')!;expect(brand.props['aria-label']).toBe('DiffEvidence 처음 화면');expect(brand.props.title).toBe('DiffEvidence');expect(text(brand)).toBe('');
@@ -1084,6 +1102,34 @@ it('opens the Inbox as its own screen with a back arrow, relative times and no c
  back.props.onClick();await settle();
  expect(nodes().some(n=>String(n.props.className).includes('dashboard-inbox-screen'))).toBe(false);
  expect(view().props.hidden).toBe(false);
+});
+
+it("follows the device language before any app language choice and saves no repository language for it", async () => {
+  repositories = [{ ...repository, reportLanguage: "ko" }];
+  vi.stubGlobal("navigator", { language: "en-US" });
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  // A Korean repository setting no longer decides the screen language; the device does.
+  expect(find("Workspace menu")).toBeTruthy();
+  repositories = [{ ...repository, reportLanguage: "en" }];
+  vi.stubGlobal("navigator", { language: "ko-KR" });
+  fetchMock.mockClear(); hooks.slots = []; hooks.effects = []; render(); await settle(); await settle(); await settle();
+  expect(find("작업 메뉴")).toBeTruthy();
+  expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/tenants/repositories" && init?.method === "PATCH")).toBe(false);
+});
+
+it("lets a stored app language win over the device language", async () => {
+  vi.stubGlobal("navigator", { language: "en-US" });
+  await startInLanguage("ko");
+  expect(find("작업 메뉴")).toBeTruthy();
+});
+
+it("labels a report from a repository that is no longer connected by number in the app language", async () => {
+  activity = [{ ...activity[0], repositoryId: 200 }];
+  vi.stubGlobal("navigator", { language: "ko-KR" });
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  await click(find("알림함 열기"));
+  expect(text(nodes().find(n => String(n.props.className).includes("dashboard-inbox-screen")))).toContain("저장소 #200");
+  expect(text()).not.toContain("Repository #200");
 });
 
 async function startInLanguage(language: "ko" | "en", overrides: Record<string, () => Response> = {}) {

@@ -125,3 +125,17 @@ it("E97: without compareBase the request is unchanged", async () => {
   render(); click("Read code for src/reset.ts"); await settle();
   expect(request.mock.calls[0][0]).not.toContain("compare");
 });
+it("labels line numbers, empty files and diff signs in the report language", async () => {
+  const draw = () => { hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime, initiallyOpen: true, locale: "ko" }); hooks.effects.splice(0).forEach(work => work()); };
+  draw(); for (let i = 0; i < 16; i++) await Promise.resolve(); draw();
+  expect(nodes().find(node => node.props.className === "report-code-number")?.props["aria-label"]).toBe("25번 줄");
+  expect(text()).not.toMatch(/Line \d/);
+  clearReportCodeCache(); hooks.slots = []; id = "empty-ko"; response = { ...response, lines: [], totalLines: 0, truncated: false };
+  draw(); for (let i = 0; i < 16; i++) await Promise.resolve(); draw();
+  expect(text()).toContain("기록된 리비전에서 이 파일은 비어 있습니다."); expect(text()).not.toContain("This file is empty");
+  clearReportCodeCache(); hooks.slots = []; id = "diff-ko";
+  response = { ...response, lines: [{ number: 25, text: "return expired;" }], totalLines: 30, truncated: false, diff: { status: "modified", baseRevision: "b".repeat(40), truncated: false, hunks: [{ lines: [{ kind: "del", oldNumber: 25, text: "return valid;" }, { kind: "add", newNumber: 25, text: "return expired;" }] }] } };
+  draw(); for (let i = 0; i < 16; i++) await Promise.resolve(); draw();
+  const signs = nodes().filter(node => node.props.className === "report-diff-sign").map(node => node.props["aria-label"]);
+  expect(signs).toEqual(["삭제됨", "추가됨"]);
+});

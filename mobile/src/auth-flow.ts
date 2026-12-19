@@ -54,13 +54,3 @@ export function resolveInstallLink(url: string):
   const id = parsed.searchParams.get('installation_id');
   return id && /^[1-9][0-9]{0,15}$/.test(id) ? { kind: 'installed', installationId: id } : { kind: 'invalid' };
 }
-
-export async function endLocalSession(
-  revoke: () => Promise<unknown>,
-  clear: () => void
-): Promise<'revoked' | 'remote-unverified'> {
-  // Local report data and bearer must leave memory even when network revocation fails.
-  clear();
-  try { await revoke(); return 'revoked'; }
-  catch { return 'remote-unverified'; }
-}

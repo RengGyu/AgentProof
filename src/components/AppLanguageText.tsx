@@ -17,3 +17,11 @@ export function useAppLanguage(): AppLanguage {
 export function AppLanguageText({ en, ko }: { en: string; ko: string }) {
   return <>{useAppLanguage() === "ko" ? ko : en}</>;
 }
+
+/** Keeps <html lang> on the app language. The server writes "en" so pages stay static and cacheable; the
+ *  stored choice exists only on the device, so it is applied after mount and on every change. */
+export function DocumentLanguage() {
+  const language = useAppLanguage();
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  return null;
+}

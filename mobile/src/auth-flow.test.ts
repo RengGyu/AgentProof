@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createLoginAttempt, endLocalSession, resolveInstallLink, resolveLoginLink } from './auth-flow';
+import { describe, expect, it } from 'vitest';
+import { createLoginAttempt, resolveInstallLink, resolveLoginLink } from './auth-flow';
 
 const pending = { verifier: 'v'.repeat(64) };
 const code = 'a'.repeat(43);
@@ -12,13 +12,6 @@ describe('mobile login link and logout state', () => {
     expect(resolveLoginLink('agentproof://reports/callback?code=x', pending)).toEqual({ kind: 'ignored' });
     expect(resolveLoginLink('https://other.example/?code=x', pending)).toEqual({ kind: 'ignored' });
     expect(resolveLoginLink('agentproof://auth/callback?error=access_denied', pending)).toEqual({ kind: 'cancelled' });
-  });
-  it('clears local auth and reports even when revocation fails', async () => {
-    const clear = vi.fn();
-    const revoke = vi.fn().mockRejectedValue(new Error('offline'));
-    expect(await endLocalSession(revoke, clear)).toBe('remote-unverified');
-    expect(clear).toHaveBeenCalledOnce();
-    expect(revoke).toHaveBeenCalledOnce();
   });
   it('keeps one login attempt active through browser return and exchange', () => {
     const login = createLoginAttempt();

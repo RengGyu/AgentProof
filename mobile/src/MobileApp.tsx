@@ -256,19 +256,26 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     }
   }
   const analyzing = path.split('?')[0] === '/analyze';
-  const logOut = () => { if (client) void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' }).catch(() => undefined); };
+  // Sign-out is local first (the client clears this device's session before the request). A failed server-side
+  // release is only logged, without codes or tokens, and never blocks the user.
+  const logOut = () => {
+    if (!client) return;
+    void client.runtime.request('/api/tenants/auth/session', { method: 'DELETE' })
+      .then(response => { if (!response.ok) console.warn('mobile_logout_release_failed', { status: response.status }); })
+      .catch((error: unknown) => console.warn('mobile_logout_release_failed', { error: error instanceof Error ? error.name : 'unknown' }));
+  };
   const togglePush = () => { if (pushPending) return; const active = session.current; setPushPending(true); void (pushState === 'on' ? push.current?.disable() : push.current?.enable())?.finally(() => { if (session.current === active) setPushPending(false); }); };
   // Push lives in Settings (passed into the shared dashboard), not in a strip over the dashboard.
   const pushSettings = client && !checking && !deletionPending && pushState !== 'unsupported' ? <NativePushSetting state={pushState} pending={pushPending} onToggle={togglePush} language={language} /> : undefined;
   /** The shared native top bar: back arrow, screen title, and at most one quiet text action. */
-  const topBar = (title: string, onBack?: () => void, action?: { label: string; run: () => void }) => <header className="native-navigation native-topbar">
-    {onBack ? <BackButton label={title === t.deleteAccount ? t.backToWorkspace : t.backToSignIn} onClick={onBack} /> : <span className="native-topbar-spacer" />}
+  const topBar = (title: string, onBack?: () => void, action?: { label: string; run: () => void }, backLabel: string = t.backToWorkspace) => <header className="native-navigation native-topbar">
+    {onBack ? <BackButton label={backLabel} onClick={onBack} /> : <span className="native-topbar-spacer" />}
     <strong className="native-topbar-title">{title}</strong>
     {action ? <button type="button" className="native-topbar-action" onClick={action.run}>{action.label}</button> : <span className="native-topbar-spacer" />}
   </header>;
   return <div className="native-shell" onClickCapture={openLink} lang={language === 'ko' ? 'ko' : undefined}>
     {toast ? <p className="native-toast" role="status">{toast}</p> : null}
-    {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <>{topBar(t.deleteAccount, () => setPublicPage(null))}<AccountDeletionPanel language={language} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
+    {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <>{topBar(t.deleteAccount, () => setPublicPage(null), undefined, t.backToSignIn)}<AccountDeletionPanel language={language} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
     {message && <div className="native-message">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
       <span role="status">{message}</span>

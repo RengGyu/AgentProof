@@ -6,9 +6,8 @@ import { webWorkspaceClient, type WorkspaceClient } from "@/lib/workspace-client
 import { FileCheck2, Loader2, RotateCw, Search, X } from "lucide-react";
 import { searchPullRequests } from "@/lib/pr-search";
 import { useEffect, useRef, useState } from "react";
-import { readReportHistory, type StoredReport } from "@/lib/report-history";
 import { dashboardAnalysisFailureMessage, isDashboardAnalysisJob, type DashboardAnalysisJob } from "@/lib/github-dashboard-view-model";
-import type { DashboardRepositoryGrant, DashboardSavedReport, DashboardReportDetail } from "@/lib/github-dashboard-view-model";
+import type { DashboardSavedReport, DashboardReportDetail } from "@/lib/github-dashboard-view-model";
 import { validateRuntimeReportBoundary } from "@/lib/report-runtime-validation";
 
 type PullRequest = { number: number; title: string; state: string; headSha: string };
@@ -22,12 +21,10 @@ type Generation = {
   repositoryId: number; number: number; status: "busy" | "queued" | "running" | "checking" | "saved" | "unsaved" | "error"; message: string;
   requestKey: string; startedAt: number; headSha: string; knownReportIds: string[]; historyRecoveryAllowed: boolean; transportFailure?: boolean; job?: DashboardAnalysisJob; jobChecking?: boolean; selectionVersion?: number;
 };
-type Commit = { sha: string; message: string; url: string };
 
 /** Last loaded list per repository for this signed-in page, so returning to a
  * repository or from Settings shows it at once while a quiet refresh runs. */
 export type PullRequestWorkspaceCache = Map<number, { pullRequests: PullRequest[]; history?: DashboardSavedReport[]; selected: number; extra?: PullRequest[] }>;
-type History = { pullRequests?: PullRequest[]; commits?: Commit[]; truncated?: boolean; pullRequestUrl?: string; analysisPrUrl?: string; headSha?: string };
 
 /** Controlled by the dashboard's single repository selection. No browser
  * history stores reports here: only the tenant's durable API is authoritative. */
@@ -517,92 +514,4 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
 function formatVersionTime(value: string, missing = "Time not recorded") {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : missing;
-}
-
-export function RepositoryCommitBrowser({ repositories, runtime = webWorkspaceClient }: { repositories: DashboardRepositoryGrant[]; runtime?: WorkspaceClient }) {
-  const connected = repositories.filter((repo): repo is DashboardRepositoryGrant & { repositoryId: number } => repo.enabled && typeof repo.repositoryId === "number");
-  const [repositoryId, setRepositoryId] = useState(0);
-  const repository = connected.find(repo => repo.repositoryId === repositoryId);
-  return <section className="dashboard-section" aria-label="Browse GitHub commits">
-    <div className="dashboard-section-heading"><div><h3>PRs and commits</h3></div></div>
-    <label>Connected repository <select className="select" aria-label="Repository for commit browsing" value={repository?.repositoryId ?? 0} onChange={event => setRepositoryId(Number(event.target.value))}>
-      <option value={0}>Select a repository</option>
-      {connected.map(repo => <option key={repo.repositoryId} value={repo.repositoryId}>{repo.repositoryFullName}</option>)}
-    </select></label>
-    {connected.length === 0 ? <p className="dashboard-empty">Connect a repository to browse its pull requests.</p> : null}
-    {repository ? <PullRequestBrowser runtime={runtime} key={repository.repositoryId} repositoryId={repository.repositoryId} repositoryFullName={repository.repositoryFullName} /> : null}
-  </section>;
-}
-
-export function PullRequestBrowser({ repositoryId, repositoryFullName = "", runtime = webWorkspaceClient }: { repositoryId: number; repositoryFullName?: string; runtime?: WorkspaceClient }) {
-  const [pullRequestNumber, setPullRequestNumber] = useState(0);
-  const [reload, setReload] = useState(0);
-  const [pullRequests, setPullRequests] = useState<PullRequest[]>([]);
-  const [result, setResult] = useState<{ query: string; data?: History; error?: string } | null>(null);
-  const [selectedSha, setSelectedSha] = useState("");
-  const [localReports, setLocalReports] = useState<StoredReport[]>([]);
-  const analysisStarted = useRef(false);
-  useEffect(() => { setLocalReports(readReportHistory(runtime.storage)); }, []);
-  const localSummaryFor = (prUrl: string, headSha: string) => localReports.find(item =>
-    item.report?.source?.url?.toLowerCase() === prUrl.toLowerCase()
-    && item.report.source.provenance?.origin === "github_snapshot"
-    && item.report.source.provenance.headSha?.toLowerCase() === headSha.toLowerCase()
-    && Number.isFinite(Date.parse(item.savedAt)));
-  const query = `/api/dashboard/pull-requests?repositoryId=${repositoryId}${pullRequestNumber ? `&pullRequestNumber=${pullRequestNumber}` : ""}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    setResult(null);
-    setSelectedSha("");
-    analysisStarted.current = false;
-    void (async () => {
-      try {
-        const response = await runtime.request(query, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error();
-        const data: History = await response.json();
-        if (controller.signal.aborted) return;
-        if (data.pullRequests) setPullRequests(data.pullRequests);
-        setResult({ query, data });
-      } catch {
-        if (!controller.signal.aborted) setResult({ query, error: "Could not load GitHub history. Check repository access and try again." });
-      }
-    })();
-    return () => controller.abort();
-  }, [query, reload]);
-  // Never render a previous request's links while a new selection is loading.
-  const current = result?.query === query ? result : null;
-  const commits = current?.data?.commits ?? [];
-  const selectedCommit = commits.find(commit => commit.sha === selectedSha);
-  const selectedLocalSummary = current?.data?.analysisPrUrl && current.data.headSha
-    ? localSummaryFor(current.data.analysisPrUrl, current.data.headSha) : null;
-  return <div>
-    <label>Recent pull request <select className="select" aria-label="Recent pull request" value={pullRequestNumber} onChange={event => { setPullRequestNumber(Number(event.target.value)); setSelectedSha(""); }}>
-      <option value={0}>Select a pull request</option>
-      {pullRequests.map(pr => <option key={pr.number} value={pr.number}>#{pr.number} · {pr.title} · {pr.state}{repositoryFullName && localSummaryFor(`https://github.com/${repositoryFullName}/pull/${pr.number}`, pr.headSha) ? " · Local summary" : ""}</option>)}
-    </select></label>
-    {!current ? <p role="status">Loading GitHub history…</p> : current.error ? <p role="alert">{current.error}</p> : !pullRequestNumber && pullRequests.length === 0 ? <p>No pull requests found.</p> : null}
-    {current ? <button className="dashboard-text-action" onClick={() => setReload(value => value + 1)}>Refresh GitHub history</button> : null}
-    {current?.data?.commits ? <>
-      {selectedLocalSummary ? <p className="dashboard-boundary"><FileCheck2 size={16} aria-label="Local summary available" /> Local summary saved {new Date(selectedLocalSummary.savedAt).toLocaleString()} · <a href="/analyze">View in Recent</a></p> : null}
-      {current.data.analysisPrUrl && /^[a-f0-9]{40}$/i.test(current.data.headSha ?? "") ? <p>
-        <button type="button" className="dashboard-text-action" disabled={analysisStarted.current} onClick={() => {
-          if (analysisStarted.current) return;
-          try {
-            const nonce = crypto.randomUUID();
-            runtime.launchStorage.setItem("agentproof.pendingAnalysis.v1", JSON.stringify({ nonce, prUrl: current.data!.analysisPrUrl, listedHeadSha: current.data!.headSha }));
-            analysisStarted.current = true;
-            runtime.navigate(`/analyze?launch=${nonce}`);
-          } catch {
-            setResult({ query, error: "Could not start analysis in this browser. Open the PR URL in the analysis workspace." });
-          }
-        }}>Analyze current PR head</button>
-        <span className="dashboard-boundary"> Analysis fetches the PR's current head; it does not analyze the selected historical commit.</span>
-      </p> : null}
-      {commits.length ? <label>Commit <select className="select" aria-label="Commit to open" value={selectedCommit?.sha ?? ""} onChange={event => setSelectedSha(event.target.value)}>
-        <option value="">Select a commit</option>
-        {commits.map(commit => <option key={commit.sha} value={commit.sha}>{commit.sha.slice(0, 12)} · {commit.message}</option>)}
-      </select></label> : <p>No commits found.</p>}
-      {selectedCommit ? <p><code style={{ overflowWrap: "anywhere" }}>{selectedCommit.sha}</code> <a className="dashboard-text-action" href={selectedCommit.url} target="_blank" rel="noopener noreferrer">Open exact commit on GitHub</a></p> : null}
-      {current.data.truncated ? <p className="dashboard-boundary">Showing the current head and up to the first 100 PR commits. <a href={current.data.pullRequestUrl} target="_blank" rel="noopener noreferrer">View all PR commits on GitHub</a></p> : null}
-    </> : null}
-  </div>;
 }

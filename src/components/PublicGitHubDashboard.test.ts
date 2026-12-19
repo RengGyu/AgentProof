@@ -16,7 +16,7 @@ describe("PublicGitHubDashboard saved reports", () => {
   });
 
   it("keeps current and updating reports visible in the repository list while stale history stays in Inbox", () => {
-    expect(source).toContain("Repository #");
+    expect(source).toContain("ui.repositoryNumber(repositoryId)");
     expect(source).toContain("PR #");
     expect(source).toContain("formatCreatedAt(report.createdAt, ui)");
     expect(source).toContain("headPrefix(report.headSha, ui)");

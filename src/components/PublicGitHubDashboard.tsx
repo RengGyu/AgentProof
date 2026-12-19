@@ -9,7 +9,7 @@ import { presentOrdinaryDocumentationSummary } from "@/lib/general-pr-documentat
 import { presentOrdinaryStaticSummary } from "@/lib/general-pr-static-types-presentation";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { RepositoryCommitBrowser, RepositoryPullRequestWorkspace, type PullRequestWorkspaceCache } from "./RepositoryCommitBrowser";
+import { RepositoryPullRequestWorkspace, type PullRequestWorkspaceCache } from "./RepositoryCommitBrowser";
 import { ReportTopSummary, type CodeOrigin } from "./ReportTopSummary";
 import { DiffEvidenceMark } from "./DiffEvidenceMark";
 import { useDetailsMenuDismissal } from "./details-menu";
@@ -62,6 +62,7 @@ import {
   createRepositorySelectionGate,
   dashboardRepositoryLoadFailureMessage,
   githubAppSetupResultMessage,
+  githubLoginResultMessage,
   githubOnboardingStartFailureMessage,
   githubRepositoryConnectionFailureMessage
 } from "@/lib/github-onboarding-client";
@@ -70,7 +71,7 @@ import {
   type RepositorySelectionLoadResult
 } from "@/lib/repository-selection-state";
 import type { ReportLanguage } from "@/lib/tenant-report-language";
-import { readStoredAppLanguage, storeAppLanguage } from "@/lib/app-language";
+import { deviceLanguage, readStoredAppLanguage, storeAppLanguage } from "@/lib/app-language";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { BackButton } from "./BackButton";
 import { dashboardReportToJson, dashboardReportToMarkdown, selectedReportToText } from "@/lib/dashboard-report-export";
@@ -157,7 +158,7 @@ const PREVIEW_DEMO_ACTIVITY: DashboardActivityEvent[] = [{
 }];
 
 /** deviceSettings: native-only controls (push notifications) rendered inside Settings, not over the dashboard. */
-export function PublicGitHubDashboard({ installationId, githubAppResult, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId, deviceSettings }: { installationId?: string; githubAppResult?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string; deviceSettings?: ReactNode }) {
+export function PublicGitHubDashboard({ installationId, githubAppResult, loginResult, previewDemoEnabled = false, runtime = webWorkspaceClient, initialReportId, deviceSettings }: { installationId?: string; githubAppResult?: string; loginResult?: string; previewDemoEnabled?: boolean; runtime?: WorkspaceClient; initialReportId?: string; deviceSettings?: ReactNode }) {
   const [demoMode] = useState(previewDemoEnabled);
   const [signedIn, setSignedIn] = useState(previewDemoEnabled);
   const [sessionStatus, setSessionStatus] = useState<"checking" | "ready" | "error">(previewDemoEnabled ? "ready" : "checking");
@@ -188,8 +189,8 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
   const [hybridPlannerConsentOnConnect, setHybridPlannerConsentOnConnect] = useState(false);
   const [privateAnalysisConsentOnConnect, setPrivateAnalysisConsentOnConnect] = useState(false);
   const [message, setMessage] = useState("");
-  // The GitHub App callback's plain post-install result (?githubApp=); shown until the next setup attempt.
-  const [setupNotice, setSetupNotice] = useState(() => githubAppSetupResultMessage(githubAppResult));
+  // The GitHub App callback's plain post-install result (?githubApp=), or a failed GitHub login (?login=); shown until the next setup attempt.
+  const [setupNotice, setSetupNotice] = useState(() => githubAppSetupResultMessage(githubAppResult) || githubLoginResultMessage(loginResult));
   const [reportsError, setReportsError] = useState("");
   const [activityError, setActivityError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -226,19 +227,23 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
   useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
   // Report language is one app-wide choice. The server still reads it per repository, so choosing it
   // saves it on every connected repository, and repositories connected later are brought in line.
+  // appLanguagePref is only an explicit choice (it drives the repository sync below); before one, the screen
+  // follows the device language like the other screens. Both are read after mount so server and client match.
   const [appLanguagePref, setAppLanguagePref] = useState<ReportLanguage | null>(null);
-  useEffect(() => { setAppLanguagePref(readStoredAppLanguage()); }, []);
+  const [deviceAppLanguage, setDeviceAppLanguage] = useState<ReportLanguage>("en");
+  useEffect(() => { setAppLanguagePref(readStoredAppLanguage()); setDeviceAppLanguage(deviceLanguage()); }, []);
   const languageAligned = useRef(new Set<string>());
   // The last repository used comes back after a restart instead of the first one in the list.
   useEffect(() => { if (!previewDemoEnabled && selectedRepositoryId) storeLastRepositoryId(selectedRepositoryId); }, [selectedRepositoryId]);
   useEffect(() => {
     // Drop the one-time result from the address so a reload does not repeat it.
-    if (!githubAppResult || typeof window === "undefined") return;
+    if ((!githubAppResult && !loginResult) || typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    if (!url.searchParams.has("githubApp")) return;
+    if (!url.searchParams.has("githubApp") && !url.searchParams.has("login")) return;
     url.searchParams.delete("githubApp");
+    url.searchParams.delete("login");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [githubAppResult]);
+  }, [githubAppResult, loginResult]);
   const selectedReportRef = useRef<HTMLElement>(null);
   const focusSelectedReport = useRef(false);
   const prListRef = useRef<HTMLDivElement>(null);
@@ -266,7 +271,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
     ?? ((loadedDetail?.repositoryId === selectedRepositoryId || selectedActivity?.repositoryId === selectedRepositoryId)
       ? repositoryRows.find((repository) => repository.repositoryId === selectedRepositoryId) : undefined)
     ?? (loadedDetail?.repositoryId === selectedRepositoryId && loadedDetail ? undefined : visibleRepositoryRows[0]);
-  const appLanguage: ReportLanguage = appLanguagePref ?? (selectedRepository?.reportLanguage === "ko" ? "ko" : "en");
+  const appLanguage: ReportLanguage = appLanguagePref ?? deviceAppLanguage;
   const ui = settingsCopy(appLanguage);
   const detail = loadedDetail && (loadedDetail.repositoryId === selectedRepositoryId || loadedDetail.repositoryId === selectedRepository?.repositoryId) ? loadedDetail : null;
   const readingReport = Boolean(detail || reportLoad) && !reportPickerOpen;
@@ -283,7 +288,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
     .filter(report => report.repositoryId === selectedRepository?.repositoryId)
     .sort((a, b) => a.id.localeCompare(b.id)));
   const quickSummary = detail
-    ? toQuickSummary({ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories) })
+    ? toQuickSummary({ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories, ui) })
     : null;
   const unreadActivityCount = activity.filter((event) => !readActivityIds.includes(event.id)).length;
   const failedReads = [["repositories", repositoriesError], ["reports", reportsError], ["activity", activityError]].filter(([, error]) => error);
@@ -983,7 +988,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
       {failedReads.length > 0 ? <div className="dashboard-message" role="status" aria-label={ui.refreshStatus}><p>{workspaceSessionExpired ? uiText(sessionExpiredMessage, appLanguage) : workspaceAccessDenied ? uiText(accessDeniedMessage, appLanguage) : `${ui.someDataFailed} ${failedReads.map(([name]) => name === "repositories" ? ui.readRepositories : name === "reports" ? ui.readReports : ui.readActivity).join(", ")}. ${ui.previousDataKept}`}</p>{workspaceSessionExpired ? <button className="dashboard-secondary-action" onClick={() => { void login(); }}>{ui.continueWithGitHub}</button> : <button className="dashboard-secondary-action" aria-label={ui.retryWorkspace} disabled={refreshing} onClick={() => { void refreshWorkspace(); }}>{ui.tryAgain}</button>}</div> : null}
       {githubReauthRequired && !showConnectGuide ? <p className="dashboard-reauth" role="status">{ui.guideReauthBody} <button className="dashboard-text-action" onClick={() => { void login(); }}>{ui.guideConfirm}</button></p> : null}
       {demoMode ? <p className="dashboard-demo-banner"><Info size={15} /> {ui.demoBanner}</p> : null}
-      {inboxOpen ? <section className="dashboard-inbox dashboard-inbox-screen" aria-label={ui.inbox} lang={appLanguage === "ko" ? "ko" : undefined}>{inboxActionError ? <p role="alert">{inboxActionError}</p> : null}<div className="dashboard-section-heading dashboard-inbox-heading"><div className="dashboard-inbox-title"><BackButton className="inbox-back" label={ui.backToReports} onClick={() => { setInboxOpen(false); menuTriggerRef.current?.focus(); }} /><h3>{ui.recentActivity}</h3></div><div className="dashboard-inbox-tools"><button type="button" className="dashboard-icon-button" aria-label={ui.refreshActivity} title={ui.refreshActivity} disabled={activityLoading} aria-busy={activityLoading || undefined} onClick={() => { void refreshActivity(); }}>{activityLoading ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <RotateCw size={18} aria-hidden="true" />}</button><button ref={clearInboxTrigger} type="button" className="dashboard-icon-button" aria-label={ui.clearInbox} title={ui.clearInbox} aria-haspopup="dialog" disabled={inboxClearPending || activity.length === 0} aria-busy={inboxClearPending || undefined} onClick={() => setConfirmClearInbox(true)}>{inboxClearPending ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}</button></div></div>{activity.length > 0 ? <div className="installation-list">{activity.map((event) => <button className={`dashboard-list-row dashboard-activity-row ${readActivityIds.includes(event.id) ? "is-read" : "is-unread"}`} key={event.id} onClick={() => { void openActivity(event); }}>{event.kind === "report_stale" ? <span className="dashboard-activity-icon" aria-label={activityStateLabel("Report stale", appLanguage)} title={activityStateLabel("Report stale", appLanguage)}><History size={16} /></span> : <StatusToken label={event.state} text={activityStateLabel(event.state, appLanguage)} />}<span><strong>{readActivityIds.includes(event.id) ? null : <span className="sr-only">{ui.unread} · </span>}{event.repositoryFullName ?? repositoryLabel(event.repositoryId, connectedRepositories) ?? ui.connectedRepository} · {formatPrNumber(event.pullRequestNumber, ui)}</strong><small>{event.kind === "report_stale" ? ui.previousResult : <time dateTime={event.occurredAt} title={formatCreatedAt(event.occurredAt, ui)}>{formatRelativeTime(event.occurredAt, appLanguage)}</time>}</small>{event.kind === "analysis_completed" && !event.reportId ? <small>{ui.noReportInRecent}</small> : null}{event.failure ? <small>{ui.analysisRefreshFailed} · {dashboardAnalysisFailureMessage(event.failure, appLanguage)}</small> : null}</span><ChevronRight size={16} /></button>)}</div> : <p className="dashboard-empty">{activityError ? ui.activityUnavailable : activityLoading ? ui.loadingActivity : ui.noActivity}</p>}{confirmClearInbox ? <ConfirmDialog id="clear-inbox" title={ui.clearInboxTitle} body={ui.clearInboxBody} confirmLabel={ui.clearInboxConfirm} cancelLabel={ui.cancel} danger onConfirm={() => { setConfirmClearInbox(false); clearInboxTrigger.current?.focus(); void clearInbox(); }} onCancel={() => { setConfirmClearInbox(false); clearInboxTrigger.current?.focus(); }} /> : null}</section> : null}
+      {inboxOpen ? <section className="dashboard-inbox dashboard-inbox-screen" aria-label={ui.inbox} lang={appLanguage === "ko" ? "ko" : undefined}>{inboxActionError ? <p role="alert">{inboxActionError}</p> : null}<div className="dashboard-section-heading dashboard-inbox-heading"><div className="dashboard-inbox-title"><BackButton className="inbox-back" label={ui.backToReports} onClick={() => { setInboxOpen(false); menuTriggerRef.current?.focus(); }} /><h3>{ui.recentActivity}</h3></div><div className="dashboard-inbox-tools"><button type="button" className="dashboard-icon-button" aria-label={ui.refreshActivity} title={ui.refreshActivity} disabled={activityLoading} aria-busy={activityLoading || undefined} onClick={() => { void refreshActivity(); }}>{activityLoading ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <RotateCw size={18} aria-hidden="true" />}</button><button ref={clearInboxTrigger} type="button" className="dashboard-icon-button" aria-label={ui.clearInbox} title={ui.clearInbox} aria-haspopup="dialog" disabled={inboxClearPending || activity.length === 0} aria-busy={inboxClearPending || undefined} onClick={() => setConfirmClearInbox(true)}>{inboxClearPending ? <Loader2 size={18} className="spin" aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}</button></div></div>{activity.length > 0 ? <div className="installation-list">{activity.map((event) => <button className={`dashboard-list-row dashboard-activity-row ${readActivityIds.includes(event.id) ? "is-read" : "is-unread"}`} key={event.id} onClick={() => { void openActivity(event); }}>{event.kind === "report_stale" ? <span className="dashboard-activity-icon" aria-label={activityStateLabel("Report stale", appLanguage)} title={activityStateLabel("Report stale", appLanguage)}><History size={16} /></span> : <StatusToken label={event.state} text={activityStateLabel(event.state, appLanguage)} />}<span><strong>{readActivityIds.includes(event.id) ? null : <span className="sr-only">{ui.unread} · </span>}{event.repositoryFullName ?? repositoryLabel(event.repositoryId, connectedRepositories, ui) ?? ui.connectedRepository} · {formatPrNumber(event.pullRequestNumber, ui)}</strong><small>{event.kind === "report_stale" ? ui.previousResult : <time dateTime={event.occurredAt} title={formatCreatedAt(event.occurredAt, ui)}>{formatRelativeTime(event.occurredAt, appLanguage)}</time>}</small>{event.kind === "analysis_completed" && !event.reportId ? <small>{ui.noReportInRecent}</small> : null}{event.failure ? <small>{ui.analysisRefreshFailed} · {dashboardAnalysisFailureMessage(event.failure, appLanguage)}</small> : null}</span><ChevronRight size={16} /></button>)}</div> : <p className="dashboard-empty">{activityError ? ui.activityUnavailable : activityLoading ? ui.loadingActivity : ui.noActivity}</p>}{confirmClearInbox ? <ConfirmDialog id="clear-inbox" title={ui.clearInboxTitle} body={ui.clearInboxBody} confirmLabel={ui.clearInboxConfirm} cancelLabel={ui.cancel} danger onConfirm={() => { setConfirmClearInbox(false); clearInboxTrigger.current?.focus(); void clearInbox(); }} onCancel={() => { setConfirmClearInbox(false); clearInboxTrigger.current?.focus(); }} /> : null}</section> : null}
 
       <div className="dashboard-repositories-view" hidden={screen !== "repositories" || inboxOpen}>
 
@@ -1005,7 +1010,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
         <div className={`dashboard-history-layout${splitReader ? " is-split" : ""}${codeWorkspaceOpen ? " is-code-open" : ""}`}>
         {!demoMode ? runtime.inPlacePrReports
           ? <div id="dashboard-pr-list" className="dashboard-pr-browser" ref={prListRef} tabIndex={-1} aria-label={ui.prList} hidden={(readingReport && !splitReader) || codeWorkspaceOpen}>{selectedRepository?.repositoryId ? <RepositoryPullRequestWorkspace key={selectedRepository.repositoryId} runtime={runtime} repositoryId={selectedRepository.repositoryId} repositoryFullName={selectedRepository.repositoryFullName} canGenerate={isActiveRepositoryGrant(selectedRepository)} reportLanguage={appLanguage} refreshKey={reportsRefreshKey} resumeKey={workspaceResumeKey} activeReportId={detail?.id ?? reportLoad?.id} cache={prWorkspaceCache.current} onOpenReport={id=>{void openReport(id);}} onGeneratedReport={showGeneratedReport} onHistoryChange={setPrHistory} /> : <p className="dashboard-empty">{repositoriesLoading || repositoriesError ? repositoryPlaceholder : ui.connectToViewPrs}</p>}</div>
-          : <RepositoryCommitBrowser runtime={runtime} repositories={connectedRepositories} /> : null}
+          : null : null}
 
         <section className={`dashboard-workspace${runtime.inPlacePrReports ? " dashboard-report-reader" : ""}`} id="dashboard-reports" aria-label={ui.reportReader} tabIndex={-1} hidden={Boolean(runtime.inPlacePrReports && !demoMode && !readingReport && !selectedActivity && !splitReader)}>
           {!runtime.inPlacePrReports ? <div className="dashboard-section-heading"><div><h3>{ui.repositoryReports}</h3></div></div> : null}
@@ -1015,7 +1020,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, preview
             <div id="dashboard-report-list" className={`report-list${!reportPickerOpen && detail ? " mobile-collapsed" : ""}`} aria-label={ui.savedAnalysisReports}>{displayedReports.map((report) => <button key={report.id} aria-current={detail?.id === report.id ? "true" : undefined} className={detail?.pullRequestNumber === report.pullRequestNumber && detail?.headSha === report.headSha ? "report-row active" : "report-row"} disabled={report.availability === "unavailable" || report.availability === "analysis_failed"} title={report.availability === "unavailable" ? ui.reportCannotOpen : report.availability === "analysis_failed" ? ui.latestNotFinished : undefined} onClick={() => { setReportPickerOpen(false); void openReport(report.id); }}><span className="report-row-icon"><FileCheck2 size={17} /></span><span><strong>{report.availability === "unavailable" ? ui.reportUnavailable : formatPrNumber(report.pullRequestNumber, ui)}</strong><small>{formatCreatedAt(report.createdAt, ui)} · {ui.headPrefix} {headPrefix(report.headSha, ui)}</small>{report.freshness === "refresh_failed" ? <small>{ui.analysisRefreshFailed}{report.failure ? ` · ${dashboardAnalysisFailureMessage(report.failure, appLanguage)}` : "."}</small> : null}</span><span className="report-row-meta"><small><strong>{ui.reportLabel}</strong> {report.availability === "unavailable" ? ui.unavailable : report.availability === "analysis_failed" ? ui.notSaved : ui.saved}</small><StatusToken label={report.availability === "unavailable" ? "REPORT UNAVAILABLE" : reportWorkspaceStatusLabel(report.freshness)} text={report.availability === "unavailable" ? ui.reportUnavailable : appLanguage === "ko" ? REPORT_STATUS_KO[reportWorkspaceStatusLabel(report.freshness)] : undefined} title={report.availability === "unavailable" ? ui.reportCannotOpen : report.availability === "analysis_failed" ? ui.latestNotFinished : report.copyEligible ? ui.latestSavedReport : report.freshness === "refresh_failed" ? ui.newerFailed : ui.newerPreparing} /></span></button>)}{selectedReports.length > DASHBOARD_REPORT_LIST_LIMIT ? <button className="dashboard-secondary-action" aria-expanded={reportListExpanded} onClick={() => setReportListExpanded((current) => !current)}>{reportListExpanded ? ui.showFewerReports : ui.showAllReports(selectedReports.length)}</button> : null}</div>
             {unavailableHistoryReports.length > 0 ? <section className="dashboard-boundary" aria-label={ui.previousUnavailable}><button className="dashboard-secondary-action" aria-expanded={unavailableHistoryExpanded} onClick={() => setUnavailableHistoryExpanded((current) => !current)}>{unavailableHistoryExpanded ? ui.hidePreviousUnavailable : `${ui.previousUnavailable} (${unavailableHistoryReports.length})`}</button>{unavailableHistoryExpanded ? <><div className="report-list">{unavailableHistoryReports.map((report) => <button key={report.id} className="report-row" disabled title={ui.reportCannotOpen}><span className="report-row-icon"><FileCheck2 size={17} /></span><span><strong>{ui.reportUnavailable}</strong><small>{formatCreatedAt(report.createdAt, ui)} · {ui.headPrefix} {headPrefix(report.headSha, ui)}</small></span><span className="report-row-meta"><small><strong>{ui.reportLabel}</strong> {ui.unavailable}</small><StatusToken label="REPORT UNAVAILABLE" text={ui.reportUnavailable} title={ui.reportCannotOpen} /></span></button>)}</div><p><Info size={15} /> {ui.reportCannotOpen}</p></> : null}</section> : null}
             </div>
-            {reportLoad ? <section ref={selectedReportRef} className="dashboard-selected-report dashboard-report-load" tabIndex={-1} aria-label={ui.selectedReport} role={reportLoad.state === "loading" ? "status" : "alert"}>{reportLoad.state === "loading" ? reportSkeleton(ui.openingReport) : <><h3>{ui.reportUnavailable}</h3><p>{ui.reportUnavailableBody}</p><button className="dashboard-secondary-action" onClick={() => { void openReport(reportLoad.id); }}>{ui.tryAgain}</button></>}</section> : detail?.report && quickSummary ? <section ref={selectedReportRef} className="dashboard-selected-report" tabIndex={-1} aria-label={ui.selectedReport}><QuickSummaryPanel key={detail.id} runtime={runtime} detail={{ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories) }} quickSummary={quickSummary} onShowDetail={toggleReportEvidence} showDetailedEvidence={showDetailedEvidence} demoMode={demoMode} versionContext={detailVersionIndex >= 0 ? <><span className="dashboard-version-tag">v{detailVersions.length - detailVersionIndex}</span>{latestDetailVersion && latestDetailVersion.id !== detail.id ? <span className="dashboard-version-banner" role="status"><span>{ui.earlierVersion}</span><button className="dashboard-text-action" onClick={() => { void openReport(latestDetailVersion.id); }}>{`${ui.openLatest} v${detailVersions.length - detailVersions.indexOf(latestDetailVersion)}`}</button></span> : null}</> : null} /></section> : <div className="dashboard-empty dashboard-summary-placeholder"><Info size={20} /> {runtime.inPlacePrReports ? ui.noSavedReportSelected : ui.noReportSelected}</div>}
+            {reportLoad ? <section ref={selectedReportRef} className="dashboard-selected-report dashboard-report-load" tabIndex={-1} aria-label={ui.selectedReport} role={reportLoad.state === "loading" ? "status" : "alert"}>{reportLoad.state === "loading" ? reportSkeleton(ui.openingReport) : <><h3>{ui.reportUnavailable}</h3><p>{ui.reportUnavailableBody}</p><button className="dashboard-secondary-action" onClick={() => { void openReport(reportLoad.id); }}>{ui.tryAgain}</button></>}</section> : detail?.report && quickSummary ? <section ref={selectedReportRef} className="dashboard-selected-report" tabIndex={-1} aria-label={ui.selectedReport}><QuickSummaryPanel key={detail.id} runtime={runtime} detail={{ ...detail, repositoryFullName: repositoryLabel(detail.repositoryId, connectedRepositories, ui) }} quickSummary={quickSummary} onShowDetail={toggleReportEvidence} showDetailedEvidence={showDetailedEvidence} demoMode={demoMode} versionContext={detailVersionIndex >= 0 ? <><span className="dashboard-version-tag">v{detailVersions.length - detailVersionIndex}</span>{latestDetailVersion && latestDetailVersion.id !== detail.id ? <span className="dashboard-version-banner" role="status"><span>{ui.earlierVersion}</span><button className="dashboard-text-action" onClick={() => { void openReport(latestDetailVersion.id); }}>{`${ui.openLatest} v${detailVersions.length - detailVersions.indexOf(latestDetailVersion)}`}</button></span> : null}</> : null} /></section> : <div className="dashboard-empty dashboard-summary-placeholder"><Info size={20} /> {runtime.inPlacePrReports ? ui.noSavedReportSelected : ui.noReportSelected}</div>}
           </div>}
         </section>
         </div>
@@ -1326,8 +1331,8 @@ function mergeConnectedRepository(current: DashboardRepositoryGrant[], next: Das
   return [...remaining, next];
 }
 
-function repositoryLabel(repositoryId: number | undefined, repositories: DashboardRepositoryGrant[]): string | undefined {
-  return repositories.find((repository) => repository.repositoryId === repositoryId)?.repositoryFullName ?? (repositoryId ? `Repository #${repositoryId}` : undefined);
+function repositoryLabel(repositoryId: number | undefined, repositories: DashboardRepositoryGrant[], ui: Pick<SettingsCopy, "repositoryNumber">): string | undefined {
+  return repositories.find((repository) => repository.repositoryId === repositoryId)?.repositoryFullName ?? (repositoryId ? ui.repositoryNumber(repositoryId) : undefined);
 }
 
 export { WorkspaceSignIn };

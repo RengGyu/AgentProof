@@ -62,4 +62,24 @@ describe("mobile GitHub callback", () => {
     expect(result.headers.get("content-type")).toContain("text/html");
     expect(await result.text()).toContain("agentproof://auth/callback?error=sign_in_failed");
   });
+
+  it("writes the failure page in the sign-in tab's browser language and keeps the English page as it was", async () => {
+    vi.stubEnv("AGENTPROOF_GITHUB_APP_CLIENT_ID", "client-id");
+    vi.stubEnv("AGENTPROOF_GITHUB_APP_CLIENT_SECRET", "client-secret");
+    vi.stubEnv("AGENTPROOF_GITHUB_APP_OAUTH_CALLBACK_URL", "https://agentproof.example/api/auth/github/callback");
+    vi.stubEnv("AGENTPROOF_PUBLIC_AUTH_SECRET", "s".repeat(40));
+    const korean = await (await callback(new Request("https://agentproof.example/api/mobile/auth/callback?error=access_denied", { headers: { "accept-language": "ko-KR,ko;q=0.9" } }))).text();
+    expect(korean).toContain('<html lang="ko">');
+    expect(korean).toContain("<title>로그인 실패</title>");
+    expect(korean).toContain("로그인을 완료하지 못했습니다.");
+    expect(korean).toContain("DiffEvidence로 돌아가기</a>");
+    expect(korean).toContain('href="agentproof://auth/callback?error=sign_in_failed"');
+    expect(korean).not.toMatch(/Sign-in|Return to/);
+    const startKorean = await (await start(new Request("https://agentproof.example/api/mobile/auth/start?challenge=short", { headers: { "accept-language": "ko" } }))).text();
+    expect(startKorean).toContain("로그인을 완료하지 못했습니다.");
+    const english = await (await callback(new Request("https://agentproof.example/api/mobile/auth/callback?error=access_denied", { headers: { "accept-language": "en-US" } }))).text();
+    expect(english).toBe('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=agentproof://auth/callback?error=sign_in_failed"><title>Sign-in failed</title></head>'
+      + '<body style="font-family:system-ui,sans-serif;margin:0;padding:48px 24px;text-align:center"><p>Sign-in could not be completed.</p>'
+      + '<p><a href="agentproof://auth/callback?error=sign_in_failed" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#111;color:#fff;text-decoration:none">Return to DiffEvidence</a></p></body></html>');
+  });
 });

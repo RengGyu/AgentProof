@@ -275,3 +275,28 @@ it('does not open a non-GitHub install address and reports an unfinished install
  expect(screen('PublicGitHubDashboard').props.installationId).toBeUndefined();
  expect(JSON.stringify(tree)).toContain('GitHub did not finish the install');
 });
+
+it('names the deletion back control by where it returns: sign-in when signed out, the workspace when signed in',async()=>{
+ const back=()=>nodes().find(n=>typeof n.type==='function'&&n.type.name==='BackButton');
+ tree.props.onClickCapture({target:{closest:()=>({getAttribute:()=>'/account/delete'})},preventDefault:vi.fn()});render();
+ expect(back()?.props.label).toBe('Back to sign in');
+ back()!.props.onClick();render();expect(screen('WorkspaceSignIn')).toBeDefined();
+ await screen('WorkspaceSignIn').props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ render({openDeletion:1});render({openDeletion:1});await settle();
+ expect(back()?.props.label).toBe('Back to workspace');
+});
+
+it('logs a failed server session release on logout without blocking or showing a message',async()=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>undefined);
+ await screen('WorkspaceSignIn').props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ render({openDeletion:1});render({openDeletion:1});await settle();
+ vi.mocked(CapacitorHttp.request).mockRejectedValueOnce(new Error('offline'));
+ const logout=nodes().find(n=>n.type==='button'&&n.props.className==='native-topbar-action');expect(logout).toBeDefined();
+ logout.props.onClick();await settle();await settle();
+ expect(screen('WorkspaceSignIn')).toBeDefined();
+ expect(warn).toHaveBeenCalledWith('mobile_logout_release_failed',{error:expect.any(String)});
+ expect(JSON.stringify(warn.mock.calls)).not.toMatch(/apm_|offline/);
+ // Only the usual local sign-out notice; the failed release adds nothing for the user.
+ expect(nodes().filter(n=>n.props.role==='status').map(n=>n.props.children)).toEqual(['Signed out on this device.']);
+ warn.mockRestore();
+});

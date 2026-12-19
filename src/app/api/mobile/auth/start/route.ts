@@ -1,15 +1,13 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { getGitHubOAuthConfig, GitHubOAuthError } from "@/lib/public-github-auth";
 import { mobileAuthConfigured, validMobileChallenge } from "@/lib/mobile-auth";
 import { mobileSignInFailure } from "@/lib/mobile-auth-return";
-
-// Opened only in the app's sign-in tab: errors send the user back to the app, not a JSON page.
-const fail = (status: number) => mobileSignInFailure(new Headers(), status);
-
-const COOKIE = "agentproof_mobile_oauth";
-const TTL = 15 * 60;
+import { requestLanguage } from "@/lib/request-language";
+import { MOBILE_OAUTH_COOKIE as COOKIE, MOBILE_OAUTH_TTL as TTL, sealMobileOAuthCookie as seal } from "@/lib/mobile-oauth-cookie";
 
 export async function GET(request: Request) {
+  // Opened only in the app's sign-in tab: errors send the user back to the app, not a JSON page.
+  const fail = (status: number) => mobileSignInFailure(new Headers(), status, requestLanguage(request.headers));
   try {
     const config = getGitHubOAuthConfig();
     if (!config || !mobileAuthConfigured()) return fail(503);
@@ -35,21 +33,3 @@ export async function GET(request: Request) {
     throw error;
   }
 }
-
-export function openMobileOAuthCookie(header: string | null, secret: string): { state: string; verifier: string; challenge: string } | null {
-  const packed = header?.split(";").map(x => x.trim()).find(x => x.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
-  if (!packed) return null;
-  try {
-    const [payload, signature] = packed.split(".");
-    if (!payload || !signature || !safeEqual(sealSignature(payload, secret), signature)) return null;
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as { state: string; verifier: string; challenge: string; expiresAt: number };
-    return data.expiresAt > Date.now() && validMobileChallenge(data.challenge) ? data : null;
-  } catch { return null; }
-}
-
-function seal(payload: string, secret: string): string {
-  const encoded = Buffer.from(payload).toString("base64url");
-  return `${encoded}.${sealSignature(encoded, secret)}`;
-}
-function sealSignature(value: string, secret: string) { return createHmac("sha256", secret).update("mobile\0").update(value).digest("base64url"); }
-function safeEqual(a: string, b: string) { const left = Buffer.from(a); const right = Buffer.from(b); return left.length === right.length && timingSafeEqual(left, right); }
