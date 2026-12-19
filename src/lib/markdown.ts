@@ -10,142 +10,167 @@ import { redactSecrets } from "./redact";
 import { observedCheckResults, toRequirementCoverageLabel } from "./github-dashboard-view-model";
 import type { VerificationReport } from "./types";
 import { deriveRequirementPresentationV2, isVerificationReportV2 } from "./requirement-presentation-v2";
+import { reportCodeLabel } from "./report-copy-codes";
+import { reportDisplayLanguage } from "./report-display-language";
+import { exportText, type ExportText, type ReportExportCode } from "./report-export-copy";
+
+/** GitHub PR comments stay in English; owner copies follow the report language. */
+const EN = exportText("en");
 
 export const AGENTPROOF_COMMENT_MARKER = "<!-- agentproof:evidence-check:v1 -->";
 const MAX_GITHUB_COMMENT_LENGTH = 12_000;
 
 export function reportToMarkdown(report: VerificationReport): string {
+  // A copied or downloaded report reads in the report's own language; English output is unchanged.
+  const L = exportText(reportDisplayLanguage(report));
   if (usesPrEvidenceReview(report)) {
-    return reportToReviewMarkdown(report, buildPrEvidenceReview(report), { includeMarker: false, full: true });
+    return reportToReviewMarkdown(report, buildPrEvidenceReview(report), { includeMarker: false, full: true }, L);
   }
   const evidenceById = new Map(report.evidenceIndex.map((item) => [item.id, item]));
   const executionEvidence = getExecutionEvidenceItems(report.evidenceIndex);
   const strictContract = strictContractPresentation(report);
   const v2Report = isVerificationReportV2(report) ? report : undefined;
   const ordinaryPrAssessment = v2Report?.generalPrAssessmentSummary
-    ? presentGeneralPrAssessmentSummary(v2Report.generalPrAssessmentSummary)
+    ? presentGeneralPrAssessmentSummary(v2Report.generalPrAssessmentSummary, L.language)
     : undefined;
-  const checkLines = observedCheckResults(report.testing).map((item) => `- ${item.label}: ${item.status}`);
+  const checkLines = observedCheckResults(report.testing).map((item) => `- ${item.label}: ${L.status(item.status)}`);
   const lines = [
-    `# DiffEvidence Evidence Report`,
+    `# ${L.copy("title.report")}`,
     "",
     `**PR:** ${safeInlineText(report.source.title)}`,
     report.source.url ? `**URL:** ${safeInlineText(report.source.url)}` : undefined,
-    `**Priority:** ${report.summary.priority.toUpperCase()}`,
-    `**Evidence coverage:** ${report.summary.evidenceCoverage}%`,
-    `**Confidence:** ${Math.round(report.summary.confidence * 100)}%`,
-    report.planner ? `**Policy:** Enhanced planning policy` : undefined,
-    strictContract ? `**Policy:** ${v2Report?.ordinaryRequirementOutcomes ? "Source-derived requirement criteria" : "Strict verification contract"}` : undefined,
-    strictContract ? `**Outcome policy:** ${strictContract.outcomePolicy}` : undefined,
-    ...(strictContract?.guidance.map((message) => `**Contract guidance:** ${safeInlineText(message)}`) ?? []),
-    strictContract ? "**Observed evidence:** implementation, targeted tests, and execution are listed below." : undefined,
+    `**${L.copy("field.priority")}:** ${L.value("priority", report.summary.priority, report.summary.priority.toUpperCase())}`,
+    `**${L.copy("field.evidenceCoverage")}:** ${report.summary.evidenceCoverage}%`,
+    `**${L.copy("field.confidence")}:** ${Math.round(report.summary.confidence * 100)}%`,
+    report.planner ? `**${L.copy("field.policy")}:** ${L.copy("policy.enhancedPlanning")}` : undefined,
+    strictContract ? `**${L.copy("field.policy")}:** ${v2Report?.ordinaryRequirementOutcomes ? L.copy("policy.sourceDerived") : L.copy("policy.strictContract")}` : undefined,
+    strictContract ? `**${L.copy("field.outcomePolicy")}:** ${L.copy(strictContract.outcomePolicy)}` : undefined,
+    ...(strictContract?.guidance.map((message) => `**${L.copy("field.contractGuidance")}:** ${safeInlineText(L.text(message))}`) ?? []),
+    strictContract ? `**${L.copy("field.observedEvidence")}:** ${L.copy("contract.observedListed")}` : undefined,
     "",
-    `## Summary`,
+    `## ${L.copy("heading.summary")}`,
     "",
-    safeInlineText(report.summary.oneLine),
+    safeInlineText(L.text(report.summary.oneLine)),
     ...(ordinaryPrAssessment ? [
       "",
       `## ${ordinaryPrAssessment.heading}`,
       "",
-      `- Result: ${ordinaryPrAssessment.conclusionLabel}`,
-      `- Source: ${ordinaryPrAssessment.sourceLabel}`,
+      `- ${L.copy("field.result")}: ${ordinaryPrAssessment.conclusionLabel}`,
+      `- ${L.copy("field.source")}: ${ordinaryPrAssessment.sourceLabel}`,
       `- ${ordinaryPrAssessment.countsLabel}`,
       ...ordinaryPrAssessment.reasonLabels.map((reason) => `- ${reason}`)
     ] : []),
     "",
-    ...(v2Report?.ordinaryDocumentationSummary ? ["## Documentation predicate evidence", "", ...presentOrdinaryDocumentationSummary(v2Report.ordinaryDocumentationSummary).map(line => `- ${line}`), ""] : []),
-    ...(v2Report?.ordinaryStaticSummary ? ["## Static predicate evidence", "", ...presentOrdinaryStaticSummary(v2Report.ordinaryStaticSummary).map(line => `- ${line}`), ""] : []),
-    `## Requirement Coverage`,
+    ...predicateSections(v2Report, "##", L),
+    `## ${L.copy("heading.requirementCoverage")}`,
     "",
     ...report.requirements.flatMap((requirement) => {
-      const presentation = v2Report ? deriveRequirementPresentationV2(v2Report, requirement.requirementId) : undefined;
+      const presentation = v2Report ? deriveRequirementPresentationV2(v2Report, requirement.requirementId, L.language) : undefined;
       return [
-      `- **${presentation?.outcomeLabel ?? toRequirementCoverageLabel(requirement.status)}** ${safeInlineText(requirement.requirementText)}`,
-      presentation ? `  - Outcome basis: ${presentation.outcomeBasis}` : undefined,
-      presentation ? `  - Observed evidence: ${presentation.observationLabel}` : undefined,
-      requirement.reviewerNote ? `  - Evidence note: ${safeInlineText(requirement.reviewerNote)}` : undefined,
-      requirement.gaps.length > 0 ? `  - Gaps: ${requirement.gaps.map(safeInlineText).join("; ")}` : undefined,
-      ...evidenceLines(requirement.evidenceRefs, evidenceById, "  ")
+      `- **${presentation?.outcomeLabel ?? L.text(toRequirementCoverageLabel(requirement.status))}** ${safeInlineText(requirement.requirementText)}`,
+      presentation ? `  - ${L.copy("field.outcomeBasis")}: ${presentation.outcomeBasis}` : undefined,
+      presentation ? `  - ${L.copy("field.observedEvidence")}: ${presentation.observationLabel}` : undefined,
+      requirement.reviewerNote ? `  - ${L.copy("field.evidenceNote")}: ${safeInlineText(L.text(requirement.reviewerNote))}` : undefined,
+      requirement.gaps.length > 0 ? `  - ${L.copy("field.gaps")}: ${requirement.gaps.map((gap) => safeInlineText(L.text(gap))).join("; ")}` : undefined,
+      ...evidenceLines(requirement.evidenceRefs, evidenceById, "  ", L)
       ];
     }),
     "",
-    `## Requirement Proof Graph`,
+    `## ${L.copy("heading.proofGraph")}`,
     "",
-    `- Requirements with implementation evidence: ${report.proofGraph.summary.requirementsWithImplementation}/${report.proofGraph.summary.requirementCount}`,
-    `- Requirements with targeted test evidence: ${report.proofGraph.summary.requirementsWithTargetedTests}/${report.proofGraph.summary.requirementCount}`,
-    `- Requirements with execution evidence: ${report.proofGraph.summary.requirementsWithExecution}/${report.proofGraph.summary.requirementCount}`,
-    `- Requirement proof gaps: ${report.proofGraph.summary.gapCount}`,
+    `- ${L.copy("graph.withImplementation")}: ${report.proofGraph.summary.requirementsWithImplementation}/${report.proofGraph.summary.requirementCount}`,
+    `- ${L.copy("graph.withTargetedTests")}: ${report.proofGraph.summary.requirementsWithTargetedTests}/${report.proofGraph.summary.requirementCount}`,
+    `- ${L.copy("graph.withExecution")}: ${report.proofGraph.summary.requirementsWithExecution}/${report.proofGraph.summary.requirementCount}`,
+    `- ${L.copy("graph.gaps")}: ${report.proofGraph.summary.gapCount}`,
     "",
     ...report.proofGraph.nodes.flatMap((node) => [
-      `- **${toRequirementCoverageLabel(node.status)}** ${safeInlineText(node.requirementText)}`,
-      node.firstFiles.length > 0 ? `  - First files: ${node.firstFiles.map(safeInlineCode).join(", ")}` : undefined,
-      `  - Evidence classes: implementation ${node.implementationEvidenceRefs.length}; targeted tests ${node.targetedTestEvidenceRefs.length}; execution ${node.executionEvidenceRefs.length}`,
+      `- **${L.text(toRequirementCoverageLabel(node.status))}** ${safeInlineText(node.requirementText)}`,
+      node.firstFiles.length > 0 ? `  - ${L.copy("field.firstFiles")}: ${node.firstFiles.map(safeInlineCode).join(", ")}` : undefined,
+      `  - ${L.copy("graph.classes")}: ${L.copy("graph.implementation")} ${node.implementationEvidenceRefs.length}; ${L.copy("graph.targetedTests")} ${node.targetedTestEvidenceRefs.length}; ${L.copy("graph.execution")} ${node.executionEvidenceRefs.length}`,
       node.gapSignals.length > 0
-        ? `  - Gap signals: ${node.gapSignals.map((gap) => `${gap.severity}/${gap.kind}: ${safeInlineText(gap.message)}`).join("; ")}`
+        ? `  - ${L.copy("field.gapSignals")}: ${node.gapSignals.map((gap) => `${L.value("severity", gap.severity, gap.severity)}/${L.code("gapKind", gap.kind)}: ${safeInlineText(L.text(gap.message))}`).join("; ")}`
         : undefined,
       ...evidenceLines(uniqueRefs([
         ...node.implementationEvidenceRefs,
         ...node.targetedTestEvidenceRefs,
         ...node.executionEvidenceRefs,
         ...node.gapSignals.flatMap((gap) => gap.evidenceRefs)
-      ]), evidenceById, "  ")
+      ]), evidenceById, "  ", L)
     ]),
     "",
-    `## Top Risks`,
+    `## ${L.copy("heading.topRisks")}`,
     "",
-    ...report.summary.topRisks.map((risk) => `- ${safeInlineText(risk)}`),
+    ...report.summary.topRisks.map((risk) => `- ${safeInlineText(L.text(risk))}`),
     "",
-    `## Scope`,
+    `## ${L.copy("heading.scope")}`,
     "",
     report.scope.suspected
       ? [
-          ...report.scope.reasons.map((reason) => `- ${safeInlineText(reason)}`),
-          ...provenanceLines(report.scope.provenance),
-          ...evidenceLines(report.scope.evidenceRefs ?? [], evidenceById)
+          ...report.scope.reasons.map((reason) => `- ${safeInlineText(L.text(reason))}`),
+          ...provenanceLines(report.scope.provenance, "", {}, L),
+          ...evidenceLines(report.scope.evidenceRefs ?? [], evidenceById, "", L)
         ].join("\n")
-      : "- No out-of-scope file cluster found from available evidence.",
+      : `- ${L.copy("empty.noScopeCluster")}`,
     "",
-    `## Testing`,
+    `## ${L.copy("heading.testing")}`,
     "",
-    ...(checkLines.length ? checkLines : ["- No check results collected."]),
+    ...(checkLines.length ? checkLines : [`- ${L.copy("empty.noChecks")}`]),
     ...report.testing.missingTests.flatMap((item) => [
-      `- Missing test evidence for ${safeInlineCode(item.path)}: ${safeInlineText(item.why)}`,
-      ...provenanceLines(item.provenance, "  "),
-      ...evidenceLines(item.evidenceRefs, evidenceById, "  ")
+      `- ${L.copy("testing.missingFor")} ${safeInlineCode(item.path)}: ${safeInlineText(L.text(item.why))}`,
+      ...provenanceLines(item.provenance, "  ", {}, L),
+      ...evidenceLines(item.evidenceRefs, evidenceById, "  ", L)
     ]),
     "",
-    `## Execution Evidence`,
+    `## ${L.copy("heading.executionEvidence")}`,
     "",
     ...(executionEvidence.length > 0
-      ? executionEvidence.map((item) => formatExecutionEvidenceLine(item, { locationLimit: 6 }))
-      : ["- No test/build check or log evidence was available."]),
+      ? executionEvidence.map((item) => formatExecutionEvidenceLine(item, { locationLimit: 6 }, L))
+      : [`- ${L.copy("empty.noExecution")}`]),
     "",
-    `## Verification Priority`,
+    `## ${L.copy("heading.verificationPriority")}`,
     "",
     ...report.reviewPriority.flatMap((item) => [
-      `- **${item.priority.toUpperCase()}** ${safeInlineCode(item.path)}: ${safeInlineText(item.reason)}`,
-      ...evidenceLines(item.evidenceRefs ?? [], evidenceById, "  ")
+      `- **${L.value("priority", item.priority, item.priority.toUpperCase())}** ${safeInlineCode(item.path)}: ${safeInlineText(L.text(item.reason))}`,
+      ...evidenceLines(item.evidenceRefs ?? [], evidenceById, "  ", L)
     ]),
     "",
-    `## Re-prompt`,
+    `## ${L.copy("heading.reprompt")}`,
     "",
+    // The prompt body is pasted into an agent as written.
     "```text",
     safeFencedText(report.reprompt.prompt),
     "```",
     "",
-    `## Evidence Index`,
+    `## ${L.copy("heading.evidenceIndex")}`,
     "",
     ...report.evidenceIndex.map(
       (item) =>
-        `- ${safeInlineCode(item.id)} source=${item.kind}; locator=${safeInlineText(item.locator ?? item.label)}; confidence=${Math.round(item.confidence * 100)}%; text=${safeInlineText(item.summary)}`
+        `- ${safeInlineCode(item.id)} ${L.copy("key.source")}=${L.code("evidenceKind", item.kind)}; ${L.copy("key.locator")}=${safeInlineText(item.locator ?? item.label)}; ${L.copy("key.confidence")}=${Math.round(item.confidence * 100)}%; ${L.copy("key.text")}=${safeInlineText(L.quoted(item.summary))}`
     ),
     "",
-    `## Limitations`,
+    `## ${L.copy("heading.limitations")}`,
     "",
-    ...(report.limitations.length > 0 ? report.limitations.map((item) => `- ${safeInlineText(item)}`) : ["- No major data limitations detected."])
+    ...(report.limitations.length > 0 ? report.limitations.map((item) => `- ${safeInlineText(limitationText(item, L))}`) : [`- ${L.copy("empty.noLimitations")}`])
   ];
 
-  return lines.filter((line): line is string => typeof line === "string").join("\n");
+  return L.close(lines.filter((line): line is string => typeof line === "string")).join("\n");
+}
+
+/** A limitation is either generated text or a stored limitation code. */
+function limitationText(value: string, L: ExportText): string {
+  if (L.language === "ko" && /^[a-z]+(?:_[a-z]+)+$/.test(value)) {
+    const label = reportCodeLabel("purposeLimitation", value, "ko");
+    if (label.known) return label.text;
+  }
+  return L.text(value);
+}
+
+function predicateSections(report: VerificationReport | undefined, level: "##" | "###", L: ExportText): string[] {
+  const v2 = report && isVerificationReportV2(report) ? report : undefined;
+  return [
+    ...(v2?.ordinaryDocumentationSummary ? [`${level} ${L.copy("heading.documentationPredicate")}`, "", ...presentOrdinaryDocumentationSummary(v2.ordinaryDocumentationSummary).map(line => `- ${L.text(line)}`), ""] : []),
+    ...(v2?.ordinaryStaticSummary ? [`${level} ${L.copy("heading.staticPredicate")}`, "", ...presentOrdinaryStaticSummary(v2.ordinaryStaticSummary).map(line => `- ${L.text(line)}`), ""] : [])
+  ];
 }
 
 export function reportToGitHubComment(
@@ -211,7 +236,7 @@ export function reportToGitHubComment(
     `**Priority:** ${report.summary.priority.toUpperCase()} | **Evidence:** ${report.summary.evidenceCoverage}%${report.testing.ciStatus === "unknown" ? "" : ` | **Test/Build:** ${report.testing.ciStatus}`}`,
     report.planner ? "**Policy:** Enhanced planning policy" : undefined,
     strictContract ? `**Policy:** ${v2Report?.ordinaryRequirementOutcomes ? "Source-derived requirement criteria" : "Strict verification contract"}` : undefined,
-    strictContract ? `**Outcome policy:** ${strictContract.outcomePolicy}` : undefined,
+    strictContract ? `**Outcome policy:** ${EN.copy(strictContract.outcomePolicy)}` : undefined,
     ...(strictContract?.guidance.map((message) => `**Contract guidance:** ${safeInlineText(message)}`) ?? []),
     strictContract ? "**Observed evidence:** implementation, targeted tests, and execution are listed below." : undefined,
     "",
@@ -287,94 +312,95 @@ export function reportToGitHubComment(
 function reportToReviewMarkdown(
   report: VerificationReport,
   review: PrEvidenceReview,
-  options: { includeMarker?: boolean; full?: boolean }
+  options: { includeMarker?: boolean; full?: boolean },
+  L: ExportText = EN
 ): string {
   const executionEvidence = getExecutionEvidenceItems(report.evidenceIndex, 5);
   // Owner copy/download includes tenant prose; automatic GitHub comments keep their existing safe projection.
   if (options.full && review.purposeReview) {
     const t = reportCopy(review.purposeReview.locale), checks = observedCheckResults(report.testing);
-    return neutralizeGitHubMentions([
-      '# DiffEvidence evidence report', '',
+    return neutralizeGitHubMentions(L.close([
+      `# ${L.copy("title.reportLower")}`, '',
       `**PR:** ${safeInlineText(report.source.title)}`, '',
       formatPurposeReview(review.purposeReview, {format: 'markdown', part:'main', limitations:review.purpose?.limitations, referenceUrl: ref => purposeReferenceUrl(review, ref)}), '',
       '### ' + t.executionRecords, '',
       ...checks.map(item => `- ${item.label} ${t.checkState[item.status]}`),
-      ...executionEvidence.map(item => formatExecutionEvidenceLine(item, {locationLimit: 6})),
+      ...executionEvidence.map(item => formatExecutionEvidenceLine(item, {locationLimit: 6}, L)),
       ...(!checks.length && !executionEvidence.length ? ['- ' + t.noChecks] : []), '',
       formatPurposeReview(review.purposeReview,{format:'markdown',part:'details',referenceUrl:ref=>purposeReferenceUrl(review,ref)})
-    ].join('\n'));
+    ]).join('\n'));
   }
 
   const itemLines = (items: PrEvidenceReviewItem[]) => items.map((item) => {
     const url = item.url && redactSecrets(item.url) === item.url
       ? item.url.replace(/\(/g, "%28").replace(/\)/g, "%29")
       : undefined;
-    return `- **${item.kind.toUpperCase()}** ${safeInlineCode(item.label)} — ${item.relation === "candidate" ? "Candidate link" : item.relation === "verified" ? "Verified relation" : item.relation === "observed" ? "Observed evidence" : "Collected change"}${item.candidateBasis ? ` — ${item.candidateBasis}` : ""}${url ? ` [Open evidence](${url})` : ""}${item.executionMeaning ? ` — ${safeInlineText(item.executionMeaning)}` : ""}`;
+    const relation = item.relation === "candidate" ? "Candidate link" : item.relation === "verified" ? "Verified relation" : item.relation === "observed" ? "Observed evidence" : "Collected change";
+    return `- **${L.value("itemKind", item.kind, item.kind.toUpperCase())}** ${safeInlineCode(item.label)} — ${L.value("relation", item.relation === "candidate" || item.relation === "verified" || item.relation === "observed" ? item.relation : "collected", relation)}${item.candidateBasis ? ` — ${L.text(item.candidateBasis)}` : ""}${url ? ` [${L.copy("link.openEvidence")}](${url})` : ""}${item.executionMeaning ? ` — ${safeInlineText(L.text(item.executionMeaning))}` : ""}`;
   });
   const changeLines = itemLines(review.changes);
   const priorityLines = report.reviewPriority.slice(0, 5).map(
-    (item) => `- **${item.priority.toUpperCase()}** ${safeInlineCode(item.path)}: ${safeInlineText(item.reason)}`
+    (item) => `- **${L.value("priority", item.priority, item.priority.toUpperCase())}** ${safeInlineCode(item.path)}: ${safeInlineText(L.text(item.reason))}`
   );
   const limitationLines = report.limitations
     .filter((item) => !isPurposeOnlyLimitation(item))
     .slice(0, 4)
-    .map((item) => `- ${safeInlineText(item)}`);
+    .map((item) => `- ${safeInlineText(limitationText(item, L))}`);
   const lines = [
     options.includeMarker === false ? undefined : AGENTPROOF_COMMENT_MARKER,
-    options.full ? "# DiffEvidence Evidence Report" : "## DiffEvidence Evidence Check",
+    options.full ? `# ${L.copy("title.report")}` : "## DiffEvidence Evidence Check",
     "",
     `**PR:** ${safeInlineText(report.source.title)}`,
     report.source.url ? `**URL:** ${safeInlineText(report.source.url)}` : undefined,
-    ...(report.testing.ciStatus === "unknown" ? [] : [`**Test/Build:** ${report.testing.ciStatus}`]),
+    ...(report.testing.ciStatus === "unknown" ? [] : [`**${L.copy("field.testBuild")}:** ${L.status(report.testing.ciStatus)}`]),
     "",
-    "### PR-to-Evidence Review",
+    `### ${L.copy("heading.prReview")}`,
     "",
-    ...(review.source ? [`Source: ${review.source.label}`, ""] : []),
-    ...(review.sourceLinks ?? []).map(link=>`[Open ${link.label}](${link.url})`),
-    ...(review.retrievalNote ? [safeInlineText(review.retrievalNote), ""] : []),
+    ...(review.source ? [`${L.copy("field.source")}: ${L.text(review.source.label)}`, ""] : []),
+    ...(review.sourceLinks ?? []).map(link=>`[${L.copy("link.open").replace("{label}", L.text(link.label))}](${link.url})`),
+    ...(review.retrievalNote ? [safeInlineText(L.text(review.retrievalNote)), ""] : []),
     ...review.objectives.flatMap((objective) => [
       `#### ${safeInlineText(objective.text)}`,
       "",
-      ...(objective.sourceRefs ? [`Source offsets: ${objective.sourceRefs.map(r=>`${r.sourceId ? r.sourceId+" " : ""}${r.start}–${r.end}`).join(", ")} (redacted source)`] : []),
-      ...(objective.facets ?? []).map(f=>`- ${f.kind} · source ${f.sourceRef.start}–${f.sourceRef.end}`),
-      ...(objective.goalContext ?? []),
-      ...(objective.firstInspection ? ["**Inspect first**", ...itemLines([objective.firstInspection]), objective.firstInspection.whyInspect ?? "", objective.firstInspection.reviewQuestion ?? "", objective.firstInspection.uncertainty ?? ""] : []),
-      ...(objective.moreContext ? ["**Inspect first**", ...itemLines(objective.code.slice(0,1)), "**More context (possible links)**", ...itemLines(objective.moreContext), "**Tests**", ...itemLines(objective.tests), "**Execution**", ...itemLines(objective.execution)] : itemLines([...objective.code, ...objective.tests, ...objective.execution])),
-      `Next to inspect: ${safeInlineText(objective.nextInspection)}`,
+      ...(objective.sourceRefs ? [`${L.copy("field.sourceOffsets")}: ${objective.sourceRefs.map(r=>`${r.sourceId ? r.sourceId+" " : ""}${r.start}–${r.end}`).join(", ")} (${L.copy("value.redactedSource")})`] : []),
+      ...(objective.facets ?? []).map(f=>`- ${L.value("facet", f.kind, f.kind)} · ${L.copy("key.source")} ${f.sourceRef.start}–${f.sourceRef.end}`),
+      ...(objective.goalContext ?? []).map(line => L.text(line)),
+      ...(objective.firstInspection ? [`**${L.copy("heading.inspectFirst")}**`, ...itemLines([objective.firstInspection]), L.text(objective.firstInspection.whyInspect ?? ""), L.text(objective.firstInspection.reviewQuestion ?? ""), L.text(objective.firstInspection.uncertainty ?? "")] : []),
+      ...(objective.moreContext ? [`**${L.copy("heading.inspectFirst")}**`, ...itemLines(objective.code.slice(0,1)), `**${L.copy("heading.moreContext")}**`, ...itemLines(objective.moreContext), `**${L.copy("heading.tests")}**`, ...itemLines(objective.tests), `**${L.copy("heading.execution")}**`, ...itemLines(objective.execution)] : itemLines([...objective.code, ...objective.tests, ...objective.execution])),
+      `${L.copy("field.nextToInspect")}: ${safeInlineText(L.text(objective.nextInspection))}`,
       ""
     ]),
     ...(review.mode === "change_summary" || changeLines.length ? [
-      review.mode === "change_summary" ? "### Collected Changes" : "### Other collected changes",
+      review.mode === "change_summary" ? `### ${L.copy("heading.collectedChangesTitle")}` : `### ${L.copy("heading.otherChanges")}`,
       "",
-      ...(changeLines.length > 0 ? changeLines : ["- No changed-file, test, or execution evidence was collected."])
+      ...(changeLines.length > 0 ? changeLines : [`- ${L.copy("empty.noChanges")}`])
     ] : []),
-    ...(review.mode === "change_summary" ? [`Next to inspect: ${safeInlineText(review.nextInspection)}`] : []),
+    ...(review.mode === "change_summary" ? [`${L.copy("field.nextToInspect")}: ${safeInlineText(L.text(review.nextInspection))}`] : []),
     "",
-    ...(isVerificationReportV2(report) && report.ordinaryDocumentationSummary ? ["### Documentation predicate evidence", "", ...presentOrdinaryDocumentationSummary(report.ordinaryDocumentationSummary).map(line => `- ${line}`), ""] : []),
-    ...(isVerificationReportV2(report) && report.ordinaryStaticSummary ? ["### Static predicate evidence", "", ...presentOrdinaryStaticSummary(report.ordinaryStaticSummary).map(line => `- ${line}`), ""] : []),
-    "### Verification Priority",
+    ...predicateSections(report, "###", L),
+    `### ${L.copy("heading.verificationPriority")}`,
     "",
-    ...(priorityLines.length > 0 ? priorityLines : ["- No priority files detected."]),
+    ...(priorityLines.length > 0 ? priorityLines : [`- ${L.copy("empty.noPriority")}`]),
     "",
-    "### Execution Evidence",
+    `### ${L.copy("heading.executionEvidence")}`,
     "",
     ...(executionEvidence.length > 0
-      ? executionEvidence.map((item) => formatExecutionEvidenceLine(item, { locationLimit: 2, compactLocations: true }))
-      : ["- No test/build check or log evidence was available."]),
+      ? executionEvidence.map((item) => formatExecutionEvidenceLine(item, { locationLimit: 2, compactLocations: true }, L))
+      : [`- ${L.copy("empty.noExecution")}`]),
     ...(limitationLines.length > 0
-      ? ["", "### Evidence Limits", "", ...limitationLines]
+      ? ["", `### ${L.copy("heading.evidenceLimits")}`, "", ...limitationLines]
       : [])
   ].filter((line): line is string => typeof line === "string");
 
-  return options.full ? neutralizeGitHubMentions(lines.join("\n")) : truncateComment(neutralizeGitHubMentions(lines.join("\n")));
+  return options.full ? neutralizeGitHubMentions(L.close(lines).join("\n")) : truncateComment(neutralizeGitHubMentions(lines.join("\n")));
 }
 
 function isPurposeOnlyLimitation(value: string): boolean {
   return value.startsWith("No original task text was provided and no single valid linked issue was available");
 }
 
-function strictContractPresentation(report: VerificationReport): { outcomePolicy: string; guidance: string[] } | undefined {
-  if (isVerificationReportV2(report) && report.ordinaryRequirementOutcomes) return { outcomePolicy: "Each result covers only its original explicit requirement. Unsupported obligations remain unavailable; no whole-PR completion is inferred.", guidance: [] };
+function strictContractPresentation(report: VerificationReport): { outcomePolicy: ReportExportCode; guidance: string[] } | undefined {
+  if (isVerificationReportV2(report) && report.ordinaryRequirementOutcomes) return { outcomePolicy: "outcome.ordinary", guidance: [] };
   const candidate = report as VerificationReport & {
     reportSchemaVersion?: string;
     verificationContract?: { state?: unknown; gaps?: unknown };
@@ -386,56 +412,54 @@ function strictContractPresentation(report: VerificationReport): { outcomePolicy
       return [(gap as { message: string }).message];
     })
     : [];
-  if (candidate.verificationContract.state === "absent") {
-    return { outcomePolicy: "No approved verification contract; observed evidence does not establish the requirement outcome.", guidance };
-  }
-  if (candidate.verificationContract.state === "invalid") {
-    return { outcomePolicy: "The supplied verification contract was invalid; observed evidence does not establish the requirement outcome.", guidance };
-  }
-  if (candidate.verificationContract.state === "author_claim") {
-    return { outcomePolicy: "PR-description contract; reviewer confirmation is required for the requirement outcome.", guidance };
-  }
-  return { outcomePolicy: "Requirement outcomes are evaluated against an approved verification contract.", guidance };
+  if (candidate.verificationContract.state === "absent") return { outcomePolicy: "outcome.absent", guidance };
+  if (candidate.verificationContract.state === "invalid") return { outcomePolicy: "outcome.invalid", guidance };
+  if (candidate.verificationContract.state === "author_claim") return { outcomePolicy: "outcome.authorClaim", guidance };
+  return { outcomePolicy: "outcome.authoritative", guidance };
 }
 
 function formatExecutionEvidenceLine(
   item: ReturnType<typeof getExecutionEvidenceItems>[number],
-  options: { locationLimit?: number; compactLocations?: boolean } = {}
+  options: { locationLimit?: number; compactLocations?: boolean } = {},
+  L: ExportText = EN
 ): string {
   const locator = item.locator ?? item.label;
   const confidence = `${Math.round(item.confidence * 100)}%`;
-  const baseLine = `- **${item.status.toUpperCase()}** ${safeInlineCode(item.id)} ${item.kind} ${safeInlineCode(locator)} (${confidence}): ${safeInlineText(item.displaySummary)}`;
-  const locations = formatFailureLocations(item.failureLocations, options.locationLimit ?? 5, options.compactLocations);
+  const status = item.status.toUpperCase();
+  const baseLine = `- **${L.value("status", status, status)}** ${safeInlineCode(item.id)} ${L.code("evidenceKind", item.kind)} ${safeInlineCode(locator)} (${confidence}): ${safeInlineText(L.quoted(item.displaySummary))}`;
+  const locations = formatFailureLocations(item.failureLocations, options.locationLimit ?? 5, options.compactLocations, L);
 
-  return locations ? `${baseLine}\n  - Failure locations: ${locations}` : baseLine;
+  return locations ? `${baseLine}\n  - ${L.copy("field.failureLocations")}: ${locations}` : baseLine;
 }
 
 function evidenceLines(
   refs: string[] | undefined,
   evidenceById: Map<string, VerificationReport["evidenceIndex"][number]>,
-  indent = ""
+  indent = "",
+  L: ExportText = EN
 ): string[] {
   if (!refs || refs.length === 0) return [];
 
-  return refs.map((ref) => `${indent}- Evidence: ${formatEvidenceRef(ref, evidenceById)}`);
+  return refs.map((ref) => `${indent}- ${L.copy("field.evidence")}: ${formatEvidenceRef(ref, evidenceById, {}, L)}`);
 }
 
 function provenanceLines(
   provenance: VerificationReport["testing"]["missingTests"][number]["provenance"] | VerificationReport["scope"]["provenance"],
   indent = "",
-  options: { concise?: boolean; limit?: number } = {}
+  options: { concise?: boolean; limit?: number } = {},
+  L: ExportText = EN
 ): string[] {
   if (!provenance || provenance.length === 0) return [];
 
   return provenance.slice(0, options.limit ?? 5).map((item) => {
-    const locator = item.locator ?? "location not recorded";
+    const locator = item.locator ?? L.copy("empty.locationNotRecorded");
     const confidence = `${Math.round(item.confidence * 100)}%`;
 
     if (options.concise) {
-      return `${indent}- Provenance: ${item.sourceType} ${safeInlineCode(locator)} ${confidence}`;
+      return `${indent}- ${L.copy("field.provenance")}: ${L.code("evidenceKind", item.sourceType)} ${safeInlineCode(locator)} ${confidence}`;
     }
 
-    return `${indent}- Provenance: ${safeInlineText(item.evidenceRef)} source=${item.sourceType}; locator=${safeInlineText(locator)}; confidence=${confidence}; text=${safeInlineText(item.evidenceText)}`;
+    return `${indent}- ${L.copy("field.provenance")}: ${safeInlineText(item.evidenceRef)} ${L.copy("key.source")}=${L.code("evidenceKind", item.sourceType)}; ${L.copy("key.locator")}=${safeInlineText(locator)}; ${L.copy("key.confidence")}=${confidence}; ${L.copy("key.text")}=${safeInlineText(L.quoted(item.evidenceText))}`;
   });
 }
 
@@ -473,31 +497,33 @@ function uniqueRefs(refs: string[]): string[] {
 function formatEvidenceRef(
   ref: string,
   evidenceById: Map<string, VerificationReport["evidenceIndex"][number]>,
-  options: { concise?: boolean } = {}
+  options: { concise?: boolean } = {},
+  L: ExportText = EN
 ): string {
   const evidence = evidenceById.get(ref);
 
   if (!evidence) {
-    return `${safeInlineText(ref)} (missing evidence item)`;
+    return `${safeInlineText(ref)} (${L.copy("empty.missingEvidenceItem")})`;
   }
 
   const locator = evidence.locator ?? evidence.label;
   const confidence = `${Math.round(evidence.confidence * 100)}%`;
   const executionStatus = evidence.kind === "check" || evidence.kind === "log"
-    ? ` ${statusFromEvidenceSummary(evidence.summary)}`
+    ? ` ${L.status(statusFromEvidenceSummary(evidence.summary))}`
     : "";
 
   if (options.concise) {
-    return `${safeInlineText(ref)} ${evidence.kind}${executionStatus} ${safeInlineText(locator)} ${confidence}`;
+    return `${safeInlineText(ref)} ${L.code("evidenceKind", evidence.kind)}${executionStatus} ${safeInlineText(locator)} ${confidence}`;
   }
 
-  return `${safeInlineText(ref)} source=${evidence.kind}; locator=${safeInlineText(locator)}; confidence=${confidence}; text=${safeInlineText(evidence.summary)}`;
+  return `${safeInlineText(ref)} ${L.copy("key.source")}=${L.code("evidenceKind", evidence.kind)}; ${L.copy("key.locator")}=${safeInlineText(locator)}; ${L.copy("key.confidence")}=${confidence}; ${L.copy("key.text")}=${safeInlineText(L.quoted(evidence.summary))}`;
 }
 
 function formatFailureLocations(
   locations: ReturnType<typeof getExecutionEvidenceItems>[number]["failureLocations"],
   limit: number,
-  compact = false
+  compact = false,
+  L: ExportText = EN
 ): string {
   if (locations.length === 0) {
     return "";
@@ -509,7 +535,7 @@ function formatFailureLocations(
   });
   const hiddenCount = Math.max(0, locations.length - shown.length);
 
-  return hiddenCount > 0 ? `${shown.join(", ")}, +${hiddenCount} more` : shown.join(", ");
+  return hiddenCount > 0 ? `${shown.join(", ")}, ${L.copy("value.more").replace("{n}", String(hiddenCount))}` : shown.join(", ");
 }
 
 export function neutralizeGitHubMentions(value: string): string {

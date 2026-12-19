@@ -10,6 +10,8 @@ import { observedCheckResults, toQuickSummary, type DashboardReportDetail } from
 import { toDashboardRequirementViewModels } from "./dashboard-requirement-view-model";
 import { presentGeneralPrAssessmentSummary } from "./general-pr-assessment-presentation";
 import { deriveRequirementPresentationV2, isVerificationReportV2 } from "./requirement-presentation-v2";
+import { reportDisplayLanguage } from "./report-display-language";
+import { exportText, type ExportText, type ReportExportCode } from "./report-export-copy";
 
 const EXPORT_SCHEMA_VERSION = "agentproof.dashboard-report-export.v1";
 
@@ -27,44 +29,51 @@ export function dashboardReportToJson(detail: DashboardExportDetail): string {
 export function dashboardReportToMarkdown(detail: DashboardExportDetail): string {
   if(isPurposeReview(detail.report?.purposeReview)){assertCopyEligible(detail);return selectedReportToText(detail, '', 'markdown');}
   assertCopyEligible(detail);
+  // The copy reads in the report's own language; English output is unchanged. JSON export stays as is.
+  const L = exportText(reportDisplayLanguage(detail.report));
   const exported = toDashboardReportExport(detail);
   const review = buildDashboardPrEvidenceReview(detail);
-  const checks = observedCheckResults(detail.report?.testing).map((item) => `- ${item.label}: ${item.status}`);
+  const unavailable = L.copy("value.unavailable");
+  const checks = observedCheckResults(detail.report?.testing).map((item) => `- ${item.label}: ${L.status(item.status)}`);
+  const predicates = [
+    ...(detail.report?.ordinaryDocumentationSummary ? [`## ${L.copy("heading.documentationPredicate")}`, "", ...presentOrdinaryDocumentationSummary(detail.report.ordinaryDocumentationSummary).map(line => `- ${L.text(line)}`), ""] : []),
+    ...(detail.report?.ordinaryStaticSummary ? [`## ${L.copy("heading.staticPredicate")}`, "", ...presentOrdinaryStaticSummary(detail.report.ordinaryStaticSummary).map(line => `- ${L.text(line)}`), ""] : [])
+  ];
   if (review) {
     const items = (values: typeof review.changes) => values.map((item) => {
       const url = item.url && redactSecrets(item.url) === item.url ? item.url.replace(/\(/g, "%28").replace(/\)/g, "%29") : undefined;
       const label = redactSecrets(item.label).replace(/`/g, "'").replace(/\n/g, " ");
-      return `- **${item.kind.toUpperCase()}** \`${label}\` — ${item.relation === "candidate" ? "Candidate link" : item.relation === "observed" ? "Observed evidence" : item.relation === "verified" ? "Verified relation" : "Collected change"}${item.candidateBasis ? ` — ${item.candidateBasis}` : ""}${url ? ` [Open evidence](${url})` : ""}${item.executionMeaning ? ` — ${redactSecrets(item.executionMeaning)}` : ""}`;
+      const relation = item.relation === "candidate" ? "Candidate link" : item.relation === "observed" ? "Observed evidence" : item.relation === "verified" ? "Verified relation" : "Collected change";
+      return `- **${L.value("itemKind", item.kind, item.kind.toUpperCase())}** \`${label}\` — ${L.value("relation", item.relation === "candidate" || item.relation === "observed" || item.relation === "verified" ? item.relation : "collected", relation)}${item.candidateBasis ? ` — ${L.text(item.candidateBasis)}` : ""}${url ? ` [${L.copy("link.openEvidence")}](${url})` : ""}${item.executionMeaning ? ` — ${redactSecrets(L.text(item.executionMeaning))}` : ""}`;
     });
-    return [
-      "# DiffEvidence evidence report", "",
-      `**Repository:** ${exported.repository}`,
-      `**PR:** #${exported.pull_request.number ?? "Unavailable"}`,
-      `**Head SHA:** ${exported.pull_request.head_sha ?? "Unavailable"}`, "",
-      "## PR-to-Evidence Review", "",
+    return L.close([
+      `# ${L.copy("title.reportLower")}`, "",
+      `**${L.copy("field.repository")}:** ${exported.repository === "Unavailable" ? unavailable : exported.repository}`,
+      `**PR:** #${exported.pull_request.number ?? unavailable}`,
+      `**${L.copy("field.headSha")}:** ${exported.pull_request.head_sha ?? unavailable}`, "",
+      `## ${L.copy("heading.prReview")}`, "",
       ...(detail.report && isVerificationReportV2(detail.report) && detail.report.authenticity?.trust === "portable_unverified"
-        ? ["Evidence visibility: Evidence details are omitted from this portable summary.", "Evidence IDs: Omitted from portable summary", ""] : []),
-      ...(review.source ? [`Source: ${review.source.label}`, ""] : []),
-    ...(review.sourceLinks ?? []).map(link=>`[Open ${link.label}](${link.url})`),
-    ...(review.retrievalNote ? [redactSecrets(review.retrievalNote), ""] : []),
+        ? [`${L.copy("field.evidenceVisibility")}: ${L.copy("line.portableVisibility")}`, `${L.copy("field.evidenceIds")}: ${L.copy("value.omitted")}`, ""] : []),
+      ...(review.source ? [`${L.copy("field.source")}: ${L.text(review.source.label)}`, ""] : []),
+    ...(review.sourceLinks ?? []).map(link=>`[${L.copy("link.open").replace("{label}", L.text(link.label))}](${link.url})`),
+    ...(review.retrievalNote ? [redactSecrets(L.text(review.retrievalNote)), ""] : []),
       ...review.objectives.flatMap((objective) => [
         `### ${redactSecrets(objective.text).replace(/\n/g, " ")}`, "",
-      ...(objective.sourceRefs ? [`Source offsets: ${objective.sourceRefs.map(r=>`${r.sourceId ? r.sourceId+" " : ""}${r.start}–${r.end}`).join(", ")} (redacted source)`] : []),
-      ...(objective.facets ?? []).map(f=>`- ${f.kind} · source ${f.sourceRef.start}–${f.sourceRef.end}`),
-      ...(objective.goalContext ?? []),
-      ...(objective.firstInspection ? ["**Inspect first**", ...items([objective.firstInspection]), objective.firstInspection.whyInspect ?? "", objective.firstInspection.reviewQuestion ?? "", objective.firstInspection.uncertainty ?? ""] : []),
-      ...(objective.moreContext ? ["**Inspect first**", ...items(objective.code.slice(0,1)), "**More context (possible links)**", ...items(objective.moreContext), "**Tests**", ...items(objective.tests), "**Execution**", ...items(objective.execution)] : items([...objective.code, ...objective.tests, ...objective.execution])),
-        `Next to inspect: ${redactSecrets(objective.nextInspection)}`, ""
+      ...(objective.sourceRefs ? [`${L.copy("field.sourceOffsets")}: ${objective.sourceRefs.map(r=>`${r.sourceId ? r.sourceId+" " : ""}${r.start}–${r.end}`).join(", ")} (${L.copy("value.redactedSource")})`] : []),
+      ...(objective.facets ?? []).map(f=>`- ${L.value("facet", f.kind, f.kind)} · ${L.copy("key.source")} ${f.sourceRef.start}–${f.sourceRef.end}`),
+      ...(objective.goalContext ?? []).map(line => L.text(line)),
+      ...(objective.firstInspection ? [`**${L.copy("heading.inspectFirst")}**`, ...items([objective.firstInspection]), L.text(objective.firstInspection.whyInspect ?? ""), L.text(objective.firstInspection.reviewQuestion ?? ""), L.text(objective.firstInspection.uncertainty ?? "")] : []),
+      ...(objective.moreContext ? [`**${L.copy("heading.inspectFirst")}**`, ...items(objective.code.slice(0,1)), `**${L.copy("heading.moreContext")}**`, ...items(objective.moreContext), `**${L.copy("heading.tests")}**`, ...items(objective.tests), `**${L.copy("heading.execution")}**`, ...items(objective.execution)] : items([...objective.code, ...objective.tests, ...objective.execution])),
+        `${L.copy("field.nextToInspect")}: ${redactSecrets(L.text(objective.nextInspection))}`, ""
       ]),
       ...(review.mode === "change_summary" || review.changes.length ? [
-        review.mode === "change_summary" ? "## Collected changes" : "## Other collected changes", "",
+        review.mode === "change_summary" ? `## ${L.copy("heading.collectedChanges")}` : `## ${L.copy("heading.otherChanges")}`, "",
         ...items(review.changes), ""
       ] : []),
-      ...(review.mode === "change_summary" ? [`Next to inspect: ${redactSecrets(review.nextInspection)}`, ""] : []),
-      ...(detail.report?.ordinaryDocumentationSummary ? ["## Documentation predicate evidence", "", ...presentOrdinaryDocumentationSummary(detail.report.ordinaryDocumentationSummary).map(line => `- ${line}`), ""] : []),
-      ...(detail.report?.ordinaryStaticSummary ? ["## Static predicate evidence", "", ...presentOrdinaryStaticSummary(detail.report.ordinaryStaticSummary).map(line => `- ${line}`), ""] : []),
-      "## Checks", "", ...(checks.length ? checks : ["- No check results collected."])
-    ].join("\n");
+      ...(review.mode === "change_summary" ? [`${L.copy("field.nextToInspect")}: ${redactSecrets(L.text(review.nextInspection))}`, ""] : []),
+      ...predicates,
+      `## ${L.copy("heading.checks")}`, "", ...(checks.length ? checks : [`- ${L.copy("empty.noChecks")}`])
+    ]).join("\n");
   }
 
   const requirementCards = toDashboardRequirementViewModels({
@@ -77,52 +86,52 @@ export function dashboardReportToMarkdown(detail: DashboardExportDetail): string
   const locationsByEvidenceId = new Map(exported.evidence_locations.map((item) => [item.id, item.safe_location]));
   const contractGuidance = verificationContractGuidance(detail.report?.verificationContract?.state);
   const ordinaryPrAssessment = detail.report?.generalPrAssessmentSummary
-    ? presentGeneralPrAssessmentSummary(detail.report.generalPrAssessmentSummary)
+    ? presentGeneralPrAssessmentSummary(detail.report.generalPrAssessmentSummary, L.language)
     : undefined;
   const lines = [
-    "# DiffEvidence evidence report",
+    `# ${L.copy("title.reportLower")}`,
     "",
-    `**Repository:** ${exported.repository}`,
-    `**PR:** #${exported.pull_request.number ?? "Unavailable"}`,
-    `**Head SHA:** ${exported.pull_request.head_sha ?? "Unavailable"}`,
-    `**Analyzed:** ${exported.pull_request.analyzed_at ?? "Unavailable"}`,
-    ...(exported.pull_request.evidence_captured_at ? [`**Evidence captured:** ${exported.pull_request.evidence_captured_at}`] : []),
-    `**State:** ${exported.pull_request.state}`,
-    `**Priority:** ${exported.pull_request.priority ?? "Unavailable"}`,
-    `**Analysis context:** ${readableAnalysisContext(exported.analysis_context)}`,
-    ...(exported.planning_policy ? [`**Policy:** ${exported.planning_policy}`] : []),
-    ...(exported.verification_policy ? [`**Policy:** ${exported.verification_policy}`] : []),
-    ...(exported.verification_outcome_note ? [`**Outcome policy:** ${exported.verification_outcome_note}`] : []),
-    ...(contractGuidance ? [`**Contract guidance:** ${contractGuidance}`] : []),
+    `**${L.copy("field.repository")}:** ${exported.repository === "Unavailable" ? unavailable : exported.repository}`,
+    `**PR:** #${exported.pull_request.number ?? unavailable}`,
+    `**${L.copy("field.headSha")}:** ${exported.pull_request.head_sha ?? unavailable}`,
+    `**${L.copy("field.analyzed")}:** ${exported.pull_request.analyzed_at ?? unavailable}`,
+    ...(exported.pull_request.evidence_captured_at ? [`**${L.copy("field.evidenceCaptured")}:** ${exported.pull_request.evidence_captured_at}`] : []),
+    `**${L.copy("field.state")}:** ${L.value("freshness", exported.pull_request.state, exported.pull_request.state)}`,
+    `**${L.copy("field.priority")}:** ${exported.pull_request.priority ? L.value("priority", exported.pull_request.priority, exported.pull_request.priority) : unavailable}`,
+    `**${L.copy("field.analysisContext")}:** ${L.value("analysis", exported.analysis_context, readableAnalysisContext(exported.analysis_context))}`,
+    ...(exported.planning_policy ? [`**${L.copy("field.policy")}:** ${L.copy("policy.enhancedPlanning")}`] : []),
+    ...(exported.verification_policy ? [`**${L.copy("field.policy")}:** ${L.copy("policy.strictContract")}`] : []),
+    ...(detail.report?.verificationContract ? [`**${L.copy("field.outcomePolicy")}:** ${L.copy(verificationOutcomeCode(detail.report.verificationContract.state))}`] : []),
+    ...(contractGuidance ? [`**${L.copy("field.contractGuidance")}:** ${L.copy(contractGuidance)}`] : []),
     ...(ordinaryPrAssessment ? [
       "",
-      "## Ordinary PR Evidence Assessment",
+      `## ${L.copy("heading.ordinaryAssessment")}`,
       "",
-      `- Result: ${ordinaryPrAssessment.conclusionLabel}`,
-      `- Source: ${ordinaryPrAssessment.sourceLabel}`,
+      `- ${L.copy("field.result")}: ${ordinaryPrAssessment.conclusionLabel}`,
+      `- ${L.copy("field.source")}: ${ordinaryPrAssessment.sourceLabel}`,
       `- ${ordinaryPrAssessment.countsLabel}`,
       ...ordinaryPrAssessment.reasonLabels.map((reason) => `- ${reason}`)
     ] : []),
     "",
-    ...(detail.report?.ordinaryDocumentationSummary ? ["## Documentation predicate evidence", "", ...presentOrdinaryDocumentationSummary(detail.report.ordinaryDocumentationSummary).map(line => `- ${line}`), ""] : []),
-    ...(detail.report?.ordinaryStaticSummary ? ["## Static predicate evidence", "", ...presentOrdinaryStaticSummary(detail.report.ordinaryStaticSummary).map(line => `- ${line}`), ""] : []),
-    "## Requirements",
+    ...predicates,
+    `## ${L.copy("heading.requirements")}`,
     "",
     ...(requirementCards.length > 0
       ? requirementCards.flatMap((item, index) => conciseRequirementMarkdown(
         item,
         locationsByEvidenceId,
-        index === 0 ? exported.priority_files[0]?.safe_location : undefined
+        index === 0 ? exported.priority_files[0]?.safe_location : undefined,
+        L
       ))
-      : ["- No explicit requirement or PR objective was found."]),
+      : [`- ${L.copy("empty.noRequirement")}`]),
     "",
-    "## Checks",
+    `## ${L.copy("heading.checks")}`,
     "",
-    ...(checks.length ? checks : ["- No check results collected."]),
+    ...(checks.length ? checks : [`- ${L.copy("empty.noChecks")}`]),
     ""
   ];
 
-  return lines.join("\n");
+  return L.close(lines).join("\n");
 }
 
 /** Copies only reviewer-facing fields of the selected version; never loads or serializes its payload.
@@ -133,31 +142,33 @@ export function selectedReportToText(detail: DashboardExportDetail, summaryText 
   const review = buildDashboardPrEvidenceReview(detail);
   const purpose = isPurposeReview(report?.purposeReview)?report.purposeReview:undefined;
   const t = reportCopy(purpose?.locale);
+  // The report's own language (the purpose review's locale when present).
+  const L = exportText(reportDisplayLanguage(report));
   const lines = [
-    `${format === 'markdown' ? '# ' : ''}DiffEvidence evidence report${detail.pullRequestNumber ? ` · PR #${detail.pullRequestNumber}` : ""}`,
+    `${format === 'markdown' ? '# ' : ''}${L.copy("title.reportLower")}${detail.pullRequestNumber ? ` · PR #${detail.pullRequestNumber}` : ""}`,
     ...(detail.repositoryFullName ? [detail.repositoryFullName] : []),
-    ...(!purpose && detail.headSha ? [`Head: ${detail.headSha}`] : []),
-    ...(detail.createdAt ? [`${purpose?.locale === "ko" ? "분석" : "Analyzed"}: ${detail.createdAt}`] : []),
-    toQuickSummary(detail).freshness,
+    ...(!purpose && detail.headSha ? [`${L.copy("field.head")}: ${detail.headSha}`] : []),
+    ...(detail.createdAt ? [`${purpose?.locale === "ko" ? "분석" : L.copy("field.analyzed")}: ${detail.createdAt}`] : []),
+    L.value("freshness", toQuickSummary(detail).freshness, toQuickSummary(detail).freshness),
     ...(!isPurposeReview(report?.purposeReview) && summaryText.trim() ? [summaryText.trim()] : [])
   ];
   if (purpose?.clauses.length) {
     lines.push('', formatPurposeReview(purpose, {format, part:'main', limitations:report?.purposeAssessmentSummary?.limitations, referenceUrl: ref => review ? purposeReferenceUrl(review, ref) : undefined}), '');
   } else if (review?.purpose?.flow === "explore_final_v1") {
-    lines.push("Only the saved summary is available. Detailed observations and source quotations were not retained.");
+    lines.push(L.copy("line.savedSummaryOnly"));
   }
   if (review) {
     const locations = (items: typeof review.changes) => items.map(item =>
-      `${item.kind === "code" ? "Code" : item.kind === "test" ? "Tests" : "Execution"}: ${item.label}${item.line ? ` · Line ${item.line}` : ""}${item.executionMeaning ? ` · ${item.executionMeaning}` : ""}`);
+      `${item.kind === "code" ? L.copy("field.code") : item.kind === "test" ? L.copy("field.tests") : L.copy("field.execution")}: ${item.label}${item.line ? ` · ${L.language === "ko" ? `${item.line}번째 ${L.copy("word.line")}` : `${L.copy("word.line")} ${item.line}`}` : ""}${item.executionMeaning ? ` · ${L.text(item.executionMeaning)}` : ""}`);
     for (const objective of purpose?[]:review.objectives) {
-      lines.push(objective.text, ...locations([...(objective.firstInspection ? [objective.firstInspection] : []), ...objective.code, ...objective.tests, ...objective.execution, ...(objective.moreContext ?? [])]), objective.nextInspection);
+      lines.push(objective.text, ...locations([...(objective.firstInspection ? [objective.firstInspection] : []), ...objective.code, ...objective.tests, ...objective.execution, ...(objective.moreContext ?? [])]), L.text(objective.nextInspection));
     }
-    if (!purpose && review.changes.length) lines.push("Collected changes", ...locations(review.changes));
-    if (!purpose&&review.mode === "change_summary") lines.push(review.nextInspection);
+    if (!purpose && review.changes.length) lines.push(L.copy("heading.collectedChanges"), ...locations(review.changes));
+    if (!purpose&&review.mode === "change_summary") lines.push(L.text(review.nextInspection));
   } else {
     for (const item of toDashboardRequirementViewModels({ report, requirements: report?.requirements, semantic: report?.semantic, semanticAnalysis: report?.semanticAnalysis, verificationContract: report?.verificationContract })) {
-      lines.push(item.objectiveText ?? `Requirement ${item.requirementId}`, item.coverageLabel, item.explanation.text);
-      if (item.primaryGap) lines.push(item.primaryGap);
+      lines.push(item.objectiveText ?? `${L.copy("word.requirement")} ${item.requirementId}`, L.text(item.coverageLabel), L.text(item.explanation.text));
+      if (item.primaryGap) lines.push(L.text(item.primaryGap));
     }
     for (const item of report?.evidenceIndex ?? []) {
       if (item.locator) lines.push(item.locator);
@@ -165,24 +176,26 @@ export function selectedReportToText(detail: DashboardExportDetail, summaryText 
   }
   const checks = observedCheckResults(report?.testing);
   if(purpose)lines.push('',(format==='markdown'?'### ':'')+t.executionRecords);
-  lines.push(...checks.map(item => `${item.label} ${purpose ? t.checkState[item.status] : item.status}`));
+  lines.push(...checks.map(item => `${item.label} ${purpose ? t.checkState[item.status] : L.status(item.status)}`));
   if (purpose && !checks.length) lines.push(t.noChecks);
   if(purpose)lines.push('',formatPurposeReview(purpose,{format,part:'details',referenceUrl:ref=>review?purposeReferenceUrl(review,ref):undefined}));
-  if (!purpose) lines.push("Evidence only · human review required.");
-  return redactSecrets(lines.join("\n"));
+  if (!purpose) lines.push(L.copy("line.evidenceOnly"));
+  return redactSecrets(L.close(lines).join("\n"));
 }
 
 export function dashboardReportsToMarkdown(details: DashboardExportDetail[]): string {
   details.forEach(assertCopyEligible);
   const ordered = [...details].sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""));
   if (ordered.length === 0) return "";
-  const repository = safeText(ordered[0]?.repositoryFullName) ?? "Unavailable";
+  // The header is Korean only when every report is; each report keeps its own language.
+  const L = exportText(ordered.every(detail => reportDisplayLanguage(detail.report) === "ko") ? "ko" : "en");
+  const repository = safeText(ordered[0]?.repositoryFullName) ?? L.copy("value.unavailable");
   return [
-    "# DiffEvidence repository evidence reports",
+    `# ${L.copy("title.repositoryReports")}`,
     "",
-    `**Repository:** ${repository}`,
-    `**Reports:** ${ordered.length}`,
-    "**Scope:** Current saved reports",
+    `**${L.copy("field.repository")}:** ${repository}`,
+    `**${L.copy("field.reports")}:** ${ordered.length}`,
+    `**${L.copy("field.scope")}:** ${L.copy("value.currentSavedReports")}`,
     "",
     ...ordered.flatMap((detail, index) => [
       ...(index > 0 ? ["---", ""] : []),
@@ -195,36 +208,45 @@ export function dashboardReportsToMarkdown(details: DashboardExportDetail[]): st
 function conciseRequirementMarkdown(
   item: ReturnType<typeof toDashboardRequirementViewModels>[number],
   locationsByEvidenceId: Map<string, string | null>,
-  fallbackInspectFirst?: string
+  fallbackInspectFirst: string | undefined,
+  L: ExportText
 ): string[] {
   const references = [...new Set([...item.evidenceRefs, ...item.semanticEvidenceIds])];
   const locations = references
     .map((id) => locationsByEvidenceId.get(id))
     .filter((value): value is string => Boolean(value));
   const inspectFirst = item.nextAction ? undefined : item.inspectFirst ?? fallbackInspectFirst;
+  const omitted = item.evidenceVisibility === "omitted_for_summary" ? L.copy("value.omitted") : L.copy("value.unavailable");
   return [
-    `- **${item.objectiveText ?? `Requirement ${item.requirementId}`}**`,
-    `  - ${item.coverageHeading ?? "Evidence coverage"}: ${item.coverageLabel}`,
-    ...(item.outcomeLabel && item.outcomeMeaning ? [`  - Requirement outcome: ${item.outcomeLabel}`, `  - Outcome basis: ${item.outcomeMeaning}`] : []),
-    ...(item.sourceAuthorityLabel ? [`  - Requirement source: ${item.sourceAuthorityLabel}`] : []),
-    ...(item.sourceAuthorityMeaning ? [`  - Source authority: ${item.sourceAuthorityMeaning}`] : []),
+    `- **${item.objectiveText ?? `${L.copy("word.requirement")} ${item.requirementId}`}**`,
+    `  - ${coverageHeading(item.coverageHeading, L)}: ${L.text(item.coverageLabel)}`,
+    ...(item.outcomeLabel && item.outcomeMeaning ? [`  - ${L.copy("field.requirementOutcome")}: ${L.text(item.outcomeLabel)}`, `  - ${L.copy("field.outcomeBasis")}: ${L.text(item.outcomeMeaning)}`] : []),
+    ...(item.sourceAuthorityLabel ? [`  - ${L.copy("field.requirementSource")}: ${L.text(item.sourceAuthorityLabel)}`] : []),
+    ...(item.sourceAuthorityMeaning ? [`  - ${L.copy("field.sourceAuthority")}: ${L.text(item.sourceAuthorityMeaning)}`] : []),
     ...(item.evidenceVisibility === "omitted_for_summary" && item.evidenceVisibilityLabel
-      ? [`  - Evidence visibility: ${item.evidenceVisibilityLabel}`]
+      ? [`  - ${L.copy("field.evidenceVisibility")}: ${L.text(item.evidenceVisibilityLabel)}`]
       : []),
-    `  - What the evidence shows: ${item.explanation.text}`,
-    ...(item.primaryGap ? [`  - Key gap: ${item.primaryGap}`] : []),
-    ...(item.nextAction ? [`  - Next: ${item.nextAction}`] : []),
-    ...(inspectFirst ? [`  - Inspect first: ${inspectFirst}`] : []),
+    `  - ${L.copy("field.evidenceShows")}: ${L.text(item.explanation.text)}`,
+    ...(item.primaryGap ? [`  - ${L.copy("field.keyGap")}: ${L.text(item.primaryGap)}`] : []),
+    ...(item.nextAction ? [`  - ${L.copy("field.next")}: ${L.text(item.nextAction)}`] : []),
+    ...(inspectFirst ? [`  - ${L.copy("heading.inspectFirst")}: ${inspectFirst}`] : []),
     "",
     "  <details>",
-    "  <summary>Evidence details</summary>",
+    `  <summary>${L.copy("heading.evidenceDetails")}</summary>`,
     "",
-    `  Requirement ID: ${item.requirementId}`,
-    `  Evidence IDs: ${references.join(", ") || (item.evidenceVisibility === "omitted_for_summary" ? "Omitted from portable summary" : "Unavailable")}`,
-    `  Locations: ${locations.join(", ") || (item.evidenceVisibility === "omitted_for_summary" ? "Omitted from portable summary" : "Unavailable")}`,
+    `  ${L.copy("field.requirementId")}: ${item.requirementId}`,
+    `  ${L.copy("field.evidenceIds")}: ${references.join(", ") || omitted}`,
+    `  ${L.copy("field.locations")}: ${locations.join(", ") || omitted}`,
     "",
     "  </details>"
   ];
+}
+
+/** The card's coverage heading is one of two fixed labels; anything else is shown as written. */
+function coverageHeading(value: string | undefined, L: ExportText): string {
+  if (value === undefined || value === "Evidence coverage") return L.copy("field.evidenceCoverageHeading");
+  if (value === "Observed evidence") return L.copy("field.observedEvidence");
+  return L.text(value);
 }
 
 function readableAnalysisContext(value: "linked_issue" | "unlinked_pr" | "provided_requirement"): string {
@@ -375,9 +397,16 @@ function verificationOutcomeNote(state: "authoritative" | "author_claim" | "abse
   return "Requirement outcomes are evaluated against an approved verification contract.";
 }
 
-function verificationContractGuidance(state: "authoritative" | "author_claim" | "absent" | "invalid" | undefined): string | undefined {
-  if (state === "absent") return "Approved verification contract is missing.";
-  if (state === "invalid") return "Verification contract could not be validated.";
+function verificationOutcomeCode(state: "authoritative" | "author_claim" | "absent" | "invalid"): ReportExportCode {
+  if (state === "absent") return "outcome.absent";
+  if (state === "invalid") return "outcome.invalid";
+  if (state === "author_claim") return "outcome.authorClaim";
+  return "outcome.authoritative";
+}
+
+function verificationContractGuidance(state: "authoritative" | "author_claim" | "absent" | "invalid" | undefined): ReportExportCode | undefined {
+  if (state === "absent") return "guidance.contractMissing";
+  if (state === "invalid") return "guidance.contractInvalid";
   return undefined;
 }
 

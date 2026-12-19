@@ -269,8 +269,8 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <Metric label={v.metricProofGaps} value={String(report.proofGraph.summary.gapCount)} icon={<ShieldAlert size={17} />} />
         </div></> : null}
 
-      {isVerificationReportV2(report) && report.ordinaryDocumentationSummary ? <details className="pr-evidence-context" aria-label={v.scopedDocumentation}><summary>{v.documentationEvidence}</summary><ul>{presentOrdinaryDocumentationSummary(report.ordinaryDocumentationSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
-      {isVerificationReportV2(report) && report.ordinaryStaticSummary ? <details className="pr-evidence-context" aria-label={v.scopedStatic}><summary>{v.staticEvidence}</summary><ul>{presentOrdinaryStaticSummary(report.ordinaryStaticSummary).map((line, index) => <li key={index}>{line}</li>)}</ul></details> : null}
+      {isVerificationReportV2(report) && report.ordinaryDocumentationSummary ? <details className="pr-evidence-context" aria-label={v.scopedDocumentation}><summary>{v.documentationEvidence}</summary><ul>{presentOrdinaryDocumentationSummary(report.ordinaryDocumentationSummary).map((line, index) => <li key={index}><ReportText text={line} /></li>)}</ul></details> : null}
+      {isVerificationReportV2(report) && report.ordinaryStaticSummary ? <details className="pr-evidence-context" aria-label={v.scopedStatic}><summary>{v.staticEvidence}</summary><ul>{presentOrdinaryStaticSummary(report.ordinaryStaticSummary).map((line, index) => <li key={index}><ReportText text={line} /></li>)}</ul></details> : null}
 
         <div className="action-dock">
           <div className="action-dock-copy">

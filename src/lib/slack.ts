@@ -4,6 +4,8 @@ import type { AnalysisQueueAlert } from "./analysis-job-alerts";
 import type { AnalysisJobQueueSummary } from "./analysis-jobs";
 import type { VerificationReport } from "./types";
 import { deriveRequirementPresentationV2, isVerificationReportV2 } from "./requirement-presentation-v2";
+import { reportDisplayLanguage } from "./report-display-language";
+import { exportText } from "./report-export-copy";
 
 export interface SlackWebhookPayload {
   text: string;
@@ -29,51 +31,52 @@ export class SlackNotificationError extends Error {
 export const SLACK_NOTIFICATION_TIMEOUT_MS = 5000;
 
 export function reportToSlackPayload(report: VerificationReport, reportUrl?: string): SlackWebhookPayload {
+  // The message reads in the report's own language (decided before the share projection drops fields).
+  const L = exportText(reportDisplayLanguage(report));
   const safeReport = sanitizeReportForShare(report);
   const v2Report = isVerificationReportV2(safeReport) ? safeReport : undefined;
   const ordinaryPrAssessment = v2Report?.generalPrAssessmentSummary
-    ? presentGeneralPrAssessmentSummary(v2Report.generalPrAssessmentSummary)
+    ? presentGeneralPrAssessmentSummary(v2Report.generalPrAssessmentSummary, L.language)
     : undefined;
   const outcomeLines = v2Report
     ? v2Report.requirements.slice(0, 3).flatMap((requirement) => {
-      const presentation = deriveRequirementPresentationV2(v2Report, requirement.requirementId);
+      const presentation = deriveRequirementPresentationV2(v2Report, requirement.requirementId, L.language);
       return [
         `- ${presentation.outcomeLabel}`,
-        `  Observed evidence: ${presentation.observationLabel}`,
+        `  ${L.copy("field.observedEvidence")}: ${presentation.observationLabel}`,
         ...(presentation.evidenceVisibility === "omitted_for_summary"
           ? [`  ${presentation.evidenceVisibilityLabel}`]
           : [])
       ];
     }).join("\n")
     : "";
-  const topRisks = safeReport.summary.topRisks.slice(0, 3).map((risk) => `- ${risk}`).join("\n");
+  const topRisks = safeReport.summary.topRisks.slice(0, 3).map((risk) => `- ${L.text(risk)}`).join("\n");
+  const priority = (value: string) => L.value("priority", value, value.toUpperCase());
   const priorities = safeReport.reviewPriority
     .slice(0, 3)
-    .map((item) => `- ${item.priority.toUpperCase()}: ${item.path}`)
+    .map((item) => `- ${priority(item.priority)}: ${item.path}`)
     .join("\n");
-
-  return {
-    text: `DiffEvidence ${safeReport.summary.priority.toUpperCase()}: ${neutralizeSlackMentions(safeReport.summary.oneLine)}`,
-    blocks: [
+  const oneLine = L.text(safeReport.summary.oneLine);
+  const blocks: Array<Record<string, unknown>> = [
       {
         type: "header",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`DiffEvidence ${safeReport.summary.priority.toUpperCase()} evidence check`, 150)
+          text: truncateSlackText(`DiffEvidence ${priority(safeReport.summary.priority)} ${L.copy("line.evidenceCheck")}`, 150)
         }
       },
       {
         type: "section",
         text: {
           type: "plain_text",
-          text: truncateSlackText(neutralizeSlackMentions(safeReport.summary.oneLine), 3000)
+          text: truncateSlackText(neutralizeSlackMentions(oneLine), 3000)
         }
       },
       ...(outcomeLines ? [{
         type: "section",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`Requirement outcomes\n${outcomeLines}`, 3000)
+          text: truncateSlackText(`${L.copy("field.requirementOutcomes")}\n${outcomeLines}`, 3000)
         }
       }] : []),
       ...(ordinaryPrAssessment ? [{
@@ -82,8 +85,8 @@ export function reportToSlackPayload(report: VerificationReport, reportUrl?: str
           type: "plain_text",
           text: truncateSlackText([
             ordinaryPrAssessment.heading,
-            `Result: ${ordinaryPrAssessment.conclusionLabel}`,
-            `Source: ${ordinaryPrAssessment.sourceLabel}`,
+            `${L.copy("field.result")}: ${ordinaryPrAssessment.conclusionLabel}`,
+            `${L.copy("field.source")}: ${ordinaryPrAssessment.sourceLabel}`,
             ordinaryPrAssessment.countsLabel,
             ...ordinaryPrAssessment.reasonLabels
           ].join("\n"), 3000)
@@ -92,28 +95,28 @@ export function reportToSlackPayload(report: VerificationReport, reportUrl?: str
       {
         type: "section",
         fields: [
-          { type: "plain_text", text: `Coverage: ${safeReport.summary.evidenceCoverage}%` },
-          { type: "plain_text", text: `Confidence: ${Math.round(safeReport.summary.confidence * 100)}%` },
-          { type: "plain_text", text: safeReport.testing.ciStatus === "unknown" ? "Test/build: No result collected" : `Test/build: ${safeReport.testing.ciStatus}` },
-          { type: "plain_text", text: `Missing tests: ${safeReport.testing.missingTests.length}` }
+          { type: "plain_text", text: `${L.copy("field.coverage")}: ${safeReport.summary.evidenceCoverage}%` },
+          { type: "plain_text", text: `${L.copy("field.confidence")}: ${Math.round(safeReport.summary.confidence * 100)}%` },
+          { type: "plain_text", text: safeReport.testing.ciStatus === "unknown" ? `${L.copy("field.testBuildLower")}: ${L.copy("empty.noTestBuildResult")}` : `${L.copy("field.testBuildLower")}: ${L.status(safeReport.testing.ciStatus)}` },
+          { type: "plain_text", text: `${L.copy("field.missingTests")}: ${safeReport.testing.missingTests.length}` }
         ]
       },
       ...(safeReport.planner ? [{
         type: "context",
-        elements: [{ type: "plain_text", text: "Enhanced planning policy" }]
+        elements: [{ type: "plain_text", text: L.copy("policy.enhancedPlanning") }]
       }] : []),
       {
         type: "section",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`Top risks\n${topRisks || "- No major risks detected."}`, 3000)
+          text: truncateSlackText(`${L.copy("field.topRisks")}\n${topRisks || `- ${L.copy("empty.noRisks")}`}`, 3000)
         }
       },
       {
         type: "section",
         text: {
           type: "plain_text",
-          text: truncateSlackText(`Review priority\n${priorities || "- No priority files detected."}`, 3000)
+          text: truncateSlackText(`${L.copy("field.reviewPriority")}\n${priorities || `- ${L.copy("empty.noPriority")}`}`, 3000)
         }
       },
       ...(reportUrl
@@ -122,7 +125,7 @@ export function reportToSlackPayload(report: VerificationReport, reportUrl?: str
               type: "section",
               text: {
                 type: "mrkdwn",
-                text: `<${escapeSlackLinkUrl(reportUrl)}|Open summary report>`
+                text: `<${escapeSlackLinkUrl(reportUrl)}|${L.copy("link.openSummaryReport")}>`
               }
             }
           ]
@@ -132,11 +135,17 @@ export function reportToSlackPayload(report: VerificationReport, reportUrl?: str
         elements: [
           {
             type: "plain_text",
-            text: "Summary-only notification. Raw evidence, logs, claims, and re-prompt text are omitted."
+            text: L.copy("line.slackSummaryOnly")
           }
         ]
-      }
-    ]
+      },
+      // Korean only, when some generated English was kept as written.
+      ...L.close([]).filter(Boolean).map(text => ({ type: "context", elements: [{ type: "plain_text", text }] }))
+  ];
+
+  return {
+    text: `DiffEvidence ${priority(safeReport.summary.priority)}: ${neutralizeSlackMentions(oneLine)}`,
+    blocks
   };
 }
 

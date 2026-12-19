@@ -129,7 +129,7 @@ function textString(language: ReportLanguage, store: OriginalTextStore | null): 
   return (text: string) => {
     if (language !== "ko") return text;
     const segments = localizeReportText(text, "ko");
-    if (segments.some(segment => typeof segment === "object" && "original" in segment)) store?.record();
+    if (segments.some(isEnglishOriginal)) store?.record();
     return copySegmentsText(segments);
   };
 }
@@ -138,7 +138,13 @@ function Segments({ segments, store }: { segments: CopySegment[]; store: Origina
   return <>{segments.map((segment, index) => {
     if (typeof segment === "string") return <Fragment key={index}>{segment}</Fragment>;
     if ("verbatim" in segment) return <Verbatim key={index} text={segment.verbatim} language="ko" />;
+    // Text already in Korean (reviewer or model prose) is shown as written; it is not untranslated English.
+    if (!isEnglishOriginal(segment)) return <Fragment key={index}>{segment.original}</Fragment>;
     store?.record();
     return <span key={index} lang="en">{segment.original}</span>;
   })}</>;
+}
+
+function isEnglishOriginal(segment: CopySegment): boolean {
+  return typeof segment === "object" && "original" in segment && !HANGUL.test(segment.original);
 }

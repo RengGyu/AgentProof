@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { DashboardReportDetail } from "@/lib/github-dashboard-view-model";
@@ -7,24 +5,20 @@ import { toQuickSummary } from "@/lib/github-dashboard-view-model";
 import { demoScenarios } from "@/lib/sample-data";
 import type { VerificationReport } from "@/lib/types";
 import { generateVerificationReportV2FromInput } from "@/lib/verifier";
+import { KOREAN_STORED, koreanExportCases } from "@/lib/__fixtures__/report-export-cases";
 
 // Report text must not depend on the app language; render as a Korean app.
 vi.mock("./AppLanguageText", () => ({ useAppLanguage: () => "ko", AppLanguageText: () => null }));
 
 const { ReportView } = await import("./ReportView");
-const { QuickSummaryPanel } = await import("./PublicGitHubDashboard");
+const { DetailedEvidence, QuickSummaryPanel } = await import("./PublicGitHubDashboard");
 
-const fixtures = join(__dirname, "../lib/__fixtures__/e85-stored-reports");
-const KOREAN_FIXTURES = ["a-07.json", "b-01.json", "b-03.json"];
-
-/** Each demo scenario's generated report, carrying a stored Korean purpose review and its stored limitation codes. */
+/**
+ * Each demo scenario's generated report, carrying a stored Korean purpose review, its stored limitation codes and
+ * scoped documentation and static predicate summaries (report-export-cases.ts).
+ */
 function koreanReports(): Array<{ name: string; report: VerificationReport; modelProse: string[] }> {
-  return Object.entries(demoScenarios).flatMap(([scenario, input]) => KOREAN_FIXTURES.map(file => {
-    const saved = JSON.parse(readFileSync(join(fixtures, file), "utf8")) as Record<string, any>;
-    const base = generateVerificationReportV2FromInput(input);
-    const report = { ...base, purposeReview: saved.purposeReview, purposeAssessmentSummary: saved.purposeAssessmentSummary, limitations: [...base.limitations, ...saved.limitations] } as VerificationReport;
-    return { name: `${scenario}/${file}`, report, modelProse: strings(saved.purposeReview) };
-  }));
+  return koreanExportCases().filter(item => KOREAN_STORED.some(file => item.name.endsWith(file)));
 }
 
 function screens(report: VerificationReport): string[] {
@@ -32,12 +26,11 @@ function screens(report: VerificationReport): string[] {
   return [
     renderToStaticMarkup(<ReportView report={report} />),
     renderToStaticMarkup(<ReportView report={report} mode="summary" />),
-    renderToStaticMarkup(<QuickSummaryPanel detail={detail} quickSummary={toQuickSummary(detail)} demoMode={false} showDetailedEvidence onShowDetail={() => {}} />)
+    renderToStaticMarkup(<QuickSummaryPanel detail={detail} quickSummary={toQuickSummary(detail)} demoMode={false} showDetailedEvidence onShowDetail={() => {}} />),
+    renderToStaticMarkup(<DetailedEvidence detail={detail} demoMode={false} />)
   ];
 }
 
-/** Stored model-written prose (purpose review) is written in the report language; identifiers inside it stay as written. */
-const strings = (value: unknown): string[] => typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const decode = (text: string) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
@@ -89,6 +82,18 @@ describe("Korean reports show no generated English prose", () => {
 
 const NOTE = "일부 문장은 원문(영어)으로 표시돼요.";
 const count = (html: string, text: string) => html.split(text).length - 1;
+
+describe("scoped documentation and static predicates on screen", () => {
+  it("shows each predicate in Korean in a Korean report and the dashboard detail", () => {
+    const [{ report }] = koreanReports();
+    for (const html of [screens(report)[0], screens(report)[3]]) {
+      expect(html).toContain("PR 본문 출처 항목 1");
+      expect(html).toContain("리터럴이 있는지만 보는 조건입니다.");
+      expect(html).toContain("유니온 직접 포함 여부");
+      expect(html).not.toContain("source item");
+    }
+  });
+});
 
 describe("sentences the table does not know", () => {
   const unknown = "A sentence a later pipeline wrote that the copy table has never seen.";

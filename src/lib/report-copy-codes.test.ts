@@ -13,6 +13,7 @@ import {
   type FixedCopy,
   type TemplateCopy
 } from "./report-copy-codes";
+import { REPORT_EXPORT_COPY } from "./report-export-copy";
 
 const SOURCE_FILES: Record<CopySource, string> = {
   verifier: "verifier.ts",
@@ -24,6 +25,8 @@ const SOURCE_FILES: Record<CopySource, string> = {
   "requirement-presentation-v2": "requirement-presentation-v2.ts",
   "github-dashboard-view-model": "github-dashboard-view-model.ts",
   "pr-evidence-review": "pr-evidence-review.ts",
+  "general-pr-documentation-presentation": "general-pr-documentation-presentation.ts",
+  "general-pr-static-types-presentation": "general-pr-static-types-presentation.ts",
   types: "types.ts"
 };
 const source = (name: CopySource) => readFileSync(join(__dirname, SOURCE_FILES[name]), "utf8");
@@ -139,3 +142,34 @@ describe("code-keyed report copy", () => {
     expect(segments).toEqual(["상태: 실패. ", { verbatim: "unit tests" }, ": ", { verbatim: "FAIL InviteMemberForm.test.tsx" }]);
   });
 });
+
+describe("export copy (Markdown, selected-report copy, Slack)", () => {
+  const entries = Object.entries(REPORT_EXPORT_COPY) as Array<[string, { en: string; ko: string }]>;
+
+  it("has Korean for every code", () => {
+    for (const [code, entry] of entries) expect(entry.ko.trim(), code).not.toBe("");
+  });
+
+  it("keeps the strength of the evidence claim in Korean", () => {
+    const weakened: string[] = [];
+    for (const [code, entry] of entries) {
+      if (/not (?:be )?(?:established|validated|verified)|could not/i.test(entry.en) && !/않|없었|못/.test(entry.ko)) weakened.push(`${code}: negation`);
+      if (/unavailable/i.test(entry.en) && !/확보하지 못/.test(entry.ko)) weakened.push(`${code}: unavailable → 확보하지 못함`);
+      if (/실패/.test(entry.ko) && !/fail/i.test(entry.en)) weakened.push(`${code}: 실패 without "fail"`);
+      if (/반증|틀렸/.test(entry.ko)) weakened.push(`${code}: refutation wording`);
+    }
+    expect(weakened).toEqual([]);
+  });
+
+  it("lists every export code and template addition in the review table", () => {
+    const review = readFileSync(join(__dirname, "../../docs/review-requests/report-copy-ko-review.md"), "utf8");
+    const addendum = review.slice(review.indexOf("## 추가분"));
+    expect(addendum.length).toBeGreaterThan(0);
+    for (const [code, entry] of entries) {
+      expect(addendum, code).toContain(`\`${code}\``);
+      expect(addendum, code).toContain(entry.ko.replace(/\|/g, "\\|"));
+    }
+    for (const code of ["documentation.predicate", "static.predicate"]) expect(addendum).toContain(`\`${code}\``);
+  });
+});
+

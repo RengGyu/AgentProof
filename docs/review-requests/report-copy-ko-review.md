@@ -513,7 +513,194 @@
 |---|---|
 | 에이전트 재요청 프롬프트 본문 | 코딩 에이전트에 그대로 복사되는 글이라 원문 유지 (첫 줄 요약만 번역) |
 | PR 제목·본문 인용, 패치·로그 발췌, 경로, id, 검사 이름 | 인용·식별자라 번역하지 않음 (`translate="no"`, `lang="en"`) |
-| 문서·정적 검사 요약(general-pr-documentation/static) | 이번 대상 목록 밖 — 원문으로 보이고 맨 아래 한 줄이 붙음 |
+| 문서·정적 검사 요약(general-pr-documentation/static) | 추가분에서 코드표로 옮김 (아래 "추가분") |
 | 예전 형식 요구사항 카드 문구(dashboard-requirement-view-model) | 예전 보고서는 영어로 판정돼 한국어 화면에 오지 않음. 오더라도 원문 + 맨 아래 한 줄 |
+| JSON 내보내기 | 구조화 데이터라 그대로 보존 (영어 키·값 유지) |
+| GitHub PR 자동 댓글 | 이번 대상 밖 — 영어 그대로 |
 
 누락 검출 테스트(`report-copy-leaks.test.tsx`): 한국어 저장 보고서 3개 × 데모 시나리오 전부를 렌더링해 영어 문장을 셉니다. 변경 전 185개(`report-copy-leaks-baseline.txt`) → 변경 후 0개.
+
+## 추가분 (2026-12-20)
+
+위 표의 한국어는 확정본이라 바꾸지 않았고, 아래 문구만 새로 넣었습니다. 용어집과 근거 강도 규칙을 그대로 적용했습니다.
+
+### 문서·정적 검사 요약 (변수가 있는 문장 2개)
+
+원본: `src/lib/report-copy-codes.ts`. 표시 함수(`presentOrdinaryDocumentationSummary`, `presentOrdinaryStaticSummary`)는 스크립트가 직접 불러오는 파일이라 그대로 두고, 그 영어 문장을 화면·내보내기에서 정확히 같을 때만 이 코드로 찾습니다. 영어 출력은 예전과 바이트 동일합니다. 예시 값으로 채운 모습입니다.
+
+| 코드 | 영어 | 한국어 |
+|---|---|---|
+| `documentation.predicate` | pr body source item 1 (req_1): literal present. Literal-presence predicate only; not whole-goal or PR verification; author claim needs reviewer confirmation. | PR 본문 출처 항목 1 (req_1): 리터럴이 있음. 리터럴이 있는지만 보는 조건입니다. 목표 전체나 PR 검증이 아닙니다. 작성자 주장이므로 검토자 확인이 필요합니다. |
+| `static.predicate` | linked issue source item 2: direct union membership — artifact checks: 1 present, 0 absent, 1 unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup (incomplete); not whole-goal or PR verification. | 연결된 이슈 출처 항목 2: 유니온 직접 포함 여부 — 아티팩트 확인: 있음 1, 없음 0, 확보하지 못함 1. 출처 해석은 검토자 확인이 필요합니다. 변경 파일만 조회했습니다 (조회 불완전). 목표 전체나 PR 검증이 아닙니다. |
+
+### 내보내기 문구 (161개)
+
+원본: `src/lib/report-export-copy.ts`. Markdown 복사·다운로드, 선택한 보고서 복사, Slack 메시지의 제목·라벨·빈 상태 문구입니다. 코드로만 찾고 영어로 역매핑하지 않습니다. 보고서 문장(요약, 공백, 위험 등)은 위 코드표에서 가져옵니다.
+
+- 영어 보고서의 출력은 예전과 바이트 동일합니다(`report-export-en-hashes.json`의 해시 160개로 검사).
+- 에이전트 재요청 프롬프트 본문은 원문 그대로 둡니다.
+- 한국어 출력에 표에 없는 영어가 남으면 맨 끝에 "일부 문장은 원문(영어)으로 표시돼요." 한 줄이 붙습니다.
+
+| 코드 | 영어 | 한국어 |
+|---|---|---|
+| `title.report` | DiffEvidence Evidence Report | DiffEvidence 근거 보고서 |
+| `title.reportLower` | DiffEvidence evidence report | DiffEvidence 근거 보고서 |
+| `title.repositoryReports` | DiffEvidence repository evidence reports | DiffEvidence 저장소 근거 보고서 |
+| `heading.summary` | Summary | 요약 |
+| `heading.ordinaryAssessment` | Ordinary PR Evidence Assessment | 일반 PR 근거 평가 |
+| `heading.documentationPredicate` | Documentation predicate evidence | 문서 조건 근거 |
+| `heading.staticPredicate` | Static predicate evidence | 정적 조건 근거 |
+| `heading.requirementCoverage` | Requirement Coverage | 요구사항 근거 범위 |
+| `heading.requirements` | Requirements | 요구사항 |
+| `heading.proofGraph` | Requirement Proof Graph | 요구사항 증명 그래프 |
+| `heading.topRisks` | Top Risks | 주요 위험 |
+| `heading.scope` | Scope | 범위 |
+| `heading.testing` | Testing | 테스트 |
+| `heading.executionEvidence` | Execution Evidence | 실행 근거 |
+| `heading.verificationPriority` | Verification Priority | 검증 우선순위 |
+| `heading.reprompt` | Re-prompt | 재요청 프롬프트 |
+| `heading.evidenceIndex` | Evidence Index | 근거 목록 |
+| `heading.limitations` | Limitations | 한계 |
+| `heading.evidenceLimits` | Evidence Limits | 근거 한계 |
+| `heading.prReview` | PR-to-Evidence Review | PR 근거 검토 |
+| `heading.collectedChangesTitle` | Collected Changes | 수집된 변경 |
+| `heading.collectedChanges` | Collected changes | 수집된 변경 |
+| `heading.otherChanges` | Other collected changes | 그 밖의 수집된 변경 |
+| `heading.checks` | Checks | 검사 |
+| `heading.inspectFirst` | Inspect first | 먼저 확인 |
+| `heading.moreContext` | More context (possible links) | 추가 맥락 (연결 가능성) |
+| `heading.tests` | Tests | 테스트 |
+| `heading.execution` | Execution | 실행 |
+| `heading.evidenceDetails` | Evidence details | 근거 세부 내용 |
+| `field.priority` | Priority | 우선순위 |
+| `field.evidenceCoverage` | Evidence coverage | 근거 범위 |
+| `field.confidence` | Confidence | 신뢰도 |
+| `field.policy` | Policy | 정책 |
+| `field.outcomePolicy` | Outcome policy | 결과 정책 |
+| `field.contractGuidance` | Contract guidance | 계약 안내 |
+| `field.observedEvidence` | Observed evidence | 관찰된 근거 |
+| `field.result` | Result | 결과 |
+| `field.source` | Source | 출처 |
+| `field.outcomeBasis` | Outcome basis | 결과 근거 |
+| `field.evidenceNote` | Evidence note | 근거 메모 |
+| `field.gaps` | Gaps | 공백 |
+| `field.evidence` | Evidence | 근거 |
+| `field.provenance` | Provenance | 출처 기록 |
+| `field.firstFiles` | First files | 먼저 볼 파일 |
+| `field.gapSignals` | Gap signals | 공백 신호 |
+| `field.failureLocations` | Failure locations | 실패 위치 |
+| `field.testBuild` | Test/Build | 테스트/빌드 |
+| `field.testBuildLower` | Test/build | 테스트/빌드 |
+| `field.sourceOffsets` | Source offsets | 출처 위치 |
+| `field.nextToInspect` | Next to inspect | 다음에 볼 곳 |
+| `field.repository` | Repository | 저장소 |
+| `field.headSha` | Head SHA | 헤드 SHA |
+| `field.head` | Head | 헤드 |
+| `field.analyzed` | Analyzed | 분석 |
+| `field.evidenceCaptured` | Evidence captured | 근거 수집 |
+| `field.state` | State | 상태 |
+| `field.analysisContext` | Analysis context | 분석 맥락 |
+| `field.reports` | Reports | 보고서 |
+| `field.scope` | Scope | 범위 |
+| `field.evidenceVisibility` | Evidence visibility | 근거 표시 |
+| `field.evidenceIds` | Evidence IDs | 근거 ID |
+| `field.requirementId` | Requirement ID | 요구사항 ID |
+| `field.locations` | Locations | 위치 |
+| `field.requirementOutcome` | Requirement outcome | 요구사항 결과 |
+| `field.requirementSource` | Requirement source | 요구사항 출처 |
+| `field.sourceAuthority` | Source authority | 출처 권위 |
+| `field.evidenceShows` | What the evidence shows | 근거가 보여 주는 것 |
+| `field.keyGap` | Key gap | 핵심 공백 |
+| `field.next` | Next | 다음 |
+| `field.code` | Code | 코드 |
+| `field.tests` | Tests | 테스트 |
+| `field.execution` | Execution | 실행 |
+| `field.coverage` | Coverage | 근거 범위 |
+| `field.missingTests` | Missing tests | 테스트 근거 없는 파일 |
+| `field.requirementOutcomes` | Requirement outcomes | 요구사항 결과 |
+| `field.topRisks` | Top risks | 주요 위험 |
+| `field.reviewPriority` | Review priority | 검토 우선순위 |
+| `field.evidenceCoverageHeading` | Evidence coverage | 근거 범위 |
+| `key.source` | source | 출처 |
+| `key.locator` | locator | 위치 |
+| `key.confidence` | confidence | 신뢰도 |
+| `key.text` | text | 내용 |
+| `policy.enhancedPlanning` | Enhanced planning policy | 강화된 계획 정책 |
+| `policy.sourceDerived` | Source-derived requirement criteria | 출처에서 도출한 요구사항 기준 |
+| `policy.strictContract` | Strict verification contract | 엄격한 검증 계약 |
+| `outcome.ordinary` | Each result covers only its original explicit requirement. Unsupported obligations remain unavailable; no whole-PR completion is inferred. | 각 결과는 원래 명시된 요구사항만 다룹니다. 뒷받침되지 않은 의무는 확보하지 못한 상태로 남고, PR 전체의 완료는 추론하지 않습니다. |
+| `outcome.absent` | No approved verification contract; observed evidence does not establish the requirement outcome. | 승인된 검증 계약이 없습니다. 관찰된 근거로는 요구사항 결과가 확인되지 않습니다. |
+| `outcome.invalid` | The supplied verification contract was invalid; observed evidence does not establish the requirement outcome. | 제공된 검증 계약이 유효하지 않았습니다. 관찰된 근거로는 요구사항 결과가 확인되지 않습니다. |
+| `outcome.authorClaim` | PR-description contract; reviewer confirmation is required for the requirement outcome. | PR 설명에 적힌 계약입니다. 요구사항 결과에는 검토자 확인이 필요합니다. |
+| `outcome.authoritative` | Requirement outcomes are evaluated against an approved verification contract. | 요구사항 결과는 승인된 검증 계약에 비추어 평가합니다. |
+| `guidance.contractMissing` | Approved verification contract is missing. | 승인된 검증 계약이 없습니다. |
+| `guidance.contractInvalid` | Verification contract could not be validated. | 검증 계약을 검증할 수 없었습니다. |
+| `contract.observedListed` | implementation, targeted tests, and execution are listed below. | 구현, 대상 테스트, 실행 근거는 아래에 있습니다. |
+| `empty.noScopeCluster` | No out-of-scope file cluster found from available evidence. | 확보한 근거에서는 범위를 벗어난 파일 묶음을 찾지 못했습니다. |
+| `empty.noChecks` | No check results collected. | 수집된 검사 결과가 없습니다. |
+| `empty.noExecution` | No test/build check or log evidence was available. | 테스트/빌드 검사나 로그 근거를 확보하지 못했습니다. |
+| `empty.noLimitations` | No major data limitations detected. | 주요 데이터 한계가 감지되지 않았습니다. |
+| `empty.noPriority` | No priority files detected. | 우선순위 파일이 감지되지 않았습니다. |
+| `empty.noChanges` | No changed-file, test, or execution evidence was collected. | 변경 파일, 테스트, 실행 근거가 수집되지 않았습니다. |
+| `empty.noRequirement` | No explicit requirement or PR objective was found. | 명시된 요구사항이나 PR 목표를 찾지 못했습니다. |
+| `empty.noRisks` | No major risks detected. | 주요 위험이 감지되지 않았습니다. |
+| `empty.noTestBuildResult` | No result collected | 수집된 결과 없음 |
+| `empty.missingEvidenceItem` | missing evidence item | 근거 항목 없음 |
+| `empty.locationNotRecorded` | location not recorded | 위치 기록 없음 |
+| `value.unavailable` | Unavailable | 확보하지 못함 |
+| `value.omitted` | Omitted from portable summary | 이동용 요약에서 뺌 |
+| `value.currentSavedReports` | Current saved reports | 현재 저장된 보고서 |
+| `value.redactedSource` | redacted source | 원문 가림 |
+| `value.more` | +{n} more | 외 {n}개 |
+| `line.savedSummaryOnly` | Only the saved summary is available. Detailed observations and source quotations were not retained. | 저장된 요약만 있습니다. 자세한 관찰과 원문 인용은 보관되지 않았습니다. |
+| `line.evidenceOnly` | Evidence only · human review required. | 근거만 제공 · 사람의 검토가 필요합니다. |
+| `line.portableVisibility` | Evidence details are omitted from this portable summary. | 이 이동용 요약에서는 근거 세부 내용을 뺐습니다. |
+| `line.slackSummaryOnly` | Summary-only notification. Raw evidence, logs, claims, and re-prompt text are omitted. | 요약만 보내는 알림입니다. 원본 근거, 로그, 주장, 재요청 프롬프트는 뺐습니다. |
+| `line.evidenceCheck` | evidence check | 근거 점검 |
+| `link.openEvidence` | Open evidence | 근거 열기 |
+| `link.openSummaryReport` | Open summary report | 요약 보고서 열기 |
+| `link.open` | Open {label} | {label} 열기 |
+| `graph.withImplementation` | Requirements with implementation evidence | 구현 근거가 있는 요구사항 |
+| `graph.withTargetedTests` | Requirements with targeted test evidence | 대상 테스트 근거가 있는 요구사항 |
+| `graph.withExecution` | Requirements with execution evidence | 실행 근거가 있는 요구사항 |
+| `graph.gaps` | Requirement proof gaps | 요구사항 증명 공백 |
+| `graph.classes` | Evidence classes | 근거 종류 |
+| `graph.implementation` | implementation | 구현 |
+| `graph.targetedTests` | targeted tests | 대상 테스트 |
+| `graph.execution` | execution | 실행 |
+| `testing.missingFor` | Missing test evidence for | 테스트 근거 없는 파일 |
+| `word.requirement` | Requirement | 요구사항 |
+| `word.line` | Line | 줄 |
+| `relation.candidate` | Candidate link | 후보 연결 |
+| `relation.verified` | Verified relation | 검증된 관계 |
+| `relation.observed` | Observed evidence | 관찰된 근거 |
+| `relation.collected` | Collected change | 수집된 변경 |
+| `itemKind.code` | CODE | 코드 |
+| `itemKind.test` | TEST | 테스트 |
+| `itemKind.execution` | EXECUTION | 실행 |
+| `facet.condition` | condition | 조건 |
+| `facet.exception` | exception | 예외 |
+| `facet.reproduction` | reproduction | 재현 |
+| `facet.acceptance` | acceptance | 인수 기준 |
+| `facet.artifact_hint` | artifact_hint | 아티팩트 힌트 |
+| `analysis.linked_issue` | Linked Issue | 연결된 이슈 |
+| `analysis.unlinked_pr` | PR objectives | PR 목표 |
+| `analysis.provided_requirement` | Provided requirement | 제공된 요구사항 |
+| `freshness.CURRENT` | CURRENT | 현재 |
+| `freshness.REFRESHING` | REFRESHING | 새로 고치는 중 |
+| `freshness.REFRESH FAILED` | REFRESH FAILED | 새로 고침 실패 |
+| `freshness.SUPERSEDED` | SUPERSEDED | 새 보고서로 대체됨 |
+| `freshness.STALE` | STALE | 오래됨 |
+| `freshness.SAVED` | SAVED | 저장됨 |
+| `priority.blocker` | BLOCKER | 치명적 근거 공백 |
+| `priority.high` | HIGH | 높음 |
+| `priority.medium` | MEDIUM | 보통 |
+| `priority.low` | LOW | 낮음 |
+| `severity.blocker` | blocker | 치명적 |
+| `severity.high` | high | 높음 |
+| `severity.medium` | medium | 보통 |
+| `severity.low` | low | 낮음 |
+| `status.PASSED` | PASSED | 통과 |
+| `status.FAILED` | FAILED | 실패 |
+| `status.PENDING` | PENDING | 대기 중 |
+| `status.UNKNOWN` | UNKNOWN | 수집 안 됨 |

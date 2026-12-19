@@ -1,0 +1,405 @@
+# Korean-report English lines before the export copy table (831d727b): exports 394, screen predicate runs 8
+## exports
+dashboardMarkdown: Analysis context: Provided requirement
+dashboardMarkdown: Analyzed:
+dashboardMarkdown: CI: failed
+dashboardMarkdown: CI: passed
+dashboardMarkdown: CODE — Candidate link — Candidate:
+dashboardMarkdown: CODE — Collected change
+dashboardMarkdown: CODE — Observed evidence
+dashboardMarkdown: CURRENT
+dashboardMarkdown: Checks
+dashboardMarkdown: DiffEvidence evidence report
+dashboardMarkdown: DiffEvidence evidence report · PR #
+dashboardMarkdown: Documentation predicate evidence
+dashboardMarkdown: EXECUTION — Candidate link — Execution evidence was collected; it does not by itself establish individual test execution.
+dashboardMarkdown: EXECUTION — Collected change — Execution evidence was collected; it does not by itself establish individual test execution.
+dashboardMarkdown: Evidence IDs:
+dashboardMarkdown: Evidence IDs: ,
+dashboardMarkdown: Evidence IDs: , ,
+dashboardMarkdown: Evidence IDs: , , ,
+dashboardMarkdown: Evidence IDs: , , , ,
+dashboardMarkdown: Evidence coverage: No verified evidence conclusion
+dashboardMarkdown: Evidence coverage: Some evidence linked
+dashboardMarkdown: Evidence details
+dashboardMarkdown: Execution
+dashboardMarkdown: Head SHA:
+dashboardMarkdown: Inspect first
+dashboardMarkdown: Inspect first:
+dashboardMarkdown: Key gap: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+dashboardMarkdown: Key gap: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.
+dashboardMarkdown: Key gap: No targeted test file evidence clearly maps to this requirement.
+dashboardMarkdown: Key gap: Test files changed, but no passing test check or log proves those tests executed.
+dashboardMarkdown: Key gap: The requirement asks for tests, but no matching test evidence was found.
+dashboardMarkdown: Key gap: The task is too vague to map to concrete PR evidence.
+dashboardMarkdown: Lint: passed
+dashboardMarkdown: Locations:
+dashboardMarkdown: Locations: ,
+dashboardMarkdown: Locations: Unavailable
+dashboardMarkdown: More context (possible links)
+dashboardMarkdown: Next to inspect: Inspect .
+dashboardMarkdown: Next to inspect: Link unconfirmed; inspect collected changes separately.
+dashboardMarkdown: No check results collected.
+dashboardMarkdown: Other collected changes
+dashboardMarkdown: PR to Evidence Review
+dashboardMarkdown: Priority: blocker
+dashboardMarkdown: Priority: high
+dashboardMarkdown: Priority: medium
+dashboardMarkdown: Repository:
+dashboardMarkdown: Requirement
+dashboardMarkdown: Requirement ID:
+dashboardMarkdown: Requirements
+dashboardMarkdown: Search: changed diffs and # supplied exact head snapshot chunks. Whole repository search, embeddings and symbol resolution unavailable. Existing semantic links are candidates only.
+dashboardMarkdown: Source offsets: #–# (redacted source)
+dashboardMarkdown: Source: Linked issue requirement source
+dashboardMarkdown: Source: PR author objective / claim
+dashboardMarkdown: State: CURRENT
+dashboardMarkdown: Static predicate evidence
+dashboardMarkdown: TEST — Candidate link — Candidate:
+dashboardMarkdown: Tests
+dashboardMarkdown: Typecheck: passed
+dashboardMarkdown: What the evidence shows:
+dashboardMarkdown: condition · source #–#
+dashboardMarkdown: linked issue source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+dashboardMarkdown: linked issue source item #: literal absent after complete artifact read. Literal presence predicate only; not whole goal or PR verification.
+dashboardMarkdown: pr body source item # ( ): literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+dashboardMarkdown: pr body source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+dashboardMarkdown: pr title source item #: literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+dashboardMarkdown: provided requirement source item #: exact head artifact unavailable. Literal presence predicate only; not whole goal or PR verification.
+documentation: linked issue source item #: literal absent after complete artifact read. Literal presence predicate only; not whole goal or PR verification.
+documentation: pr body source item # ( ): literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+documentation: pr title source item #: literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+documentation: provided requirement source item #: exact artifact unavailable. Literal presence predicate only; not whole goal or PR verification.
+documentation: provided requirement source item #: exact head artifact unavailable. Literal presence predicate only; not whole goal or PR verification.
+markdown: At least one requirement needs human interpretation.
+markdown: BLOCKER : At least one test, build, or CI execution check failed; requirement satisfaction is not proven.
+markdown: BLOCKER : Requirement proof gap: No targeted test file evidence clearly maps to this requirement.
+markdown: Behavior changed without strong test evidence.
+markdown: CI: failed
+markdown: CI: passed
+markdown: CODE — Candidate link — Candidate:
+markdown: CODE — Collected change
+markdown: CODE — Observed evidence
+markdown: Check/status metadata was available, but no test/build execution evidence was found.
+markdown: Confidence is based only on issue, diff, and test artifact evidence because no test/build execution evidence was found.
+markdown: Confidence: #%
+markdown: Critical evidence gap found. Coverage #%. Test/build execution failed, so the PR is not proven ready.
+markdown: DiffEvidence Evidence Report
+markdown: DiffEvidence evidence report
+markdown: Documentation predicate evidence
+markdown: EXECUTION — Candidate link — A requirement linked check passed; individual test execution is not established.
+markdown: EXECUTION — Candidate link — Execution evidence was collected; it does not by itself establish individual test execution.
+markdown: EXECUTION — Collected change — Execution evidence was collected; it does not by itself establish individual test execution.
+markdown: Evidence Index
+markdown: Evidence Limits
+markdown: Evidence classes: implementation #; targeted tests #; execution #
+markdown: Evidence coverage: #%
+markdown: Evidence note:
+markdown: Evidence: source=changed file; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path.
+markdown: Evidence: source=check; locator= ; confidence=#%; text=Status: failed.
+markdown: Evidence: source=check; locator= ; confidence=#%; text=Status: passed.
+markdown: Evidence: source=check; locator= ; confidence=#%; text=Status: unknown.
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=added (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Patch excerpt:
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Patch excerpt: + <h# Projects needing attention</h# / + <ProjectSummary density="compact" /
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt: + const result = await exportInvoicesToCsv(selectedInvoices) / + if (! ) setError('You do not have permission to export invoices')
+markdown: Evidence: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt: + if (!isValidEmail(email)) setError('Enter a valid email address') / + return sendPasswordReset(email)
+markdown: Evidence: source=log; locator= ; confidence=#%; text=Status: failed. : FAIL / Expected inline error to be visible, received null
+markdown: Evidence: source=log; locator= ; confidence=#%; text=Status: passed. :
+markdown: Evidence: source=log; locator= ; confidence=#%; text=Status: passed. : PasswordResetForm invalid email path passed / PasswordResetForm valid email path passed
+markdown: Evidence: source=log; locator= ; confidence=#%; text=Status: unknown. :
+markdown: Evidence: source=pr description; locator= ; confidence=#%; text=
+markdown: Evidence: source=task; locator= ; confidence=#%; text=
+markdown: Evidence: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Patch excerpt: + it('shows inline error for malformed invite emails', async () = {}) / + it('submits a valid invite email', async () = {})
+markdown: Evidence: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Risk sensitive path. Patch excerpt:
+markdown: Evidence: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Risk sensitive path. Patch excerpt: + import { PasswordResetForm } from './PasswordResetForm' / + it('shows an inline error for invalid email', async () = { expect(PasswordResetForm(false)).toBeDefined() }) / + it('keeps the valid reset path working', async () = { expect(PasswordResetForm(true)).toBeDefined() })
+markdown: Execution
+markdown: Execution Evidence
+markdown: FAILED check (#%): Status: failed.
+markdown: FAILED log (#%): Status: failed. : FAIL / Expected inline error to be visible, received null
+markdown: FAILED log (#%): Status: failed. : FAIL InviteMemberForm. .tsx / Expected inline error to be visible, received null
+markdown: First files: ,
+markdown: Gap signals: blocker/missing targeted test: No targeted test file evidence clearly maps to this requirement.
+markdown: Gap signals: high/missing targeted test: No targeted test file evidence clearly maps to this requirement.
+markdown: Gap signals: high/missing targeted test: No targeted test file evidence clearly maps to this requirement.; medium/missing execution: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+markdown: Gap signals: high/self reported test gap: The PR text indicates targeted tests may be absent or incomplete.; medium/missing execution: No deterministic test/build execution evidence was collected for this requirement.
+markdown: Gap signals: medium/missing execution: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+markdown: Gap signals: medium/missing execution: No deterministic test/build execution evidence was collected for this requirement.
+markdown: Gap signals: medium/missing implementation: No implementation artifact evidence clearly maps to this requirement.; medium/ambiguous requirement: Requirement needs human interpretation before trusting the report.
+markdown: Gaps: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+markdown: Gaps: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.; No deterministic test/build execution evidence was collected for this requirement.
+markdown: Gaps: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.; The PR text indicates targeted tests may be absent or incomplete.; No deterministic test/build execution evidence was collected for this requirement.
+markdown: Gaps: No targeted test file evidence clearly maps to this requirement.; Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+markdown: Gaps: Test files changed, but no passing test check or log proves those tests executed.; No targeted test file evidence clearly maps to this requirement.
+markdown: Gaps: The requirement asks for tests, but no matching test evidence was found.; No targeted test file evidence clearly maps to this requirement.
+markdown: Gaps: The task is too vague to map to concrete PR evidence.; No implementation artifact evidence clearly maps to this requirement.; Requirement needs human interpretation before trusting the report.
+markdown: HIGH : Behavior affecting file changed without matching test file evidence.
+markdown: HIGH : Requirement proof gap: No targeted test file evidence clearly maps to this requirement.
+markdown: HIGH : Risk sensitive file appears outside the stated requirement.
+markdown: High priority verification needed. Coverage #%. Requirement level proof graph found missing targeted proof.
+markdown: Inspect first
+markdown: LOW : Risk sensitive path changed; verify manually even if other evidence passes.
+markdown: Limitations
+markdown: Lint: passed
+markdown: MEDIUM : # requirement(s) need human interpretation before trusting the report.
+markdown: MEDIUM : Behavior affecting file changed without matching test file evidence.
+markdown: Missing test evidence for : A related test file changed, but no passing test check or log was provided.
+markdown: Missing test evidence for : Behavior affecting file changed without matching test file evidence.
+markdown: Missing test evidence for : Passing test evidence exists, but no targeted test evidence clearly maps to this file.
+markdown: More context (possible links)
+markdown: Next to inspect: Inspect .
+markdown: Next to inspect: Link unconfirmed; inspect collected changes separately.
+markdown: No check results collected.
+markdown: No major data limitations detected.
+markdown: No out of scope file cluster found from available evidence.
+markdown: No verified evidence conclusion
+markdown: Other collected changes
+markdown: PASSED check (#%): Status: passed.
+markdown: PASSED log (#%): Status: passed. :
+markdown: PASSED log (#%): Status: passed. : PasswordResetForm invalid email path passed / PasswordResetForm valid email path passed
+markdown: PR to Evidence Review
+markdown: Potential scope creep in changed files.
+markdown: Priority: BLOCKER
+markdown: Priority: HIGH
+markdown: Priority: MEDIUM
+markdown: Provenance: source=changed file; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path.
+markdown: Provenance: source=check; locator= ; confidence=#%; text=Status: failed.
+markdown: Provenance: source=check; locator= ; confidence=#%; text=Status: passed.
+markdown: Provenance: source=check; locator= ; confidence=#%; text=Status: unknown.
+markdown: Provenance: source=diff; locator= ; confidence=#%; text=added (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: Provenance: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Patch excerpt:
+markdown: Provenance: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: Provenance: source=log; locator= ; confidence=#%; text=Status: failed. :
+markdown: Provenance: source=log; locator= ; confidence=#%; text=Status: passed. :
+markdown: Provenance: source=log; locator= ; confidence=#%; text=Status: unknown. :
+markdown: Provenance: source=pr description; locator= ; confidence=#%; text=
+markdown: Provenance: source=task; locator= ; confidence=#%; text=
+markdown: Provenance: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Patch excerpt:
+markdown: Provenance: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Risk sensitive path. Patch excerpt:
+markdown: Re prompt
+markdown: Requirement Coverage
+markdown: Requirement Proof Graph
+markdown: Requirement level proof graph found missing targeted proof.
+markdown: Requirement proof gaps: #
+markdown: Requirements with execution evidence: #/#
+markdown: Requirements with implementation evidence: #/#
+markdown: Requirements with targeted test evidence: #/#
+markdown: Scope
+markdown: Search: changed diffs and # supplied exact head snapshot chunks. Whole repository search, embeddings and symbol resolution unavailable. Existing semantic links are candidates only.
+markdown: Some changed files have broad test evidence, but no targeted test mapping.
+markdown: Some evidence is weak. Coverage #%. Some requirements are too vague or weakly evidenced.
+markdown: Some evidence linked
+markdown: Some requirements are too vague or weakly evidenced.
+markdown: Some review goals need additional evidence.
+markdown: Source offsets: #–# (redacted source)
+markdown: Source: Linked issue requirement source
+markdown: Source: PR author objective / claim
+markdown: Static predicate evidence
+markdown: Summary
+markdown: TEST — Candidate link — Candidate:
+markdown: Test/Build: failed
+markdown: Test/Build: passed
+markdown: Test/build execution failed, so the PR is not proven ready.
+markdown: Testing
+markdown: Tests
+markdown: Top Risks
+markdown: Typecheck: passed
+markdown: UNKNOWN check (#%): Status: .
+markdown: UNKNOWN check (#%): Status: unknown.
+markdown: UNKNOWN log (#%): Status: . :
+markdown: UNKNOWN log (#%): Status: unknown. :
+markdown: Verification Priority
+markdown: condition · source #–#
+markdown: is risk sensitive and does not clearly map to the stated criteria.
+markdown: linked issue source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+markdown: linked issue source item #: literal absent after complete artifact read. Literal presence predicate only; not whole goal or PR verification.
+markdown: pr body source item # ( ): literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+markdown: pr body source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+markdown: pr title source item #: literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+markdown: provided requirement source item #: exact head artifact unavailable. Literal presence predicate only; not whole goal or PR verification.
+markdown: source=changed file; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path.
+markdown: source=check; locator= ; confidence=#%; text=Status: failed.
+markdown: source=check; locator= ; confidence=#%; text=Status: passed.
+markdown: source=check; locator= ; confidence=#%; text=Status: unknown.
+markdown: source=diff; locator= ; confidence=#%; text=added (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Patch excerpt:
+markdown: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Patch excerpt: + <h# Projects needing attention</h# / + <ProjectSummary density="compact" /
+markdown: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt:
+markdown: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt: + const result = await exportInvoicesToCsv(selectedInvoices) / + if (! ) setError('You do not have permission to export invoices')
+markdown: source=diff; locator= ; confidence=#%; text=modified (+#/ #). Risk sensitive path. Patch excerpt: + if (!isValidEmail(email)) setError('Enter a valid email address') / + return sendPasswordReset(email)
+markdown: source=log; locator= ; confidence=#%; text=Status: failed. : FAIL / Expected inline error to be visible, received null
+markdown: source=log; locator= ; confidence=#%; text=Status: passed. :
+markdown: source=log; locator= ; confidence=#%; text=Status: passed. : PasswordResetForm invalid email path passed / PasswordResetForm valid email path passed
+markdown: source=log; locator= ; confidence=#%; text=Status: unknown. :
+markdown: source=pr description; locator= ; confidence=#%; text=
+markdown: source=task; locator= ; confidence=#%; text=
+markdown: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Patch excerpt: + it('shows inline error for malformed invite emails', async () = {}) / + it('submits a valid invite email', async () = {})
+markdown: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Risk sensitive path. Patch excerpt:
+markdown: source=test; locator= ; confidence=#%; text=added (+#/ #). Test evidence file. Risk sensitive path. Patch excerpt: + import { PasswordResetForm } from './PasswordResetForm' / + it('shows an inline error for invalid email', async () = { expect(PasswordResetForm(false)).toBeDefined() }) / + it('keeps the valid reset path working', async () = { expect(PasswordResetForm(true)).toBeDefined() })
+repositoryMarkdown: Analysis context: Provided requirement
+repositoryMarkdown: Analyzed:
+repositoryMarkdown: CI: failed
+repositoryMarkdown: CI: passed
+repositoryMarkdown: CODE — Candidate link — Candidate:
+repositoryMarkdown: CODE — Collected change
+repositoryMarkdown: CODE — Observed evidence
+repositoryMarkdown: CURRENT
+repositoryMarkdown: Checks
+repositoryMarkdown: DiffEvidence evidence report
+repositoryMarkdown: DiffEvidence evidence report · PR #
+repositoryMarkdown: DiffEvidence repository evidence reports
+repositoryMarkdown: Documentation predicate evidence
+repositoryMarkdown: EXECUTION — Candidate link — Execution evidence was collected; it does not by itself establish individual test execution.
+repositoryMarkdown: EXECUTION — Collected change — Execution evidence was collected; it does not by itself establish individual test execution.
+repositoryMarkdown: Evidence IDs:
+repositoryMarkdown: Evidence IDs: ,
+repositoryMarkdown: Evidence IDs: , ,
+repositoryMarkdown: Evidence IDs: , , ,
+repositoryMarkdown: Evidence IDs: , , , ,
+repositoryMarkdown: Evidence coverage: No verified evidence conclusion
+repositoryMarkdown: Evidence coverage: Some evidence linked
+repositoryMarkdown: Evidence details
+repositoryMarkdown: Execution
+repositoryMarkdown: Head SHA:
+repositoryMarkdown: Inspect first
+repositoryMarkdown: Inspect first:
+repositoryMarkdown: Key gap: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+repositoryMarkdown: Key gap: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.
+repositoryMarkdown: Key gap: No targeted test file evidence clearly maps to this requirement.
+repositoryMarkdown: Key gap: Test files changed, but no passing test check or log proves those tests executed.
+repositoryMarkdown: Key gap: The requirement asks for tests, but no matching test evidence was found.
+repositoryMarkdown: Key gap: The task is too vague to map to concrete PR evidence.
+repositoryMarkdown: Lint: passed
+repositoryMarkdown: Locations:
+repositoryMarkdown: Locations: ,
+repositoryMarkdown: Locations: Unavailable
+repositoryMarkdown: More context (possible links)
+repositoryMarkdown: Next to inspect: Inspect .
+repositoryMarkdown: Next to inspect: Link unconfirmed; inspect collected changes separately.
+repositoryMarkdown: No check results collected.
+repositoryMarkdown: Other collected changes
+repositoryMarkdown: PR to Evidence Review
+repositoryMarkdown: Priority: blocker
+repositoryMarkdown: Priority: high
+repositoryMarkdown: Priority: medium
+repositoryMarkdown: Reports: #
+repositoryMarkdown: Repository:
+repositoryMarkdown: Requirement
+repositoryMarkdown: Requirement ID:
+repositoryMarkdown: Requirements
+repositoryMarkdown: Scope: Current saved reports
+repositoryMarkdown: Search: changed diffs and # supplied exact head snapshot chunks. Whole repository search, embeddings and symbol resolution unavailable. Existing semantic links are candidates only.
+repositoryMarkdown: Source offsets: #–# (redacted source)
+repositoryMarkdown: Source: Linked issue requirement source
+repositoryMarkdown: Source: PR author objective / claim
+repositoryMarkdown: State: CURRENT
+repositoryMarkdown: Static predicate evidence
+repositoryMarkdown: TEST — Candidate link — Candidate:
+repositoryMarkdown: Tests
+repositoryMarkdown: Typecheck: passed
+repositoryMarkdown: What the evidence shows:
+repositoryMarkdown: condition · source #–#
+repositoryMarkdown: linked issue source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+repositoryMarkdown: linked issue source item #: literal absent after complete artifact read. Literal presence predicate only; not whole goal or PR verification.
+repositoryMarkdown: pr body source item # ( ): literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+repositoryMarkdown: pr body source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+repositoryMarkdown: pr title source item #: literal present. Literal presence predicate only; not whole goal or PR verification; author claim needs reviewer confirmation.
+repositoryMarkdown: provided requirement source item #: exact head artifact unavailable. Literal presence predicate only; not whole goal or PR verification.
+selectedMarkdown: Analyzed:
+selectedMarkdown: CI failed
+selectedMarkdown: CI passed
+selectedMarkdown: CURRENT
+selectedMarkdown: Code:
+selectedMarkdown: Collected changes
+selectedMarkdown: DiffEvidence evidence report · PR #
+selectedMarkdown: Evidence only · human review required.
+selectedMarkdown: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+selectedMarkdown: Execution: · Execution evidence was collected; it does not by itself establish individual test execution.
+selectedMarkdown: Head:
+selectedMarkdown: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.
+selectedMarkdown: Inspect .
+selectedMarkdown: Link unconfirmed; inspect collected changes separately.
+selectedMarkdown: Lint passed
+selectedMarkdown: No targeted test file evidence clearly maps to this requirement.
+selectedMarkdown: No verified evidence conclusion
+selectedMarkdown: Requirement
+selectedMarkdown: Some evidence linked
+selectedMarkdown: Test files changed, but no passing test check or log proves those tests executed.
+selectedMarkdown: Tests:
+selectedMarkdown: The requirement asks for tests, but no matching test evidence was found.
+selectedMarkdown: The task is too vague to map to concrete PR evidence.
+selectedMarkdown: Typecheck passed
+selectedText: Analyzed:
+selectedText: CI failed
+selectedText: CI passed
+selectedText: CURRENT
+selectedText: Code:
+selectedText: Collected changes
+selectedText: DiffEvidence evidence report · PR #
+selectedText: Evidence only · human review required.
+selectedText: Execution evidence was collected, but no validated requirement local test relation receipt authorizes promotion.
+selectedText: Execution: · Execution evidence was collected; it does not by itself establish individual test execution.
+selectedText: Head:
+selectedText: Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.
+selectedText: Inspect .
+selectedText: Link unconfirmed; inspect collected changes separately.
+selectedText: Lint passed
+selectedText: No targeted test file evidence clearly maps to this requirement.
+selectedText: No verified evidence conclusion
+selectedText: Requirement
+selectedText: Some evidence linked
+selectedText: Test files changed, but no passing test check or log proves those tests executed.
+selectedText: Tests:
+selectedText: The requirement asks for tests, but no matching test evidence was found.
+selectedText: The task is too vague to map to concrete PR evidence.
+selectedText: Typecheck passed
+slack: < summary report
+slack: BLOCKER:
+slack: Behavior changed without strong evidence.
+slack: Behavior changed without strong test evidence.
+slack: Confidence: #%
+slack: Coverage: #%
+slack: Critical evidence gap found. Coverage #%. Test/build execution failed, so the PR is not proven ready.
+slack: DiffEvidence BLOCKER evidence check
+slack: DiffEvidence BLOCKER: Critical evidence gap found. Coverage #%. Test/build execution failed, so the PR is not proven ready.
+slack: DiffEvidence HIGH evidence check
+slack: DiffEvidence HIGH: High priority verification needed. Coverage #%. Requirement level proof graph found missing targeted proof.
+slack: DiffEvidence MEDIUM evidence check
+slack: DiffEvidence MEDIUM: Some evidence is weak. Coverage #%. Some requirements are too vague or weakly evidenced.
+slack: Evidence details are omitted from this portable summary.
+slack: HIGH:
+slack: High priority verification needed. Coverage #%. Requirement level proof graph found missing targeted proof.
+slack: LOW:
+slack: MEDIUM:
+slack: Missing tests: #
+slack: No approved verification contract
+slack: Observed evidence: No verified evidence conclusion
+slack: Observed evidence: Some evidence linked
+slack: Requirement level proof graph found missing targeted proof.
+slack: Requirement outcomes
+slack: Review priority
+slack: Some changed files have broad evidence, but no targeted mapping.
+slack: Some changed files have broad test evidence, but no targeted test mapping.
+slack: Some evidence is weak. Coverage #%. Some requirements are too vague or weakly evidenced.
+slack: Some requirements are too vague or weakly evidenced.
+slack: Some review goals need additional evidence.
+slack: Summary only notification. Raw evidence, logs, claims, and re prompt text are omitted.
+slack: Test/build execution failed, so the PR is not proven ready.
+slack: Test/build: No result collected
+slack: Test/build: failed
+slack: Test/build: passed
+slack: Top risks
+static: linked issue source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+static: linked issue source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup; not whole goal or PR verification.
+static: pr body source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup (incomplete); not whole goal or PR verification.
+static: pr body source item #: direct union membership — artifact checks: # present, # absent, # unavailable; source interpretation needs reviewer confirmation; changed files only lookup; not whole goal or PR verification.
+## screen (documentation/static predicates)
+linked issue source item 2: direct union membership — artifact checks: 0 present, 2 absent, 0 unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup (incomplete); not whole-goal or PR verification.
+linked issue source item 2: direct union membership — artifact checks: 0 present, 2 absent, 0 unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup; not whole-goal or PR verification.
+linked issue source item 2: literal absent after complete artifact read. Literal-presence predicate only; not whole-goal or PR verification.
+pr body source item 1 (req_1): literal present. Literal-presence predicate only; not whole-goal or PR verification; author claim needs reviewer confirmation.
+pr body source item 1: direct union membership — artifact checks: 1 present, 0 absent, 1 unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup (incomplete); not whole-goal or PR verification.
+pr body source item 1: direct union membership — artifact checks: 1 present, 0 absent, 1 unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup; not whole-goal or PR verification.
+pr title source item 1: literal present. Literal-presence predicate only; not whole-goal or PR verification; author claim needs reviewer confirmation.
+provided requirement source item 3: exact-head artifact unavailable. Literal-presence predicate only; not whole-goal or PR verification.

@@ -21,6 +21,8 @@ export type CopySource =
   | "requirement-presentation-v2"
   | "github-dashboard-view-model"
   | "pr-evidence-review"
+  | "general-pr-documentation-presentation"
+  | "general-pr-static-types-presentation"
   | "types";
 
 export interface FixedCopy {
@@ -472,6 +474,14 @@ export type ReportCodeGroup = keyof typeof REPORT_CODE_LABELS;
 const FILE_STATUS: CodeLabels = REPORT_CODE_LABELS.fileStatus.labels;
 const CHECK_STATUS: CodeLabels = REPORT_CODE_LABELS.checkStatus.labels;
 
+/** Source kinds of a scoped documentation or static predicate, as their summaries write them. */
+const PREDICATE_SOURCE_KO: Record<string, string> = { "linked issue": "연결된 이슈", "pr body": "PR 본문", "pr title": "PR 제목", "provided requirement": "제공된 요구사항" };
+const DOCUMENTATION_STATE_KO: Record<string, string> = {
+  "literal present": "리터럴이 있음",
+  "literal absent after complete artifact read": "아티팩트를 끝까지 읽었지만 리터럴이 없음",
+  "exact-head artifact unavailable": "정확한 헤드의 아티팩트를 확보하지 못함"
+};
+
 const template = <A extends string>(copy: TemplateCopy<A>): TemplateCopy<A> => copy;
 
 /** Generated sentences with variable parts; a match counts only when `en` rebuilds the text exactly. */
@@ -651,6 +661,29 @@ export const REPORT_TEMPLATE_COPY = {
     en: a => `Search: changed diffs and ${a.chunks} supplied exact-head snapshot chunks. Whole-repository search, embeddings and symbol resolution unavailable. Existing semantic links are candidates only.${a.unresolved}${a.rejected ? ` ${a.rejected} stale, unsafe or conflicting snapshots excluded.` : ""}`,
     ko: a => [`검색 범위: 변경 diff와 정확한 헤드 스냅숏 조각 ${a.chunks}개. 저장소 전체 검색, 임베딩, 심볼 해석은 쓰지 않았습니다. 기존 의미 연결은 후보일 뿐입니다.${a.unresolved ? " 해결되지 않은 요구사항은 연결된 출처와 코드에서 확인하세요." : ""}${a.rejected ? ` 오래되었거나 안전하지 않거나 충돌하는 스냅숏 ${a.rejected}개는 제외했습니다.` : ""}`],
     example: { chunks: "12", unresolved: "", rejected: "" }
+  }),
+  "documentation.predicate": template({
+    // presentOrdinaryDocumentationSummary writes this English; the presenter stays import-free for scripts.
+    source: "general-pr-documentation-presentation",
+    args: ["kind", "ordinal", "legacy", "state", "claim"],
+    pattern: /^(linked issue|pr body|pr title|provided requirement) source item (\d+)(?: \((req_\d+)\))?: (literal present|literal absent after complete artifact read|exact-head artifact unavailable)\. Literal-presence predicate only; not whole-goal or PR verification(; author claim needs reviewer confirmation)?\.$/,
+    // The author-claim clause belongs to PR-written sources only.
+    accept: a => Boolean(a.claim) === a.kind.startsWith("pr "),
+    en: a => `${a.kind} source item ${a.ordinal}${a.legacy ? ` (${a.legacy})` : ""}: ${a.state}. Literal-presence predicate only; not whole-goal or PR verification${a.claim}.`,
+    ko: a => [
+      `${PREDICATE_SOURCE_KO[a.kind] ?? a.kind} 출처 항목 ${a.ordinal}`,
+      ...(a.legacy ? [" (", v(a.legacy), ")"] : []),
+      `: ${DOCUMENTATION_STATE_KO[a.state] ?? a.state}. 리터럴이 있는지만 보는 조건입니다. 목표 전체나 PR 검증이 아닙니다.${a.claim ? " 작성자 주장이므로 검토자 확인이 필요합니다." : ""}`
+    ],
+    example: { kind: "pr body", ordinal: "1", legacy: "req_1", state: "literal present", claim: "; author claim needs reviewer confirmation" }
+  }),
+  "static.predicate": template({
+    source: "general-pr-static-types-presentation",
+    args: ["kind", "ordinal", "present", "absent", "unavailable", "incomplete"],
+    pattern: /^(linked issue|pr body|pr title|provided requirement) source item (\d+): direct union membership — artifact checks: (\d+) present, (\d+) absent, (\d+) unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup( \(incomplete\))?; not whole-goal or PR verification\.$/,
+    en: a => `${a.kind} source item ${a.ordinal}: direct union membership — artifact checks: ${a.present} present, ${a.absent} absent, ${a.unavailable} unavailable; source interpretation needs reviewer confirmation; changed-files-only lookup${a.incomplete}; not whole-goal or PR verification.`,
+    ko: a => [`${PREDICATE_SOURCE_KO[a.kind] ?? a.kind} 출처 항목 ${a.ordinal}: 유니온 직접 포함 여부 — 아티팩트 확인: 있음 ${a.present}, 없음 ${a.absent}, 확보하지 못함 ${a.unavailable}. 출처 해석은 검토자 확인이 필요합니다. 변경 파일만 조회했습니다${a.incomplete ? " (조회 불완전)" : ""}. 목표 전체나 PR 검증이 아닙니다.`],
+    example: { kind: "linked issue", ordinal: "2", present: "1", absent: "0", unavailable: "1", incomplete: " (incomplete)" }
   }),
   "review.basis.candidate": template({
     source: "pr-evidence-review",
