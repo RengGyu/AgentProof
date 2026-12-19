@@ -3,18 +3,22 @@ import { CheckCircle2, CircleAlert, HelpCircle, XCircle } from "lucide-react";
 import type { DashboardRequirementViewModel } from "@/lib/dashboard-requirement-view-model";
 import type { ReportLanguage } from "@/lib/tenant-report-language";
 import { reportViewCopy, type ReportViewCopy } from "./report-view-copy";
+import { ReportText } from "./ReportText";
+
+/** Generated text in the report's language (code-keyed copy); English stays as stored. */
+const text = (value: string, quoted = false) => createElement(ReportText, { text: value, quoted });
 
 /** language: the report's own language (reportDisplayLanguage), not the app setting. */
 export function RequirementEvidenceList({ requirements, language = "en" }: { requirements: DashboardRequirementViewModel[]; language?: ReportLanguage }) {
   const v = reportViewCopy(language);
   return createElement("div", { className: "requirement-evidence-list", lang: language === "ko" ? "ko" : undefined }, requirements.map((requirement) => createElement("article", { className: "requirement-evidence-card", key: requirement.requirementId },
     createElement("div", { className: "requirement-evidence-card-header" },
-      createElement("div", { className: "requirement-evidence-heading" }, createElement("h6", null, requirement.objectiveText ?? v.requirementN(requirement.requirementId)))
+      createElement("div", { className: "requirement-evidence-heading" }, createElement("h6", null, requirement.objectiveText !== undefined ? text(requirement.objectiveText, true) : v.requirementN(requirement.requirementId)))
     ),
-    createElement("p", { className: `requirement-explanation ${requirement.explanation.state}` }, createElement("span", { className: "requirement-explanation-label" }, toExplanationLabel(requirement.explanation.state, requirement.actionIncluded, v)), requirement.explanation.text),
-    requirement.primaryGap ? createElement("p", { className: "requirement-primary-gap" }, createElement("strong", null, v.keyGap), " ", requirement.primaryGap) : null,
-    requirement.nextAction ? createElement("p", { className: "requirement-next-action" }, createElement("strong", null, v.next), " ", requirement.nextAction) : null,
-    requirement.inspectFirst && !requirement.nextAction ? createElement("p", { className: "requirement-inspect-first" }, createElement("strong", null, v.inspectFirstColon), " ", requirement.inspectFirst) : null,
+    createElement("p", { className: `requirement-explanation ${requirement.explanation.state}` }, createElement("span", { className: "requirement-explanation-label" }, toExplanationLabel(requirement.explanation.state, requirement.actionIncluded, v)), text(requirement.explanation.text)),
+    requirement.primaryGap ? createElement("p", { className: "requirement-primary-gap" }, createElement("strong", null, v.keyGap), " ", text(requirement.primaryGap)) : null,
+    requirement.nextAction ? createElement("p", { className: "requirement-next-action" }, createElement("strong", null, v.next), " ", text(requirement.nextAction)) : null,
+    requirement.inspectFirst && !requirement.nextAction ? createElement("p", { className: "requirement-inspect-first" }, createElement("strong", null, v.inspectFirstColon), " ", text(requirement.inspectFirst, true)) : null,
     createElement(RequirementEvidenceDisclosure, { requirement, v })
   )));
 }
@@ -29,23 +33,23 @@ function RequirementEvidenceDisclosure({ requirement, v }: { requirement: Dashbo
     createElement("div", { className: "requirement-evidence-disclosure-content" },
       createElement("p", null, v.coverageBasis),
       createElement("p", null, v.requirementId(requirement.requirementId)),
-      createElement("p", null, requirement.coverageMeaning),
+      createElement("p", null, text(requirement.coverageMeaning)),
       requirement.outcomeLabel && requirement.outcomeMeaning
-        ? createElement("p", null, createElement("strong", null, v.requirementOutcome), `${requirement.outcomeLabel}. ${requirement.outcomeMeaning}`)
+        ? createElement("p", null, createElement("strong", null, v.requirementOutcome), text(`${requirement.outcomeLabel}. ${requirement.outcomeMeaning}`))
         : null,
       requirement.sourceAuthorityLabel
         ? createElement("p", null, v.requirementSource(requirement.sourceAuthorityLabel))
         : null,
       requirement.sourceAuthorityMeaning
-        ? createElement("p", null, requirement.sourceAuthorityMeaning)
+        ? createElement("p", null, text(requirement.sourceAuthorityMeaning))
         : null,
       createElement("p", null, v.evidenceReferences(requirement.evidenceRefs.length)),
       createElement("p", null, requirement.evidenceRefs.length > 0 ? v.evidenceIds(requirement.evidenceRefs.join(", ")) : v.noEvidenceReferences),
       requirement.proofEvidence && requirement.proofEvidence.length > 0
-        ? createElement("div", null, createElement("strong", null, v.capturedProof), createElement("ul", null, requirement.proofEvidence.map((item, index) => createElement("li", { key: `${requirement.requirementId}:proof:${index}` }, item))))
+        ? createElement("div", null, createElement("strong", null, v.capturedProof), createElement("ul", null, requirement.proofEvidence.map((item, index) => createElement("li", { key: `${requirement.requirementId}:proof:${index}` }, text(item, true)))))
         : null,
       requirement.deterministicGaps.length > 0
-        ? createElement("div", null, createElement("strong", null, v.deterministicGaps), createElement("ul", null, requirement.deterministicGaps.map((gap, index) => createElement("li", { key: `${requirement.requirementId}:gap:${index}` }, gap))))
+        ? createElement("div", null, createElement("strong", null, v.deterministicGaps), createElement("ul", null, requirement.deterministicGaps.map((gap, index) => createElement("li", { key: `${requirement.requirementId}:gap:${index}` }, text(gap)))))
         : createElement("p", null, v.noDeterministicGap),
       requirement.semanticEvidenceIds.length > 0 ? createElement("p", null, v.supportingIds(requirement.semanticEvidenceIds.join(", "))) : null,
       requirement.uncertainties.length > 0 ? createElement("p", null, v.assessmentUncertainty(requirement.uncertainties.join(", "))) : null

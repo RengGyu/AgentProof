@@ -8,6 +8,7 @@ import { purposeReferenceLabel } from "@/lib/shared-report-copy";
 import type { WorkspaceClient } from "@/lib/workspace-client";
 import { ReportCodeViewer } from "./ReportCodeViewer";
 import { reportCopy } from "./report-copy";
+import { Verbatim } from "./ReportText";
 import { purposeReviewDisplayLanguage } from "@/lib/report-display-language";
 
 type PurposeReference = NonNullable<PrEvidenceReview["purposeReview"]>["references"][number];
@@ -59,7 +60,7 @@ export function PurposeCodeEvidence({ review, reportId, runtime, selection, pane
     {!refs.length ? <p className="muted small">{t.noCitedCode}</p> : <>
       <CodeRefList refs={refs} selectedId={selected?.id} label={label} side={side} t={t} lines={t.lines} onSelect={select} />
       {selected ? <div className="report-code-selected" data-reference-id={selected.id}>
-        <p className="report-code-meta">{item && reportId ? (selected.side === "base" ? <span>{side(selected)}</span> : null) : <><code translate="no">{selected.path}</code><span>{side(selected)} · {selected.revision.slice(0, 7)} · {t.lines} {selected.startLine}-{selected.endLine}</span></>}{url ? <a href={url} target="_blank" rel="noreferrer" aria-label={`${selected.path}, ${t.lines} ${selected.startLine}-${selected.endLine}, ${t.openOnGitHub}`}>GitHub <ExternalLink size={13} aria-hidden="true" /></a> : null}</p>
+        <p className="report-code-meta">{item && reportId ? (selected.side === "base" ? <span>{side(selected)}</span> : null) : <><code translate="no">{selected.path}</code><span>{side(selected)} · <Verbatim text={selected.revision.slice(0, 7)} language={language} /> · {t.lines} {selected.startLine}-{selected.endLine}</span></>}{url ? <a href={url} target="_blank" rel="noreferrer" aria-label={`${selected.path}, ${t.lines} ${selected.startLine}-${selected.endLine}, ${t.openOnGitHub}`}>GitHub <ExternalLink size={13} aria-hidden="true" /></a> : null}</p>
         {item && reportId ? <ReportCodeViewer key={`${reportId}:${selected.id}`} item={item} reportId={reportId} runtime={runtime} locale={language} initiallyOpen paneOwned={paneOwned} compareBase={selected.side === "head"} range={{ startLine: selected.startLine, endLine: selected.endLine }} /> : <p className="report-code-note">{t.codeOnGitHubOnly}</p>}
       </div> : null}
     </>}

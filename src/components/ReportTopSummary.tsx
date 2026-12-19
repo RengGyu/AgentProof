@@ -9,6 +9,7 @@ import {purposeReferenceUrl, type PrEvidenceReview} from '@/lib/pr-evidence-revi
 import {reportCopy, type ReportCopy} from './report-copy';
 import {ReportRowFeedback} from './ReportRowFeedback';
 import {reportViewCopy} from './report-view-copy';
+import {ReportText, ReportTextScope, Verbatim, useReportTextString} from './ReportText';
 import {purposeReviewDisplayLanguage, reportDisplayLanguage} from '@/lib/report-display-language';
 import {CHANGE_CELL_CHIPS, changeCell, changeCellLiterals, changeSentences, markCodeTokens, middleTruncateFolder, type ChangeCell} from '@/lib/change-cell';
 import type {WorkspaceClient} from '@/lib/workspace-client';
@@ -236,7 +237,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
       <details className="report-execution-records"><summary><span>{t.executionRecords}</span>{recorded.length?<span className="report-execution-compact">{recorded.map(([name,state])=><span key={name} className={`dashboard-status tone-${state==='passed'?'ok':state==='failed'?'fail':'wait'}`}><i aria-hidden="true"/>{v.checkNames[name as string]??name} {t.checkState[state as 'passed'|'failed'|'pending']}</span>)}</span>:null}</summary>
         {saved.readerWriting?<p className="report-section-label">{t.writingTime.replace('{writer}',(saved.readerWriting.wallMs/1000).toFixed(1)).replace('{total}',(saved.readerWriting.totalMs/1000).toFixed(1))}</p>:null}
         {!recorded.length?<p>{t.noChecks}</p>:null}
-        {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}>{e.label}: {language==='ko'?v.checkStatus[e.status]??e.status:e.status} — {e.displaySummary}</li>)}</ul>:null}
+        {executionItems.length?<ul>{executionItems.map(e=><li key={e.id}><Verbatim text={e.label} language={language}/>: {language==='ko'?v.checkStatus[e.status]??e.status:e.status} — <ReportText text={e.displaySummary} language={language}/></li>)}</ul>:null}
       </details>
       {/* Said once, after everything else; a host that has more below the summary says it at its own end instead. */}
       {omitVerdictNotice?null:<p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p>}
@@ -246,6 +247,7 @@ export function ReportTopSummary({report,review,executionItems=[],actions,readCo
 
 function LegacySummary({report,review}: {report:DashboardReportDetail['report'];review?:PrEvidenceReview}) {
   const language=reportDisplayLanguage(report),t=reportCopy(language),v=reportViewCopy(language);
+  const localize = useReportTextString(language);
   const checks = [["CI", report?.testing?.ciStatus], ["Lint", report?.testing?.lintStatus], ["Typecheck", report?.testing?.typecheckStatus]];
   const recorded = checks.filter(([, state]) => state === "passed" || state === "failed" || state === "pending");
   const failed = checks.find(([, state]) => state === "failed");
@@ -268,8 +270,8 @@ function LegacySummary({report,review}: {report:DashboardReportDetail['report'];
     : !recorded.length ? v.legacyNext.collect
     : path ? v.legacyNext.inspect(path, first?.line)
     : v.legacyNext.referenced;
-  const presentedNext = v.someUnverified(presentEvidenceLimitation(next));
+  const presentedNext = localize(presentEvidenceLimitation(next));
   const briefNext = presentedNext.length > 130 ? `${presentedNext.slice(0, 127).trimEnd()}…` : presentedNext;
   const nextTone = failed || blocked || contractInvalid ? "fail" : pending ? "wait" : "focus";
-  return <section className="report-top-summary" aria-label={t.summary} lang={language === "ko" ? "ko" : undefined}><dl><div><dt>{v.inspectFirst}</dt><dd className={`report-next tone-${nextTone}`}>{briefNext}</dd></div><div><dt>{t.checks}</dt><dd>{checkChips}</dd></div></dl></section>;
+  return <ReportTextScope language={language}><section className="report-top-summary" aria-label={t.summary} lang={language === "ko" ? "ko" : undefined}><dl><div><dt>{v.inspectFirst}</dt><dd className={`report-next tone-${nextTone}`}>{briefNext}</dd></div><div><dt>{t.checks}</dt><dd>{checkChips}</dd></div></dl></section></ReportTextScope>;
 }

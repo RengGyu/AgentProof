@@ -1,6 +1,8 @@
 import type { RequirementStatus, VerificationReport, VerificationReportV2 } from "./types";
 import type { VerificationContractStateV2 } from "./verification-contract-v2";
 import { ordinaryRequirementStatus } from "./ordinary-requirement-outcome-contract";
+import { reportFixedCopy, type ReportFixedCode } from "./report-copy-codes";
+import type { ReportLanguage } from "./tenant-report-language";
 
 export interface RequirementPresentationV2 {
   requirementId: string;
@@ -26,10 +28,13 @@ export function isVerificationReportV2(report: unknown): report is VerificationR
     Array.isArray(candidate.verificationContract?.objectives);
 }
 
+/** Labels come from the code-keyed copy table in the report's language (English by default, as stored). */
 export function deriveRequirementPresentationV2(
   report: VerificationReportV2,
-  requirementId: string
+  requirementId: string,
+  language: ReportLanguage = "en"
 ): RequirementPresentationV2 {
+  const copy = (code: ReportFixedCode) => reportFixedCopy(code, language);
   const requirement = report.requirements.find((item) => item.requirementId === requirementId);
   if (!requirement) throw new Error(`Unknown requirement presentation: ${requirementId}`);
 
@@ -37,10 +42,10 @@ export function deriveRequirementPresentationV2(
   if (ordinary) {
     const outcome = ordinaryRequirementStatus(ordinary);
     const evidenceVisibility = evidenceVisibilityFor(report, requirement.evidenceRefs.length);
-    return { requirementId, outcome, observedEvidence: requirement.evidenceStatus ?? "unclear", evidenceVisibility, evidenceVisibilityLabel: evidenceVisibilityLabel(evidenceVisibility), authority: ordinary.authority,
-      outcomeLabel: outcome === "met" ? "Fulfilled — explicit source requirement" : outcome === "missing" ? "Violated — explicit source requirement" : outcome === "partial" ? "PR claim — reviewer confirmation needed" : "Source requirement not verified",
-      outcomeBasis: ordinary.interpretation === "unavailable" ? "The whole original obligation could not be translated into a supported deterministic criterion." : outcome === "unclear" ? "The source criterion is explicit, but its exact-head evidence is unavailable." : "A deterministic evaluator checked the whole explicit source obligation; this does not establish whole-PR completion.",
-      observationLabel: observationLabel(requirement.evidenceStatus ?? "unclear"), reasonCode: ordinary.reason, primaryGap: outcome === "met" ? null : ordinary.reason };
+    return { requirementId, outcome, observedEvidence: requirement.evidenceStatus ?? "unclear", evidenceVisibility, evidenceVisibilityLabel: copy(evidenceVisibilityLabel(evidenceVisibility)), authority: ordinary.authority,
+      outcomeLabel: copy(outcome === "met" ? "requirement.ordinary.outcomeFulfilled" : outcome === "missing" ? "requirement.ordinary.outcomeViolated" : outcome === "partial" ? "requirement.outcome.authorClaimPartial" : "requirement.ordinary.outcomeNotVerified"),
+      outcomeBasis: copy(ordinary.interpretation === "unavailable" ? "requirement.ordinary.basisUninterpreted" : outcome === "unclear" ? "requirement.ordinary.basisUnavailable" : "requirement.ordinary.basisChecked"),
+      observationLabel: copy(observationLabel(requirement.evidenceStatus ?? "unclear")), reasonCode: ordinary.reason, primaryGap: outcome === "met" ? null : ordinary.reason };
   }
 
   const authority = report.verificationContract.state;
@@ -54,11 +59,11 @@ export function deriveRequirementPresentationV2(
     outcome,
     observedEvidence,
     evidenceVisibility,
-    evidenceVisibilityLabel: evidenceVisibilityLabel(evidenceVisibility),
+    evidenceVisibilityLabel: copy(evidenceVisibilityLabel(evidenceVisibility)),
     authority,
-    outcomeLabel: outcomeLabel(authority, outcome),
-    outcomeBasis: outcomeBasis(authority, outcome),
-    observationLabel: observationLabel(observedEvidence),
+    outcomeLabel: copy(outcomeLabel(authority, outcome)),
+    outcomeBasis: copy(outcomeBasis(authority, outcome)),
+    observationLabel: copy(observationLabel(observedEvidence)),
     reasonCode,
     primaryGap: reasonCode
   };
@@ -72,10 +77,10 @@ function evidenceVisibilityFor(
   return requirementEvidenceRefCount > 0 ? "available" : "not_recorded";
 }
 
-function evidenceVisibilityLabel(visibility: RequirementPresentationV2["evidenceVisibility"]): string {
-  if (visibility === "omitted_for_summary") return "Evidence details are omitted from this portable summary.";
-  if (visibility === "available") return "Evidence references are available in this report.";
-  return "No evidence references are listed for this requirement.";
+function evidenceVisibilityLabel(visibility: RequirementPresentationV2["evidenceVisibility"]): ReportFixedCode {
+  if (visibility === "omitted_for_summary") return "requirement.visibility.omitted";
+  if (visibility === "available") return "requirement.visibility.available";
+  return "requirement.visibility.notRecorded";
 }
 
 function safeOutcome(authority: VerificationContractStateV2, outcome: RequirementStatus): RequirementStatus {
@@ -84,35 +89,35 @@ function safeOutcome(authority: VerificationContractStateV2, outcome: Requiremen
   return outcome;
 }
 
-function outcomeLabel(authority: VerificationContractStateV2, outcome: RequirementStatus): string {
-  if (authority === "absent") return "No approved verification contract";
-  if (authority === "invalid") return "Verification contract invalid";
-  if (authority === "author_claim" && outcome === "partial") return "PR claim — reviewer confirmation needed";
-  if (authority === "authoritative" && outcome === "met") return "Supported against approved contract";
-  if (authority === "authoritative" && outcome === "partial") return "Mixed criterion results against approved contract";
-  if (authority === "authoritative" && outcome === "missing") return "Not supported against approved contract";
-  if (authority === "author_claim" && outcome === "missing") return "Not supported against PR-description contract";
-  if (authority === "author_claim" && outcome === "unclear") return "No verified outcome against PR-description contract";
-  return "No verified outcome against approved contract";
+function outcomeLabel(authority: VerificationContractStateV2, outcome: RequirementStatus): ReportFixedCode {
+  if (authority === "absent") return "requirement.outcome.absent";
+  if (authority === "invalid") return "requirement.outcome.invalid";
+  if (authority === "author_claim" && outcome === "partial") return "requirement.outcome.authorClaimPartial";
+  if (authority === "authoritative" && outcome === "met") return "requirement.outcome.supported";
+  if (authority === "authoritative" && outcome === "partial") return "requirement.outcome.mixed";
+  if (authority === "authoritative" && outcome === "missing") return "requirement.outcome.notSupported";
+  if (authority === "author_claim" && outcome === "missing") return "requirement.outcome.authorClaimNotSupported";
+  if (authority === "author_claim" && outcome === "unclear") return "requirement.outcome.authorClaimNoOutcome";
+  return "requirement.outcome.noOutcome";
 }
 
-function outcomeBasis(authority: VerificationContractStateV2, outcome: RequirementStatus): string {
-  if (authority === "absent") return "No approved verification contract defined the requirement outcome.";
-  if (authority === "invalid") return "The supplied verification contract could not be validated.";
-  if (authority === "author_claim" && outcome === "partial") return "This result uses a PR-description contract and requires reviewer confirmation.";
-  if (authority === "author_claim" && outcome === "missing") return "All required criteria were violated, but the contract source remains an author claim.";
-  if (authority === "author_claim") return "The PR-description contract could not be decided from the available evidence.";
-  if (outcome === "met") return "All required criteria were satisfied by approved evidence.";
-  if (outcome === "partial") return "At least one required criterion was satisfied and at least one was not satisfied.";
-  if (outcome === "missing") return "All required criteria were violated by the collected approved evidence.";
-  return "Required criterion evidence was incomplete or unavailable.";
+function outcomeBasis(authority: VerificationContractStateV2, outcome: RequirementStatus): ReportFixedCode {
+  if (authority === "absent") return "requirement.basis.absent";
+  if (authority === "invalid") return "requirement.basis.invalid";
+  if (authority === "author_claim" && outcome === "partial") return "requirement.basis.authorClaimPartial";
+  if (authority === "author_claim" && outcome === "missing") return "requirement.basis.authorClaimMissing";
+  if (authority === "author_claim") return "requirement.basis.authorClaimUndecided";
+  if (outcome === "met") return "requirement.basis.met";
+  if (outcome === "partial") return "requirement.basis.partial";
+  if (outcome === "missing") return "requirement.basis.missing";
+  return "requirement.basis.incomplete";
 }
 
-function observationLabel(status: RequirementStatus): string {
-  if (status === "met") return "Supported";
-  if (status === "partial") return "Some evidence linked";
-  if (status === "missing") return "Not supported";
-  return "No verified evidence conclusion";
+function observationLabel(status: RequirementStatus): ReportFixedCode {
+  if (status === "met") return "requirement.observation.met";
+  if (status === "partial") return "requirement.observation.partial";
+  if (status === "missing") return "requirement.observation.missing";
+  return "requirement.observation.unclear";
 }
 
 function primaryGap(report: VerificationReportV2, requirementId: string): string | null {

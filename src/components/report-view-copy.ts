@@ -89,7 +89,6 @@ const en = {
   repromptHidden: "Hidden in summary-only view.",
   repromptFallback: "Use the generated re-prompt below.",
   limitPrefix: "Limit:",
-  someUnverified: (line: string) => line,
   summaryUncertainty: "Summary-only view omits raw evidence and re-prompt text; use it as a handoff, not validation.",
   fullUncertainty: "This is human decision support; it does not prove correctness, security, or merge readiness.",
   priorityPath: {
@@ -278,7 +277,6 @@ const ko: ReportViewCopy = {
   repromptHidden: "요약 보기에서는 숨겨집니다.",
   repromptFallback: "아래 생성된 재요청 문구를 쓰세요.",
   limitPrefix: "한계:",
-  someUnverified: (line) => reportDerivedText(line, "ko"),
   summaryUncertainty: "요약 보기는 원본 근거와 재요청 문구를 생략합니다. 검증이 아니라 인계용으로 쓰세요.",
   fullUncertainty: "사람의 판단을 돕는 자료입니다. 정확성, 보안, 병합 가능 여부를 증명하지 않습니다.",
   priorityPath: {
@@ -381,43 +379,3 @@ const ko: ReportViewCopy = {
 export function reportViewCopy(language: ReportLanguage): ReportViewCopy {
   return language === "ko" ? ko : en;
 }
-
-/**
- * Korean for the fixed sentences the evidence-review builder (pr-evidence-review.ts) derives at display time.
- * Stored report text is never passed here; unknown text is returned as is.
- */
-const KO_DERIVED: Record<string, string> = {
-  "Review the collected change and execution evidence.": "수집된 변경과 실행 근거를 검토하세요.",
-  "Link unconfirmed; inspect collected changes separately.": "연결이 확인되지 않았습니다. 수집된 변경을 따로 확인하세요.",
-  "Repository suite passed; individual test execution is not established.": "저장소 테스트 묶음이 통과했습니다. 개별 테스트 실행은 확인되지 않았습니다.",
-  "A requirement-linked check passed; individual test execution is not established.": "요구사항에 연결된 검사가 통과했습니다. 개별 테스트 실행은 확인되지 않았습니다.",
-  "A relevant check reported failure; inspect the recorded failure evidence.": "관련 검사가 실패를 보고했습니다. 기록된 실패 근거를 확인하세요.",
-  "Execution evidence was collected; it does not by itself establish individual test execution.": "실행 근거가 수집됐지만, 그것만으로 개별 테스트 실행이 확인되지는 않습니다.",
-  "Some evidence remains unverified. Inspect the linked source and code for unresolved requirements.": "일부 근거는 확인되지 않았습니다. 해결되지 않은 요구사항에 대해 연결된 출처와 코드를 확인하세요.",
-  "issue source": "이슈 출처",
-  "pr author claim": "PR 작성자 주장",
-  "provided source": "제공된 출처",
-  "mixed sources": "여러 출처",
-  "Existing semantic relation": "기존 의미 관계",
-  "Source path match": "소스 경로 일치",
-  "Source identifier match": "소스 식별자 일치",
-  "Goal words or identifiers occur here; inspect the surrounding code.": "목표의 단어나 식별자가 여기에 나옵니다. 주변 코드를 확인하세요.",
-  "No goal-specific test body line was established; inspect this candidate file at the analyzed commit.": "목표에 해당하는 테스트 본문 줄이 확인되지 않았습니다. 분석한 커밋에서 이 후보 파일을 확인하세요."
-};
-
-export function reportDerivedText(text: string, language: ReportLanguage): string;
-export function reportDerivedText(text: string | undefined, language: ReportLanguage): string | undefined;
-export function reportDerivedText(text: string | undefined, language: ReportLanguage): string | undefined {
-  if (text === undefined || language !== "ko") return text;
-  const known = KO_DERIVED[text];
-  if (known) return known;
-  const inspect = /^Inspect ([^\s]+)\.$/.exec(text);
-  if (inspect) return `${inspect[1]}을 확인하세요.`;
-  const search = /^Search: changed diffs and (\d+) supplied exact-head snapshot chunks\. Whole-repository search, embeddings and symbol resolution unavailable\. Existing semantic links are candidates only\.( Inspect unresolved requirements against the linked source and code\.)?(?: (\d+) stale, unsafe or conflicting snapshots excluded\.)?$/.exec(text);
-  if (search) return `검색 범위: 변경 diff와 정확한 헤드 스냅숏 조각 ${search[1]}개. 저장소 전체 검색, 임베딩, 심볼 해석은 쓰지 않았습니다. 기존 의미 연결은 후보일 뿐입니다.${search[2] ? " 해결되지 않은 요구사항은 연결된 출처와 코드에서 확인하세요." : ""}${search[3] ? ` 오래되었거나 안전하지 않거나 충돌하는 스냅숏 ${search[3]}개는 제외했습니다.` : ""}`;
-  const candidate = /^(Candidate|Available snapshot): (.+)$/.exec(text);
-  if (candidate) return `${candidate[1] === "Candidate" ? "후보" : "사용 가능한 스냅숏"}: ${candidate[2]}`;
-  return text;
-}
-
-export const REPORT_DERIVED_KEYS = Object.keys(KO_DERIVED);

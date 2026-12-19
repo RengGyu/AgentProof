@@ -1,0 +1,197 @@
+# Korean-report English runs before the code-keyed copy table (1296be27): 185
+# Produced by src/components/report-copy-leaks.test.tsx (LEAK_DUMP); after the change the same test lists 0.
+1 requirement(s) need human interpretation before trusting the report.
+A related test file changed, but no passing test check or log was provided.
+Acceptance criteria: let admins export the current invoice table as CSV; include invoice number, customer, amount, and status columns; show an inline error when export permissions fail; add tests for CSV generation and permission errors
+Acceptance criteria: reject malformed invite emails before sending; keep valid invites working; add tests for invalid and valid invite paths
+Acceptance criteria: validate email format before sending reset email; show a helpful inline error for invalid email; add tests for invalid email
+Acceptance criteria: validate email format before sending reset email; show a helpful inline error for invalid email; keep existing successful reset flow; add tests for invalid and valid email paths
+Add invoice CSV export
+Add invoice CSV export. Acceptance criteria: let admins export the current invoice table as CSV; include invoice number, customer, amount, and status columns; show an inline error when export permissions fail; add tests for CSV generatio...
+Add invoice CSV export. Acceptance criteria: let admins export the current invoice table as CSV; include invoice number, customer, amount, and status columns; show an inline error when export permissions fail; add tests for CSV generation and permission errors.
+Add password reset email validation
+Add password reset email validation. Acceptance criteria: validate email format before sending reset email; show a helpful inline error for invalid email; add tests for invalid email.
+Add password reset email validation. Acceptance criteria: validate email format before sending reset email; show a helpful inline error for invalid email; keep existing successful reset flow; add tests for invalid and valid email paths.
+Added invite email validation and tests for invalid invite addresses.
+Added the invoice CSV export button and permission error handling. No test files were changed because the export helper is small.
+Added validation, inline error handling, rate limiting, and cleaned up auth session behavior while touching shared auth utilities.
+Ask for explicit acceptance criteria before trusting this result.
+At least one requirement needs human interpretation.
+At least one test, build, or CI execution check failed; requirement satisfaction is not proven.
+Behavior changed without strong test evidence.
+Behavior-affecting file changed without matching test-file evidence.
+Check/status metadata was available, but no test/build execution evidence was found.
+Confidence is based only on issue, diff, and test-artifact evidence because no test/build execution evidence was found.
+Critical evidence gap found. Coverage 27%. Test/build execution failed, so the PR is not proven ready.
+Evidence appears connected to this criterion.
+Execution evidence was collected, but no validated requirement-local test-relation receipt authorizes promotion.
+High-priority verification needed. Coverage 34%. Requirement-level proof graph found missing targeted proof.
+High-priority verification needed. Coverage 35%. Requirement-level proof graph found missing targeted proof.
+High-priority verification needed. Coverage 55%. Requirement-level proof graph found missing targeted proof.
+Implementation evidence exists, but no matching test, log, or check evidence verifies this criterion.
+Implemented password reset email format validation, inline error messaging, and tests for invalid and valid reset flows.
+Improve project dashboard
+Improve the project dashboard so teams understand work faster.
+Made several UX improvements to the dashboard summary and empty-state copy.
+No approved verification contract
+No approved verification contract defined the requirement outcome.
+No approved verification contract defined the requirement outcome. 관찰된 근거: No verified evidence conclusion.
+No approved verification contract defined the requirement outcome. 관찰된 근거: Some evidence linked.
+No deterministic test/build execution evidence was collected for this requirement.
+No implementation artifact evidence clearly maps to this requirement.
+No targeted test-file evidence clearly maps to this requirement.
+No verified evidence conclusion
+Original requirement is too vague to verify automatically.
+Passing test evidence exists, but no targeted test evidence clearly maps to this file.
+Potential scope creep in changed files.
+Request test evidence tied to this criterion. Review implementation, targeted test, and execution proof together before trusting this requirement.
+Request the exact passing test command or CI check tied to this criterion. Review implementation, targeted test, and execution proof together before trusting this requirement.
+Requirement needs human interpretation before trusting the report.
+Requirement proof gap: No targeted test-file evidence clearly maps to this requirement.
+Requirement-level proof graph found missing targeted proof.
+Risk-sensitive file appears outside the stated requirement.
+Risk-sensitive path changed; verify manually even if other evidence passes.
+Some changed files have broad test evidence, but no targeted test mapping.
+Some evidence is weak. Coverage 15%. Some requirements are too vague or weakly evidenced.
+Some evidence linked
+Some requirements are too vague or weakly evidenced.
+Some review goals need additional evidence.
+Status: failed. unit tests - 1 failing test in InviteMemberForm
+Status: failed. unit tests: FAIL InviteMemberForm.test.tsx
+Expected inline error to be visible, received null
+Status: failed. unit tests: FAIL InviteMemberForm.test.tsx Expected inline error to be visible, received null
+Status: passed. lint - No lint errors
+Status: passed. typecheck - TypeScript passed
+Status: passed. unit tests - Auth tests passed
+Status: passed. unit tests - Password reset tests passed
+Status: passed. unit tests: Password reset invalid email test passed
+Status: passed. unit tests: PasswordResetForm invalid email path passed
+PasswordResetForm valid email path passed
+Status: unknown. unit tests - No check data was provided
+Status: unknown. unit tests: No unit-test log was provided for this PR.
+Test evidence appears connected to this criterion. Review implementation, targeted test, and execution proof together before trusting this requirement.
+Test files changed, but no passing test check or log proves those tests executed.
+Test/build execution failed, so the PR is not proven ready.
+The PR text indicates targeted tests may be absent or incomplete.
+The requirement asks for tests, but no matching test evidence was found.
+The task is too vague to map to concrete PR evidence.
+Treat diff evidence as implementation evidence, not proof that behavior is verified.
+Treat diff evidence as implementation evidence, not proof that behavior is verified. Review implementation, targeted test, and execution proof together before trusting this requirement.
+Validate workspace invite emails
+Validate workspace invite emails. Acceptance criteria: reject malformed invite emails before sending; keep valid invites working; add tests for invalid and valid invite paths.
+added src/billing/exportInvoiceCsv.ts (+36/-0). Risk-sensitive path. Patch excerpt: + return rows.map((invoice) => [invoice.number, invoice.customerName, invoice.amount, invoice.status].join(','))
+added src/features/auth/PasswordResetForm.test.tsx (+22/-0). Test evidence file. Risk-sensitive path. Patch excerpt: + it('rejects invalid email before submit', async () => {})
+added src/features/auth/PasswordResetForm.test.tsx (+64/-0). Test evidence file. Risk-sensitive path. Patch excerpt: + import { PasswordResetForm } from './PasswordResetForm'
++ it('shows an inline error for invalid email', async () => { expect(PasswordResetForm(false)).toBeDefined() })
++ it('keeps the valid reset path working', async () => { expect(PasswordResetForm(true)).toBeDefined() })
+added src/team/InviteMemberForm.test.tsx (+48/-0). Test evidence file. Patch excerpt: + it('shows inline error for malformed invite emails', async () => {})
++ it('submits a valid invite email', async () => {})
+added src/team/InviteMemberForm.test.tsx (+48/-0). Test evidence file. Patch excerpt: + it('shows inline error for malformed invite emails', async () => {}) + it('submits a valid invite email', async () => {})
+case_execution_not_verified
+ev_1 - task - Original task - 95%
+ev_10 - log - unit tests - 75%
+ev_2 - pr_description - PR description - 70%
+ev_3 - diff - src/billing/InvoiceExportButton.tsx - 85%
+ev_3 - diff - src/dashboard/DashboardHome.tsx - 85%
+ev_3 - diff - src/features/auth/PasswordResetForm.tsx - 85%
+ev_3 - diff - src/team/InviteMemberForm.tsx - 85%
+ev_4 - changed_file - src/features/auth/passwordReset.ts - 85%
+ev_4 - diff - src/billing/exportInvoiceCsv.ts - 85%
+ev_4 - diff - src/dashboard/dashboardCopy.ts - 85%
+ev_4 - test - src/team/InviteMemberForm.test.tsx - 85%
+ev_5 - check - lint - 90%
+ev_5 - check - unit tests - 45%
+ev_5 - test - src/features/auth/PasswordResetForm.test.tsx - 85%
+ev_6 - changed_file - src/server/auth/sessionExpiry.ts - 85%
+ev_6 - check - lint - 90%
+ev_6 - check - typecheck - 90%
+ev_6 - check - unit tests - 90%
+ev_7 - changed_file - src/server/auth/permissions.ts - 85%
+ev_7 - check - typecheck - 90%
+ev_7 - log - unit tests - 45%
+ev_7 - log - unit tests - 75%
+ev_8 - check - lint - 90%
+ev_8 - check - unit tests - 90%
+ev_9 - check - unit tests - 90%
+ev_9 - log - unit tests - 75%
+localization_metadata_budget
+modified src/billing/InvoiceExportButton.tsx (+52/-8). Risk-sensitive path. Patch excerpt: + const result = await exportInvoicesToCsv(selectedInvoices)
++ if (!result.ok) setError('You do not have permission to export invoices')
+modified src/billing/InvoiceExportButton.tsx (+52/-8). Risk-sensitive path. Patch excerpt: + const result = await exportInvoicesToCsv(selectedInvoices) + if (!result.ok) setError('You do not have permission to export invoices')
+modified src/dashboard/DashboardHome.tsx (+31/-22). Patch excerpt: + <h1>Projects needing attention</h1>
++ <ProjectSummary density="compact" />
+modified src/dashboard/DashboardHome.tsx (+31/-22). Patch excerpt: + <h1>Projects needing attention</h1> + <ProjectSummary density="compact" />
+modified src/dashboard/dashboardCopy.ts (+14/-6). Patch excerpt: + export const emptyStateCopy = 'No blocked work needs review right now.'
+modified src/features/auth/PasswordResetForm.tsx (+34/-8). Risk-sensitive path. Patch excerpt: + if (!isValidEmail(email)) setError('Enter a valid email address')
+modified src/features/auth/PasswordResetForm.tsx (+38/-9). Risk-sensitive path. Patch excerpt: + if (!isValidEmail(email)) setError('Enter a valid email address')
++ return sendPasswordReset(email)
+modified src/features/auth/passwordReset.ts (+18/-3). Risk-sensitive path.
+modified src/features/auth/passwordReset.ts (+21/-4). Risk-sensitive path.
+modified src/server/auth/permissions.ts (+12/-19). Risk-sensitive path.
+modified src/server/auth/sessionExpiry.ts (+47/-33). Risk-sensitive path.
+modified src/team/InviteMemberForm.tsx (+39/-12). Patch excerpt: + if (!isValidInviteEmail(email)) setError('Enter a valid invite email')
+patch_unavailable
+purpose_interpretation_unavailable
+source_ambiguous
+source_unprocessed
+src/billing/InvoiceExportButton.tsx
+src/billing/InvoiceExportButton.tsx, src/billing/exportInvoiceCsv.ts
+src/billing/exportInvoiceCsv.ts
+src/dashboard/DashboardHome.tsx
+src/dashboard/dashboardCopy.ts
+src/features/auth/PasswordResetForm.tsx
+src/features/auth/PasswordResetForm.tsx, src/features/auth/passwordReset.ts
+src/features/auth/passwordReset.ts
+src/server/auth/permissions.ts
+src/server/auth/permissions.ts is risk-sensitive and does not clearly map to the stated criteria.
+src/server/auth/sessionExpiry.ts
+src/server/auth/sessionExpiry.ts is risk-sensitive and does not clearly map to the stated criteria.
+src/team/InviteMemberForm.tsx
+src/team/InviteMemberForm.tsx, src/team/InviteMemberForm.test.tsx
+unit tests: 수집 안 됨 — Status: unknown. unit tests - No check data was provided
+unit tests: 수집 안 됨 — Status: unknown. unit tests: No unit-test log was provided for this PR.
+unit tests: 실패 — Status: failed. unit tests - 1 failing test in InviteMemberForm
+unit tests: 실패 — Status: failed. unit tests: FAIL InviteMemberForm.test.tsx
+Expected inline error to be visible, received null
+unit tests: 통과 — Status: passed. unit tests - Auth tests passed
+unit tests: 통과 — Status: passed. unit tests - Password reset tests passed
+unit tests: 통과 — Status: passed. unit tests: Password reset invalid email test passed
+unit tests: 통과 — Status: passed. unit tests: PasswordResetForm invalid email path passed
+PasswordResetForm valid email path passed
+낮음 - src/features/auth/passwordReset.ts
+낮음: src/features/auth/passwordReset.ts
+높음 - missing targeted test
+높음 - self reported test gap
+높음 - src/billing/InvoiceExportButton.tsx
+높음 - src/billing/exportInvoiceCsv.ts
+높음 - src/features/auth/PasswordResetForm.tsx
+높음 - src/server/auth/permissions.ts
+높음 - src/server/auth/sessionExpiry.ts
+높음: src/billing/InvoiceExportButton.tsx
+높음: src/billing/exportInvoiceCsv.ts
+높음: src/features/auth/PasswordResetForm.tsx
+높음: src/server/auth/permissions.ts
+높음: src/server/auth/sessionExpiry.ts
+변경 후 · 7f4dcf8 · 줄 37-57
+변경 후 · e0e0dea · 줄 55-140
+보통 - ambiguous requirement
+보통 - missing execution
+보통 - missing implementation
+보통 - src/dashboard/DashboardHome.tsx
+보통 - src/dashboard/dashboardCopy.ts
+보통: src/dashboard/DashboardHome.tsx
+보통: src/dashboard/dashboardCopy.ts
+수집 안 됨 - ev_5 - check - unit tests - 45%
+수집 안 됨 - ev_7 - log - unit tests - 45%
+실패 - ev_6 - check - unit tests - 90%
+실패 - ev_7 - log - unit tests - 75%
+치명적 근거 공백 - missing targeted test
+치명적 근거 공백 - src/team/InviteMemberForm.tsx
+치명적 근거 공백: src/team/InviteMemberForm.tsx
+통과 - ev_10 - log - unit tests - 75%
+통과 - ev_8 - check - unit tests - 90%
+통과 - ev_9 - check - unit tests - 90%
+통과 - ev_9 - log - unit tests - 75%
+한계: Check/status metadata was available, but no test/build execution evidence was found.
+한계: case_execution_not_verified
+한계: localization_metadata_budget

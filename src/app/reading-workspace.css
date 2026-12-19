@@ -903,6 +903,8 @@
 /* The automated-judgment notice stays above the table at caption size; the table is the content. */
 .github-dashboard .report-workspace .report-hierarchy p.report-purpose-verdict-notice, .report-hierarchy p.report-purpose-verdict-notice, .github-dashboard .report-workspace-main > p.report-purpose-verdict-notice { max-width: none; margin: 16px 0 0; color: var(--workspace-muted, var(--c-muted)); font-size: var(--fs-14); line-height: 1.5; }
 .report-hierarchy .report-reader-summary { margin-top: 24px; }
+/* Korean report only: one closing line when some generated sentences stay in their original English. */
+p.report-original-note { max-width: none; margin: 16px 0 0; color: var(--workspace-muted, var(--c-muted)); font-size: var(--fs-12); line-height: 1.5; }
 /* Container width also handles the desktop report/code split, not just the phone viewport.
    Narrow: each purpose is its own card. Closed, a card shows the purpose and its verdict only; opening it adds
    the change, the one note and the evidence. Longer lists and the PR's own wording sit one more tap away. */
