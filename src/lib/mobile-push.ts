@@ -45,6 +45,8 @@ export async function sendNativePush(message:PushMessage,config:Transport):Promi
    const r=await fetch(`https://fcm.googleapis.com/v1/projects/${config.firebaseProject}/messages:send`,{method:'POST',headers:{Authorization:'Bearer '+await config.firebaseAccessToken(),'Content-Type':'application/json'},body:JSON.stringify({message:{token:message.token,...payload,android:{priority:'high',ttl:'0s',notification:{tag:message.eventKey,channel_id:'reports',icon:'ic_stat_diffevidence'}}}}),signal:AbortSignal.timeout(10000)});
    if(r.ok)return 'sent';
    const body=await r.json().catch(()=>null);
+   // Diagnostic only: status and provider error codes, never the token or payload.
+   console.warn('push_android_rejected',r.status,body?.error?.status,(body?.error?.details??[]).map((d:{errorCode?:string})=>d.errorCode).filter(Boolean).join(','));
    if(r.status===404&&body?.error?.details?.some((d:{errorCode?:string})=>d.errorCode==='UNREGISTERED'))return 'invalid';
    return r.status>=500&&!r.headers.has('retry-after')?'retryable':'failed';
   }catch{return 'unknown';}
