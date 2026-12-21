@@ -179,7 +179,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     }).then(keep);
     if(Capacitor.getPlatform()!=='web')void PushNotifications.addListener('pushNotificationActionPerformed', action => {
       const report=reportFromPush(action.notification.data);
-      if(!disposed&&(report||action.notification.data?.eventKind==='analysis_failed')){setNotificationReport(report??undefined);setPath('/dashboard');void PushNotifications.removeDeliveredNotifications({notifications:[action.notification]}).catch(()=>{});}
+      if(!disposed&&(report||action.notification.data?.eventKind==='analysis_failed')){setNotificationReport(report??undefined);setPath('/dashboard');}
+      // No removeDeliveredNotifications here: a tapped tray notification is already dismissed, and its id is absent, which crashes the Android plugin (NPE in PushNotificationsPlugin.removeDeliveredNotifications).
     }).then(keep);
     void NativeApp.addListener('appStateChange', ({isActive})=>{
       if(isActive){session.current?.resume();void push.current?.resume();}
