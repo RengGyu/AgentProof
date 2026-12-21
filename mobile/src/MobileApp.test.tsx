@@ -300,3 +300,43 @@ it('logs a failed server session release on logout without blocking or showing a
  expect(nodes().filter(n=>n.props.role==='status').map(n=>n.props.children)).toEqual(['Signed out on this device.']);
  warn.mockRestore();
 });
+
+it('opens the demo from sign-in with no request, push registration or stored token, refuses paid actions, and leaves on Back',async()=>{
+ const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
+ const {PushNotifications}=await import('@capacitor/push-notifications');
+ screen('WorkspaceSignIn').props.onTryDemo();render();await settle();
+ const dashboard=screen('PublicGitHubDashboard');expect(dashboard).toBeDefined();
+ expect(nodes().some(n=>n.props.className==='native-demo-banner')).toBe(true);
+ expect(dashboard.props.deviceSettings).toBeUndefined();
+ expect(await (await dashboard.props.runtime.request('/api/dashboard/session')).json()).toEqual({signedIn:true});
+ // A paid action is refused in place, with the reason shown.
+ const refused=await dashboard.props.runtime.request('/api/dashboard/analyze',{method:'POST',body:'{}'});render();
+ expect(refused.status).toBe(403);
+ expect(nodes().find(n=>n.props.className==='native-toast')?.props.children).toBe('Not available in the demo. Sign in with GitHub to use it.');
+ await dashboard.props.runtime.connectRepository();
+ dashboard.props.runtime.navigate('/analyze?launch=x');render();expect(screen('AnalyzeWorkspace')).toBeUndefined();
+ // Account deletion and the fictional repository's GitHub pages stay closed.
+ const click=(href:string)=>{const event={target:{closest:()=>({getAttribute:()=>href})},preventDefault:vi.fn()};tree.props.onClickCapture(event);render();};
+ click('/account/delete');click('https://github.com/sample-org/report-service/pull/27');
+ expect(Browser.open).not.toHaveBeenCalled();expect(screen('PublicGitHubDashboard')).toBeDefined();
+ expect(CapacitorHttp.request).not.toHaveBeenCalled();expect(CapacitorHttp.post).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled();
+ expect(PushNotifications.checkPermissions).not.toHaveBeenCalled();
+ expect(SecureStorage.setItem).not.toHaveBeenCalled();expect(hooks.vault.size).toBe(0);
+ // Back at the demo's root returns to sign-in; the demo's client answers nothing afterwards.
+ hooks.listeners.backButton({});render();
+ expect(screen('WorkspaceSignIn')).toBeDefined();expect(screen('PublicGitHubDashboard')).toBeUndefined();
+ await expect(dashboard.props.runtime.request('/api/dashboard/session')).rejects.toThrow('Session ended');
+});
+it('leaves the demo from its banner and from Settings sign-out',async()=>{
+ screen('WorkspaceSignIn').props.onTryDemo();render();
+ nodes().find(n=>n.props.className==='native-demo-banner').props.children[1].props.onClick();render();
+ expect(screen('WorkspaceSignIn')).toBeDefined();
+ screen('WorkspaceSignIn').props.onTryDemo();render();
+ expect((await screen('PublicGitHubDashboard').props.runtime.request('/api/tenants/auth/session',{method:'DELETE'})).ok).toBe(true);render();
+ expect(screen('WorkspaceSignIn')).toBeDefined();expect(CapacitorHttp.request).not.toHaveBeenCalled();
+});
+it('starts in the demo when the welcome screen chose it and no sign-in is stored',async()=>{
+ hooks.slots=[];render({startDemo:true});await settle();
+ expect(screen('PublicGitHubDashboard')).toBeDefined();expect(Browser.open).not.toHaveBeenCalled();
+ expect(nodes().some(n=>n.props.className==='native-demo-banner')).toBe(true);
+});

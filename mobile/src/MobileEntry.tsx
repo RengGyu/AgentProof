@@ -43,6 +43,8 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
   /** Entering the workspace starts a new history: the welcome choice is behind it, not under it. */
   const enterWorkspace = () => { setStarted(true); setStack(['workspace']); };
   const [started, setStarted] = useState(!reviewDemoEnabled);
+  // The welcome screen's demo choice: the workspace then opens on sample data instead of signing in.
+  const [demoChosen, setDemoChosen] = useState(false);
   const [deletionRequest, setDeletionRequest] = useState(0);
   // The shell and its documents follow the app language as it changes.
   const [language, setLanguage] = useState<AppLanguage>(readAppLanguage());
@@ -89,8 +91,8 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
     }
   }
   return <div onClickCapture={openPublicLink}>
-    {started ? <div hidden={screen !== 'workspace'}><MobileApp apiOrigin={apiOrigin} backActive={screen === 'workspace'} registerBack={registerWorkspaceBack.current} autoSignIn={reviewDemoEnabled} openDeletion={deletionRequest} onPrivacy={() => open('privacy')} onTerms={() => open('terms')} /></div> : null}
-    {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn language={language} message="" onSignIn={async () => enterWorkspace()} onReviewDemo={reviewDemoEnabled ? () => open('demo') : undefined} onPrivacy={() => open('privacy')} publicOrigin={apiOrigin} /></div> : null}
+    {started ? <div hidden={screen !== 'workspace'}><MobileApp apiOrigin={apiOrigin} backActive={screen === 'workspace'} registerBack={registerWorkspaceBack.current} autoSignIn={reviewDemoEnabled} startDemo={demoChosen} openDeletion={deletionRequest} onPrivacy={() => open('privacy')} onTerms={() => open('terms')} /></div> : null}
+    {screen === 'welcome' ? <div className="native-shell"><WorkspaceSignIn language={language} message="" onSignIn={async () => enterWorkspace()} onTryDemo={() => { setDemoChosen(true); enterWorkspace(); }} onReviewDemo={reviewDemoEnabled ? () => open('demo') : undefined} onPrivacy={() => open('privacy')} publicOrigin={apiOrigin} /></div> : null}
     {screen === 'demo' && reviewDemoEnabled && !started ? <div className="native-shell"><StoreReviewDemo locale={storeReviewSampleLocale(typeof navigator === 'undefined' ? undefined : navigator.language)} onExit={() => open('welcome')} onPrivacy={() => open('privacy')} /></div> : null}
     {screen === 'privacy' ? <div className="native-shell"><PrivacyPolicy publicOrigin={apiOrigin} publicUrls={publicUrls} language={documentLanguage} onLanguage={switchDocumentLanguage} onBack={goBack} /></div> : null}
     {screen === 'terms' ? <div className="native-shell"><TermsOfService publicOrigin={apiOrigin} publicUrls={publicUrls} language={documentLanguage} onLanguage={switchDocumentLanguage} onBack={goBack} /></div> : null}

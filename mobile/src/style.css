@@ -44,6 +44,12 @@ html { background: var(--c-canvas); }
   box-shadow: 0 0 0 12px var(--c-canvas);
 }
 .native-shell .workspace-sign-in .workspace-sign-in-status { order: 6; }
+.native-shell .workspace-sign-in .workspace-sign-in-demo { order: 5; width: 100%; min-height: 48px; margin: 12px 0 0; border-radius: var(--radius-l); font-size: var(--fs-16); }
+/* Demo mode: one quiet strip above the workspace, with the way back to sign-in. */
+.native-demo-banner { display: flex; align-items: center; gap: 8px; max-width: 1180px; margin: 8px 16px 0; padding: 6px 6px 6px 12px; border: 1px solid var(--c-line); border-radius: var(--radius-l); background: var(--c-wait-bg); color: var(--c-wait); font-size: var(--fs-14); line-height: 20px; }
+.native-demo-banner > span { flex: 1; min-width: 0; }
+.native-demo-banner > button { flex: none; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (min-width: 1212px) { .native-demo-banner { margin: 8px auto 0; } }
 .native-shell .workspace-sign-in .workspace-sign-in-footer { margin-top: 16px; border-top: 0; }
 .native-shell .workspace-sign-in .workspace-sign-in-footer nav { justify-content: center; gap: 0 16px; min-height: 0; }
 .native-shell .workspace-sign-in .workspace-sign-in-footer :is(a, button) { font-size: var(--fs-12); }

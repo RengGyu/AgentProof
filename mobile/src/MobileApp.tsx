@@ -9,6 +9,8 @@ import { AnalyzeWorkspace } from '../../src/components/AnalyzeWorkspace';
 import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/AccountDeletionPanel';
 import { createLoginAttempt, resolveInstallLink } from './auth-flow';
 import { createNativeWorkspaceClient } from './workspace-client';
+import { createDemoWorkspaceClient } from './demo-workspace';
+import { clearReportCodeCache } from '../../src/components/ReportCodeViewer';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import { BackButton } from '../../src/components/BackButton';
 import { nativeSessionStore } from './session-store';
@@ -17,7 +19,11 @@ import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLaye
 import { listenEdgeSwipeBack } from './edge-swipe';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
-type Client = ReturnType<typeof createNativeWorkspaceClient>;
+/** demo: the bundled sample workspace (demo-workspace), with no transport, push or stored sign-in. */
+type Client = ReturnType<typeof createNativeWorkspaceClient> & { demo?: true };
+/** Device keys the shared dashboard writes as it is used (last repository, read inbox events); the demo puts them back on exit. */
+const DEMO_RESTORED_KEYS = ['agentproof.workspace.repository.v1', 'agentproof.inbox.read.v1'];
+const DEMO_NOTICE_MS = 2600;
 function base64url(bytes: Uint8Array) { return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 /** Hardware Back leaves the innermost open layer first, each through that layer's own control:
@@ -27,8 +33,8 @@ export const NATIVE_BACK_TARGETS=WORKSPACE_LAYER_CONTROLS.map(control=>control.s
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 /** Native shell copy in the one app language (src/lib/app-language). */
 const COPY = {
-  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…' },
-  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…' }
+  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…', demoBanner: 'Demo · sample data only, nothing is sent', demoExit: 'Exit demo', demoBlocked: 'Not available in the demo. Sign in with GitHub to use it.' },
+  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…', demoBanner: '데모 · 샘플 데이터만 쓰며 아무것도 전송하지 않음', demoExit: '데모 나가기', demoBlocked: '데모에서는 쓸 수 없습니다. GitHub로 로그인하면 쓸 수 있습니다.' }
 } as const;
 /** The device's report-notification switch, shown inside Settings. The switch is named by its row; its state is its checked value. */
 export function NativePushSetting({ state, pending, onToggle, language }: { state: PushState; pending: boolean; onToggle: () => void; language: AppLanguage }) {
@@ -43,7 +49,8 @@ const GITHUB_NOTICE_MS = 600;
 
 /** registerBack: MobileEntry owns the one native Back listener and asks this workspace to close its top layer;
  *  the handler returns false at the workspace root. Without it, this shell listens itself and exits at the root. */
-export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onPrivacy, onTerms, backActive = true, registerBack }: { apiOrigin: string; autoSignIn?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean; registerBack?: (handler: () => boolean) => () => void }) {
+/** startDemo: open the demo instead of signing in when no stored sign-in is found (the welcome screen's demo choice). */
+export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, openDeletion = 0, onPrivacy, onTerms, backActive = true, registerBack }: { apiOrigin: string; autoSignIn?: boolean; startDemo?: boolean; openDeletion?: number; onPrivacy?: () => void; onTerms?: () => void; backActive?: boolean; registerBack?: (handler: () => boolean) => () => void }) {
   const [client, setClient] = useState<Client | null>(null);
   const [path, setPath] = useState('/dashboard');
   const [message, setMessage] = useState('');
@@ -79,6 +86,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     else if (client && !checking) {
       layers.push(...workspaceLayers());
       if (path !== '/dashboard' && !(deletionPending && path === '/account/delete')) layers.push({ id: 'sub-screen', close: () => setPath('/dashboard') });
+      // The demo was opened from the sign-in screen, so its root returns there.
+      if (client.demo) layers.push({ id: 'demo', close: () => leaveDemo() });
     }
     return closeTopLayer(layers);
   };
@@ -92,6 +101,37 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     setClient(null); setNotificationReport(undefined); setInstallation(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
   }, []);
   const completed = useCallback(() => { clearLocal(); setMessage(m().deleted); }, [clearLocal]);
+
+  const demoNotice = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const demoSaved = useRef<Array<[string, string | null]>>([]);
+  /** A refused demo action says why, briefly, wherever the user has scrolled. */
+  function showDemoBlocked() {
+    clearTimeout(demoNotice.current);
+    setToast(m().demoBlocked);
+    demoNotice.current = setTimeout(() => setToast(''), DEMO_NOTICE_MS);
+  }
+  /** Opens the workspace on bundled sample data. Nothing is stored, registered or sent; an app restart starts signed out. */
+  function enterDemo() {
+    if (login.current.active()) return;
+    session.current?.close();
+    try { demoSaved.current = DEMO_RESTORED_KEYS.map(key => [key, localStorage.getItem(key)]); } catch { demoSaved.current = []; }
+    const next: Client = { ...createDemoWorkspaceClient({ locale: () => languageRef.current, onBlocked: showDemoBlocked, onExit: () => leaveDemo(),
+      navigate: destination => { if (destination.split('?')[0] === '/analyze') showDemoBlocked(); else setPath(destination); } }), demo: true };
+    next.runtime.signIn = async () => { leaveDemo(); await signIn(); };
+    next.runtime.connectRepository = async () => showDemoBlocked();
+    session.current = next;
+    setClient(next); setPath('/dashboard'); setMessage(''); setChecking(false); setDeletionPending(false);
+  }
+  /** Back to the sign-in screen with the demo's memory, code cache and device keys gone. */
+  function leaveDemo() {
+    if (!session.current?.demo) return;
+    session.current.close(); session.current = null;
+    clearReportCodeCache();
+    try { for (const [key, value] of demoSaved.current) { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } } catch { /* storage unavailable */ }
+    demoSaved.current = [];
+    clearTimeout(demoNotice.current);
+    setClient(null); setNotificationReport(undefined); setInstallation(undefined); setPath('/dashboard'); setMessage(''); setToast('');
+  }
 
   async function signIn() {
     if (!apiOrigin.startsWith('https://')) { setMessage(m().secureServer); return; }
@@ -206,7 +246,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   useEffect(() => registerBack?.(() => backHandler.current()), [registerBack]);
 
   useEffect(()=>{
-    if(!client)return;
+    if(!client||client.demo)return;
     const platform=Capacitor.getPlatform();if(platform!=='ios'&&platform!=='android')return;
     const registration=createPushRegistration({plugin:PushNotifications,runtime:client.runtime,platform,deviceId:pushDeviceId(localStorage),onState:setPushState,...(platform==='android'?{canDisplay:async()=> (await DeviceNotifications.displayAllowed()).allowed}:{})});
     push.current=registration;void registration.resume();
@@ -223,13 +263,15 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       setRestoring(false);
       if (attemptEpoch !== epoch.current || session.current || login.current.active()) return;
       if (token) { try { startSession(token); return; } catch { void nativeSessionStore().erase(); } }
+      if (startDemo) { enterDemo(); return; }
       if (autoSignIn) void signIn();
     });
     return () => { live = false; };
   }, []);
   useEffect(() => {
     if (!openDeletion) return;
-    if (client) { setPublicPage(null); setPath('/account/delete'); }
+    if (client?.demo) showDemoBlocked();
+    else if (client) { setPublicPage(null); setPath('/account/delete'); }
     else setPublicPage('deletion');
   }, [openDeletion]);
 
@@ -251,6 +293,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
     // The terms render inside the app: a browser tab here led on to the whole web site.
     if (url.origin === apiOrigin && url.pathname === '/terms' && onTerms) { onTerms(); return; }
     if (url.origin === apiOrigin && url.pathname === '/account/delete' && !client) { setPublicPage('deletion'); return; }
+    // The demo's repository is fictional (no GitHub page) and it has no account to delete or analysis to run.
+    if (client?.demo && (url.origin === apiOrigin ? ['/account/delete', '/analyze'].includes(url.pathname) : /(^|\.)github\.com$/i.test(url.hostname))) { showDemoBlocked(); return; }
     if (url.origin === apiOrigin && ['/', '/dashboard', '/analyze', '/account/delete'].includes(url.pathname)) {
       if (!deletionPending) setPath(url.pathname === '/' ? '/dashboard' : `${url.pathname}${url.search}`);
     } else if (url.protocol === 'https:') {
@@ -270,7 +314,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
   };
   const togglePush = () => { if (pushPending) return; const active = session.current; setPushPending(true); void (pushState === 'on' ? push.current?.disable() : push.current?.enable())?.finally(() => { if (session.current === active) setPushPending(false); }); };
   // Push lives in Settings (passed into the shared dashboard), not in a strip over the dashboard.
-  const pushSettings = client && !checking && !deletionPending && pushState !== 'unsupported' ? <NativePushSetting state={pushState} pending={pushPending} onToggle={togglePush} language={language} /> : undefined;
+  const pushSettings = client && !client.demo && !checking && !deletionPending && pushState !== 'unsupported' ? <NativePushSetting state={pushState} pending={pushPending} onToggle={togglePush} language={language} /> : undefined;
   /** The shared native top bar: back arrow, screen title, and at most one quiet text action. */
   const topBar = (title: string, onBack?: () => void, action?: { label: string; run: () => void }, backLabel: string = t.backToWorkspace) => <header className="native-navigation native-topbar">
     {onBack ? <BackButton label={backLabel} onClick={onBack} /> : <span className="native-topbar-spacer" />}
@@ -285,13 +329,16 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       <span role="status">{message}</span>
       <button type="button" aria-label={t.dismiss} onClick={() => setMessage('')}>×</button>
     </div>}
-    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingSignIn}</p></section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingAccount}</p><div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
+    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingSignIn}</p></section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onTryDemo={enterDemo} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingAccount}</p><div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
       {topBar(t.deleteAccount, deletionPending ? undefined : () => setPath('/dashboard'), { label: t.logOut, run: logOut })}
       <AccountDeletionPanel language={language} request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>
       <nav className="native-navigation"><BackButton label={t.backToWorkspace} onClick={() => setPath('/dashboard')} /></nav>
       <AnalyzeWorkspace key={path} runtime={client.runtime} launchNonce={new URLSearchParams(path.split('?')[1]).get('launch') ?? undefined} />
-    </> : <PublicGitHubDashboard runtime={client.runtime} installationId={installation} initialReportId={notificationReport} deviceSettings={pushSettings} />}
+    </> : <>
+      {client.demo ? <div className="native-demo-banner" role="note"><span>{t.demoBanner}</span><button type="button" onClick={leaveDemo}>{t.demoExit}</button></div> : null}
+      <PublicGitHubDashboard runtime={client.runtime} installationId={installation} initialReportId={notificationReport} deviceSettings={pushSettings} />
+    </>}
     </>}
   </div>;
 }

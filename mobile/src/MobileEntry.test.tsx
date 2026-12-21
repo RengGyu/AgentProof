@@ -148,3 +148,7 @@ it('follows app-language changes on the welcome screen and in the privacy and te
   expect(find(tree, PrivacyPolicy).props.language).toBe('en');
   vi.unstubAllGlobals();
 });
+it('opens the demo from the welcome screen as the workspace, never the store sample', () => {
+  let tree = render(); find(tree, WorkspaceSignIn).props.onTryDemo(); tree = render();
+  expect(find(tree, MobileApp)?.props.startDemo).toBe(true); expect(find(tree, StoreReviewDemo)).toBeUndefined();
+});
