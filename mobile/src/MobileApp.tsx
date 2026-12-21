@@ -14,6 +14,7 @@ import { BackButton } from '../../src/components/BackButton';
 import { nativeSessionStore } from './session-store';
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
 import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLayer } from './back-stack';
+import { listenEdgeSwipeBack } from './edge-swipe';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 type Client = ReturnType<typeof createNativeWorkspaceClient>;
@@ -190,6 +191,8 @@ export function MobileApp({ apiOrigin, autoSignIn = false, openDeletion = 0, onP
       if(backDelegated.current||!backOwned.current)return;
       if(!backHandler.current()&&Capacitor.getPlatform()==='android')void NativeApp.exitApp();
     }).then(keep);
+    // iOS: a left-edge swipe does what Android Back does (same ownership rules as above).
+    if(Capacitor.getPlatform()==='ios'){const stop=listenEdgeSwipeBack(()=>{if(!backDelegated.current&&backOwned.current)backHandler.current();});keep({remove:async()=>stop()});}
     void Browser.addListener('browserFinished', () => {
       // Android can report the Custom Tab closed a few ms before the sign-in link arrives (GitHub already approved),
       // so give that link a moment before treating the close as a cancelled sign-in.

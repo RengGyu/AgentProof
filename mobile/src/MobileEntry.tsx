@@ -12,6 +12,7 @@ import { TermsOfService } from '../../src/components/TermsOfService';
 import AccountDeletionPanel from '../../src/components/AccountDeletionPanel';
 import { nativeSessionStore } from './session-store';
 import { closeScreen, openScreen, topScreen } from './back-stack';
+import { listenEdgeSwipeBack } from './edge-swipe';
 
 type Screen = 'welcome' | 'workspace' | 'demo' | 'privacy' | 'terms' | 'deletion';
 /** Shell copy in the app language (src/lib/app-language). */
@@ -70,7 +71,8 @@ export function MobileEntry({ apiOrigin, reviewDemoEnabled = false, publicUrls }
   useEffect(() => {
     let disposed = false, listener: { remove(): Promise<void> } | undefined;
     void NativeApp.addListener('backButton', () => back.current()).then(handle => { if (disposed) void handle.remove(); else listener = handle; }, () => undefined);
-    return () => { disposed = true; void listener?.remove(); };
+    const stopSwipe = Capacitor.getPlatform() === 'ios' ? listenEdgeSwipeBack(() => back.current()) : undefined;
+    return () => { disposed = true; void listener?.remove(); stopSwipe?.(); };
   }, []);
   /** An on-screen back arrow does what Back does on that screen. */
   const goBack = () => setStack(closeScreen(history.current));
