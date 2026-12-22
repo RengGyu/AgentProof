@@ -33,8 +33,8 @@ export const NATIVE_BACK_TARGETS=WORKSPACE_LAYER_CONTROLS.map(control=>control.s
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 /** Native shell copy in the one app language (src/lib/app-language). */
 const COPY = {
-  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…', demoBanner: 'Demo · sample data only', demoExit: 'Exit demo', demoBlocked: 'Not available in the demo. Sign in with GitHub to use it.' },
-  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…', demoBanner: '데모 · 샘플 데이터만 사용', demoExit: '데모 나가기', demoBlocked: '데모에서는 쓸 수 없습니다. GitHub로 로그인하면 쓸 수 있습니다.' }
+  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…', demoBanner: 'Demo · sample data only', demoExit: 'Exit demo', demoBlocked: 'Not available in the demo. Sign in with GitHub to use it.', demoRun: 'Demo run: nothing is analyzed or counted. A prepared sample will appear.', demoRunDone: 'This is a prepared sample, not a real analysis.' },
+  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…', demoBanner: '데모 · 샘플 데이터만 사용', demoExit: '데모 나가기', demoBlocked: '데모에서는 쓸 수 없습니다. GitHub로 로그인하면 쓸 수 있습니다.', demoRun: '데모 실행: 실제 분석이나 한도 차감은 없습니다. 준비된 샘플이 나옵니다.', demoRunDone: '실제 분석이 아니라 준비된 샘플입니다.' }
 } as const;
 /** The device's report-notification switch, shown inside Settings. The switch is named by its row; its state is its checked value. */
 export function NativePushSetting({ state, pending, onToggle, language }: { state: PushState; pending: boolean; onToggle: () => void; language: AppLanguage }) {
@@ -104,18 +104,21 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
 
   const demoNotice = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const demoSaved = useRef<Array<[string, string | null]>>([]);
-  /** A refused demo action says why, briefly, wherever the user has scrolled. */
-  function showDemoBlocked() {
+  /** A demo notice, wherever the user has scrolled; it goes away by itself unless it is kept for a run in progress. */
+  function showDemoNotice(text: string, keep = false) {
     clearTimeout(demoNotice.current);
-    setToast(m().demoBlocked);
-    demoNotice.current = setTimeout(() => setToast(''), DEMO_NOTICE_MS);
+    setToast(text);
+    if (!keep) demoNotice.current = setTimeout(() => setToast(''), DEMO_NOTICE_MS);
   }
+  /** A refused demo action says why. */
+  const showDemoBlocked = () => showDemoNotice(m().demoBlocked);
   /** Opens the workspace on bundled sample data. Nothing is stored, registered or sent; an app restart starts signed out. */
   function enterDemo() {
     if (login.current.active()) return;
     session.current?.close();
     try { demoSaved.current = DEMO_RESTORED_KEYS.map(key => [key, localStorage.getItem(key)]); } catch { demoSaved.current = []; }
-    const next: Client = { ...createDemoWorkspaceClient({ locale: () => languageRef.current, onBlocked: showDemoBlocked, onExit: () => leaveDemo(),
+    const next: Client = { ...createDemoWorkspaceClient({ locale: () => languageRef.current, onBlocked: showDemoBlocked,
+      onRun: running => showDemoNotice(running ? m().demoRun : m().demoRunDone, running), onExit: () => leaveDemo(),
       navigate: destination => { if (destination.split('?')[0] === '/analyze') showDemoBlocked(); else setPath(destination); } }), demo: true };
     next.runtime.signIn = async () => { leaveDemo(); await signIn(); };
     next.runtime.connectRepository = async () => showDemoBlocked();

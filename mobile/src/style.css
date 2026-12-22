@@ -13,7 +13,7 @@ html { background: var(--c-canvas); }
 .native-topbar-title { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-16); font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .native-topbar-spacer { flex: 0 0 44px; }
 .native-topbar-action { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font: inherit; font-size: var(--fs-16); font-weight: 500; cursor: pointer; }
-.native-toast { position: fixed; z-index: 50; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: var(--radius-pill); background: var(--c-ink); color: #fff; font-size: var(--fs-14); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.native-toast { position: fixed; z-index: 50; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: var(--radius-l); word-break: keep-all; pointer-events: none; background: var(--c-ink); color: #fff; font-size: var(--fs-14); box-shadow: 0 6px 20px rgba(0,0,0,.18); }
 .native-shell .github-session-loading { display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px 16px; }
 .native-shell .github-session-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .native-shell .account-deletion-panel { padding-inline: 16px; }
@@ -58,3 +58,7 @@ html { background: var(--c-canvas); }
 .native-shell .store-information { max-width: 40rem; padding-top: 0; }
 .native-shell .store-information-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; margin: 0 calc(-1 * var(--page-gutter, 16px)) 8px; padding: 4px var(--page-gutter, 16px); min-height: 52px; background: var(--c-canvas); border-bottom: 1px solid var(--c-line); }
 .native-shell .store-information-top .app-back-button { margin-left: -12px; }
+/* A demo run takes seconds, so the real analysis's expected duration is not shown. */
+.native-demo-banner ~ .github-dashboard .dashboard-duration-hint { display: none; }
+/* The demo refuses a row report with its own notice; the form's "check your connection" line would give a wrong reason. */
+.native-demo-banner ~ .github-dashboard .report-row-feedback > [role="alert"] { display: none; }

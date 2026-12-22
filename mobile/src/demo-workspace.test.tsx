@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createDemoWorkspaceClient } from './demo-workspace';
+import { createDemoWorkspaceClient, DEMO_QUEUED_MS, DEMO_RUNNING_MS } from './demo-workspace';
 import { DEMO_REPOSITORY, DEMO_REPOSITORY_ID } from './demo-fixtures';
 import { QuickSummaryPanel } from '../../src/components/PublicGitHubDashboard';
 import { buildDashboardPrEvidenceReview } from '../../src/lib/pr-evidence-review';
@@ -11,9 +11,19 @@ import { toQuickSummary } from '../../src/lib/github-dashboard-view-model';
 
 let fetch: ReturnType<typeof vi.fn>;
 let locale: 'en' | 'ko' = 'en';
-const onBlocked = vi.fn(), onExit = vi.fn();
-const client = () => createDemoWorkspaceClient({ locale: () => locale, onBlocked, onExit, navigate: vi.fn() });
+const onBlocked = vi.fn(), onRun = vi.fn(), onExit = vi.fn();
+const client = () => createDemoWorkspaceClient({ locale: () => locale, onBlocked, onRun, onExit, navigate: vi.fn() });
 const read = async (c: ReturnType<typeof client>, path: string, init?: RequestInit) => { const response = await c.runtime.request(path, init); return { status: response.status, body: await response.json() }; };
+/** A demo whose two simulated runs have finished, so all five pull requests have a report. */
+const finishedClient = async () => {
+  vi.useFakeTimers();
+  try {
+    const c = client();
+    for (const number of [24, 23]) expect((await read(c, '/api/dashboard/analyze', { method: 'POST', body: JSON.stringify({ prUrl: `https://github.com/${DEMO_REPOSITORY}/pull/${number}` }) })).status).toBe(202);
+    await vi.advanceTimersByTimeAsync(DEMO_QUEUED_MS + DEMO_RUNNING_MS);
+    return c;
+  } finally { vi.useRealTimers(); }
+};
 beforeEach(() => { locale = 'en'; vi.clearAllMocks(); fetch = vi.fn(); vi.stubGlobal('fetch', fetch); });
 afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals(); });
 
@@ -32,8 +42,8 @@ it('serves every workspace read from bundled data without any network call', asy
   expect(onBlocked).not.toHaveBeenCalled();
 });
 
-it('has a passing, a conflicting and an open-only report, each valid for the report reader in both languages', async () => {
-  const c = client();
+it('has a passing, a conflicting and an open-only report, each valid for the report reader in both languages, and so are the two prepared ones', async () => {
+  const c = await finishedClient();
   const { reports } = (await read(c, '/api/dashboard/reports')).body;
   const outcomes: Record<number, string[]> = {};
   for (const language of ['en', 'ko'] as const) {
@@ -54,11 +64,14 @@ it('has a passing, a conflicting and an open-only report, each valid for the rep
   expect(outcomes[25]).toEqual(['supports', 'supports']);
   expect(outcomes[27]).toContain('contradicts');
   expect(outcomes[26]).toEqual(['unknown', 'unknown']);
+  expect(outcomes[24]).toEqual(['supports', 'unknown']);
+  expect(outcomes[23]).toEqual(['supports', 'unknown']);
 });
 
 it('opens each cited after-change location in the code reader with an excerpt the reader accepts', async () => {
-  const c = client();
+  const c = await finishedClient();
   const { reports } = (await read(c, '/api/dashboard/reports')).body;
+  expect(reports).toHaveLength(5);
   for (const meta of reports) {
     const detail = (await read(c, `/api/dashboard/reports?id=${meta.id}`)).body;
     const review = buildDashboardPrEvidenceReview({ ...detail, id: meta.id, repositoryFullName: DEMO_REPOSITORY })!;

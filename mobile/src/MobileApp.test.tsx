@@ -327,6 +327,31 @@ it('opens the demo from sign-in with no request, push registration or stored tok
  expect(screen('WorkspaceSignIn')).toBeDefined();expect(screen('PublicGitHubDashboard')).toBeUndefined();
  await expect(dashboard.props.runtime.request('/api/dashboard/session')).rejects.toThrow('Session ended');
 });
+it('says a demo run gives a prepared sample while it runs and when it ends, and drops the run on leaving',async()=>{
+ vi.useFakeTimers();
+ try{
+  const toast=()=>nodes().find(n=>n.props.className==='native-toast')?.props.children;
+  const analyze=()=>screen('PublicGitHubDashboard').props.runtime.request('/api/dashboard/analyze',{method:'POST',body:JSON.stringify({prUrl:'https://github.com/sample-org/report-service/pull/24'})});
+  screen('WorkspaceSignIn').props.onTryDemo();render();
+  expect((await analyze()).status).toBe(202);render();
+  expect(toast()).toBe('Demo run: nothing is analyzed or counted. A prepared sample will appear.');
+  await vi.advanceTimersByTimeAsync(5900);render();expect(toast()).toContain('Demo run');
+  await vi.advanceTimersByTimeAsync(200);render();expect(toast()).toBe('This is a prepared sample, not a real analysis.');
+  await vi.advanceTimersByTimeAsync(3000);render();expect(toast()).toBeUndefined();
+  // Leaving during a run: no timer survives, nothing changes on the sign-in screen, and the next demo has no run or report for it.
+  nodes().find(n=>n.props.className==='native-demo-banner').props.children[1].props.onClick();render();
+  screen('WorkspaceSignIn').props.onTryDemo();render();expect((await analyze()).status).toBe(202);render();
+  const resumed=vi.fn();screen('PublicGitHubDashboard').props.runtime.subscribeResume(resumed);
+  nodes().find(n=>n.props.className==='native-demo-banner').props.children[1].props.onClick();render();
+  expect(vi.getTimerCount()).toBe(0);
+  const slots=[...hooks.slots];await vi.advanceTimersByTimeAsync(60_000);render();
+  expect(hooks.slots).toEqual(slots);expect(resumed).not.toHaveBeenCalled();expect(toast()).toBeUndefined();expect(screen('WorkspaceSignIn')).toBeDefined();
+  screen('WorkspaceSignIn').props.onTryDemo();render();
+  const runtime=screen('PublicGitHubDashboard').props.runtime;
+  expect((await (await runtime.request('/api/dashboard/reports?repositoryId=9101&scope=history&offset=0')).json())).toMatchObject({jobs:[],reports:[{pullRequestNumber:27},{pullRequestNumber:26},{pullRequestNumber:25}]});
+  expect(CapacitorHttp.request).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});
 it('leaves the demo from its banner and from Settings sign-out',async()=>{
  screen('WorkspaceSignIn').props.onTryDemo();render();
  nodes().find(n=>n.props.className==='native-demo-banner').props.children[1].props.onClick();render();

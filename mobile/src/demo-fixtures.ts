@@ -7,7 +7,8 @@ import { getStoreReviewSample, storeReviewSamplePullRequest, storeReviewSampleTi
  * reports with different outcomes. Every name, sentence, hash and line of code here is invented.
  *  - PR #27 reuses the store-review sample (one fit, two open rows, one conflict),
  *  - PR #25 is a follow-up whose two rows fit,
- *  - PR #26 has only open rows (a core-supported claim with an open condition, and a check focus).
+ *  - PR #26 has only open rows (a core-supported claim with an open condition, and a check focus),
+ *  - PRs #24 and #23 start without a report; a simulated run in the demo adds their prepared ones.
  * The reports carry a purpose summary and collected-file entries so the reader's cited code opens in place.
  */
 export type DemoLocale = 'en' | 'ko';
@@ -21,6 +22,7 @@ export const DEMO_REPOSITORY = 'sample-org/report-service';
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
 const sample = getStoreReviewSample(undefined, 'en')!;
 const HEAD_27 = sample.report!.purposeReview!.headSha, HEAD_25 = sha('2b7d'), BASE_25 = sha('8e41'), HEAD_26 = sha('9c1e'), BASE_26 = sha('4f06');
+const HEAD_24 = sha('e4a0'), BASE_24 = sha('d27c'), HEAD_23 = sha('71c3'), BASE_23 = sha('5b90');
 
 export function demoRepositories(): DashboardRepositoryGrant[] {
   return [{ installationId: 9001, repositoryId: DEMO_REPOSITORY_ID, repositoryFullName: DEMO_REPOSITORY, enabled: true, analysisEnabled: true, saveReportsEnabled: true, commentEnabled: false, llmAnalysisMode: 'enhanced', reportLanguage: 'en', repositoryPrivate: false }];
@@ -33,7 +35,7 @@ const titles: Record<number, Text> = {
   24: { en: 'Move report rendering into a worker', ko: '보고서 렌더링을 워커로 이동' },
   23: { en: 'Document the mobile sign-in flow', ko: '모바일 로그인 흐름 문서화' }
 };
-const heads: Record<number, string> = { 27: HEAD_27, 26: HEAD_26, 25: HEAD_25, 24: sha('e4a0'), 23: sha('71c3') };
+const heads: Record<number, string> = { 27: HEAD_27, 26: HEAD_26, 25: HEAD_25, 24: HEAD_24, 23: HEAD_23 };
 export function demoPullRequests(locale: DemoLocale) {
   return [27, 26, 25, 24, 23].map(number => ({ number, title: titles[number][locale], state: number > 24 ? 'open' : 'closed', headSha: heads[number] }));
 }
@@ -46,6 +48,12 @@ export function demoReports(now: number): DashboardSavedReport[] {
     { id: 'demo-report-26', repositoryId: DEMO_REPOSITORY_ID, pullRequestNumber: 26, headSha: HEAD_26, priority: 'medium', createdAt: at(26), freshness: 'current', copyEligible: true, availability: 'available' },
     { id: 'demo-report-25', repositoryId: DEMO_REPOSITORY_ID, pullRequestNumber: 25, headSha: HEAD_25, priority: 'low', createdAt: at(74), freshness: 'current', copyEligible: true, availability: 'available' }
   ];
+}
+
+/** Metadata for the prepared report a simulated run ends with; null for a pull request that has none to add. */
+export function demoPreparedReport(pullRequestNumber: number, now: number): DashboardSavedReport | null {
+  if (pullRequestNumber !== 24 && pullRequestNumber !== 23) return null;
+  return { id: `demo-report-${pullRequestNumber}`, repositoryId: DEMO_REPOSITORY_ID, pullRequestNumber, headSha: heads[pullRequestNumber], priority: pullRequestNumber === 24 ? 'medium' : 'low', createdAt: new Date(now).toISOString(), freshness: 'current', copyEligible: true, availability: 'available' };
 }
 
 export function demoActivity(reports: DashboardSavedReport[]): DashboardActivityEvent[] {
@@ -138,6 +146,25 @@ const SOURCE: Record<string, string[]> = {
     "import { defaults } from './config';", '', 'export type BackoffOptions = {', '  baseMs?: number;', '  maxMs?: number;', '};', '', '/** Delay before retry number `attempt` (1-based). */',
     'export function backoffDelay(attempt: number, options: BackoffOptions) {', '  const base = options.baseMs ?? defaults.baseMs;', '  const max = options.maxMs ?? defaults.maxMs;',
     '  return Math.min(max, base * 2 ** (attempt - 1));', '}'
+  ],
+  [`${HEAD_24}:src/api/reports.ts`]: [
+    "import { NextResponse } from 'next/server';", "import { readAccount } from '../auth/account';", "import { enqueueRender } from '../worker/queue';", '',
+    '/** Queues one report for rendering and answers at once. */', 'export async function POST(request: Request) {', '  const account = await readAccount(request);', '  if (!account) {',
+    "    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });", '  }', '  const { reportId } = await request.json();', "  if (typeof reportId !== 'string') {",
+    "    return NextResponse.json({ error: 'invalid_report_id' }, { status: 400 });", '  }', '  await enqueueRender({ accountId: account.id, reportId });',
+    "  return NextResponse.json({ status: 'queued' }, { status: 202 });", '}'
+  ],
+  [`${HEAD_24}:src/worker/render-report.ts`]: [
+    "import { renderReport } from '../render/report';", "import { readReportData, saveRenderedReport } from '../reports/store';", "import type { RenderJob } from './queue';", '',
+    '/** Renders one queued report and saves the result. */', 'export async function handleRenderJob(job: RenderJob) {', '  const data = await readReportData(job.accountId, job.reportId);',
+    "  if (!data) return { status: 'missing' as const };", '  const html = renderReport(data);', '  await saveRenderedReport(job.reportId, html);', "  return { status: 'saved' as const };", '}'
+  ],
+  [`${HEAD_23}:docs/mobile-sign-in.md`]: [
+    '# Mobile sign-in', '', 'How the app signs a user in with GitHub.', '', '## Steps', '',
+    '1. The app creates a one-time verifier and opens GitHub in the browser.', '2. The user approves access on GitHub.', '3. The app receives a short-lived code.',
+    '4. The app sends the code and the verifier to the server.', '5. The server answers with a session token.', "6. The app keeps the token in the device's secure storage.", '',
+    '## When sign-in does not finish', '', '- Cancelled: the app returns to the sign-in screen and stores nothing.', '- Expired code: the app asks the user to sign in again.', '',
+    '## Where this lives', '', 'The app side is `src/auth/mobile-session.ts`.'
   ]
 };
 
@@ -164,7 +191,7 @@ function clause(pr: string, n: number, locale: DemoLocale, parts: { purpose: Tex
   } as Clause;
 }
 const peId = (pr: string, n: number) => `pe_${pr}${'0'.repeat(22 - pr.length)}${String(n).padStart(2, '0')}`;
-const ref = (id: string, path: string, revision: string, startLine: number, endLine: number): Ref => ({ id, path, side: 'head', revision, startLine, endLine });
+const ref = (id: string, path: string, revision: string, startLine: number, endLine: number, side: Ref['side'] = 'head'): Ref => ({ id, path, side, revision, startLine, endLine });
 
 function review25(locale: DemoLocale): Review {
   const [RESET, RESPONSE, TEST] = [peId('25', 1), peId('25', 2), peId('25', 3)];
@@ -218,6 +245,64 @@ function review26(locale: DemoLocale): Review {
   return { comparisonBasis: { version: 1, policy: 'pr_body_first_v1', primaryKind: 'pr_body' }, version: 1, flow: 'explore_final_v1', locale, headSha: HEAD_26, baseSha: BASE_26, clauses: [retries, backoff], references } as Review;
 }
 
+function review24(locale: DemoLocale): Review {
+  const [ROUTE, WORKER, ROUTE_BASE] = [peId('24', 1), peId('24', 2), peId('24', 3)];
+  const references = [ref(ROUTE, 'src/api/reports.ts', HEAD_24, 5, 17), ref(WORKER, 'src/worker/render-report.ts', HEAD_24, 5, 12), ref(ROUTE_BASE, 'src/api/reports.ts', BASE_24, 5, 21, 'base')];
+  const move = clause('24', 1, locale, {
+    purpose: { en: 'Render reports in a worker, not inside the request.', ko: '보고서를 요청 안이 아니라 워커에서 렌더링한다.' },
+    title: { en: 'Rendering moved to a worker', ko: '렌더링을 워커로 이동' },
+    change: { en: 'The reports route now queues a render job and answers 202; handleRenderJob() renders the report and saves it.', ko: '보고서 경로는 이제 렌더링 작업을 대기열에 넣고 202로 응답하며, handleRenderJob()이 보고서를 렌더링해 저장한다.' },
+    notes: [{ en: 'src/worker/queue.ts is not in the selected source, so what happens to a failed render job is not shown.', ko: 'src/worker/queue.ts는 읽은 코드에 없어, 렌더링 작업이 실패하면 어떻게 되는지는 나오지 않는다.' }],
+    implementation: 'supports', refs: [ROUTE, WORKER, ROUTE_BASE],
+    changes: [{ text: { en: 'In the head, the route calls enqueueRender() and returns 202 without rendering; the base called renderReport() before answering.', ko: 'head의 경로는 enqueueRender()를 호출하고 렌더링 없이 202를 돌려준다. base는 응답 전에 renderReport()를 호출했다.' }, refs: [ROUTE, ROUTE_BASE] },
+      { text: { en: 'handleRenderJob() reads the report data, calls renderReport() and saves the result.', ko: 'handleRenderJob()은 보고서 데이터를 읽고 renderReport()를 호출해 결과를 저장한다.' }, refs: [WORKER] }]
+  });
+  const same = clause('24', 2, locale, {
+    purpose: { en: 'Keep the rendered report the same as before.', ko: '렌더링된 보고서는 이전과 같게 유지한다.' },
+    title: { en: 'Same rendered report', ko: '렌더링 결과 유지' },
+    change: { en: 'The worker calls renderReport(), the function the route called before this change.', ko: '워커는 이 변경 전에 경로가 호출하던 renderReport()를 그대로 호출한다.' },
+    notes: [{ en: 'The worker gets its data from readReportData(), whose code is not in the selected source.', ko: '워커는 readReportData()에서 데이터를 받으며, 이 함수의 코드는 읽은 코드에 없다.' }],
+    implementation: 'unknown', refs: [WORKER, ROUTE_BASE],
+    changes: [{ text: { en: 'The base route and the head worker both call renderReport().', ko: 'base의 경로와 head의 워커가 모두 renderReport()를 호출한다.' }, refs: [WORKER, ROUTE_BASE] },
+      { text: { en: 'handleRenderJob() passes the result of readReportData() to renderReport().', ko: 'handleRenderJob()은 readReportData()의 결과를 renderReport()에 넘긴다.' }, refs: [WORKER] }]
+  });
+  same.claimFit = { version: 1, status: 'core_supported', conditions: [
+    { text: { en: 'The worker uses the same render function as the route did.', ko: '워커가 경로와 같은 렌더링 함수를 쓴다.' }[locale], kind: 'condition', state: 'confirmed' },
+    { text: { en: 'The worker passes the same report data as the route did.', ko: '워커가 경로와 같은 보고서 데이터를 넘긴다.' }[locale], kind: 'condition', state: 'open' }] } as Clause['claimFit'];
+  same.intentMembers![0].conditions = same.claimFit!.conditions.map(c => c.text);
+  return { comparisonBasis: { version: 1, policy: 'pr_body_first_v1', primaryKind: 'pr_body' }, version: 1, flow: 'explore_final_v1', locale, headSha: HEAD_24, baseSha: BASE_24, clauses: [move, same], references } as Review;
+}
+
+function review23(locale: DemoLocale): Review {
+  const [STEPS, UNFINISHED, LOCATION] = [peId('23', 1), peId('23', 2), peId('23', 3)];
+  const references = [ref(STEPS, 'docs/mobile-sign-in.md', HEAD_23, 5, 12), ref(UNFINISHED, 'docs/mobile-sign-in.md', HEAD_23, 14, 17), ref(LOCATION, 'docs/mobile-sign-in.md', HEAD_23, 19, 21)];
+  const steps = clause('23', 1, locale, {
+    purpose: { en: 'Describe each step of mobile sign-in, including a cancelled one.', ko: '취소된 경우를 포함해 모바일 로그인의 각 단계를 설명한다.' },
+    title: { en: 'Sign-in steps in the document', ko: '문서에 로그인 단계 추가' },
+    change: { en: 'docs/mobile-sign-in.md lists six steps, from opening GitHub to keeping the session token.', ko: 'docs/mobile-sign-in.md는 GitHub를 여는 단계부터 세션 토큰을 보관하는 단계까지 6단계를 적는다.' },
+    notes: [{ en: 'A separate section covers a cancelled sign-in and an expired code.', ko: '취소된 로그인과 만료된 코드는 별도 절에서 다룬다.' }],
+    implementation: 'supports', refs: [STEPS, UNFINISHED],
+    changes: [{ text: { en: 'The Steps section lists six numbered steps.', ko: 'Steps 절은 번호를 붙인 6단계를 적는다.' }, refs: [STEPS] },
+      { text: { en: 'The next section says what the app does when sign-in is cancelled or the code has expired.', ko: '다음 절은 로그인이 취소되거나 코드가 만료됐을 때 앱이 무엇을 하는지 적는다.' }, refs: [UNFINISHED] }]
+  });
+  const match = clause('23', 2, locale, {
+    purpose: { en: 'Match the description to the current app code.', ko: '설명을 현재 앱 코드와 맞춘다.' },
+    title: { en: 'Pointer to the app code', ko: '앱 코드 위치 표시' },
+    change: { en: 'The document names src/auth/mobile-session.ts as the app side of sign-in.', ko: '문서는 로그인의 앱 쪽 코드로 src/auth/mobile-session.ts를 적는다.' },
+    notes: [{ en: 'That file is not in the selected source, so the steps were not compared with the code.', ko: '이 파일은 읽은 코드에 없어, 문서의 단계를 코드와 비교하지 못했다.' }],
+    implementation: 'unknown', refs: [LOCATION, STEPS],
+    changes: [{ text: { en: 'The last section names src/auth/mobile-session.ts.', ko: '마지막 절은 src/auth/mobile-session.ts를 적는다.' }, refs: [LOCATION] },
+      { text: { en: 'The six steps are stated in the document only; the selected source has no app code for them.', ko: '6단계는 문서에만 적혀 있고, 읽은 코드에는 해당 앱 코드가 없다.' }, refs: [STEPS] }]
+  });
+  match.checkFocus = { text: { en: 'Whether src/auth/mobile-session.ts follows these six steps', ko: 'src/auth/mobile-session.ts가 이 6단계를 따르는지' }[locale], kind: 'condition' } as Clause['checkFocus'];
+  return { comparisonBasis: { version: 1, policy: 'pr_body_first_v1', primaryKind: 'pr_body' }, version: 1, flow: 'explore_final_v1', locale, headSha: HEAD_23, baseSha: BASE_23, clauses: [steps, match], references } as Review;
+}
+
+const reviews: Record<number, (locale: DemoLocale) => Review> = {
+  27: locale => getStoreReviewSample(undefined, locale)!.report!.purposeReview!,
+  26: review26, 25: review25, 24: review24, 23: review23
+};
+
 /** A goal per row, graded no higher than the row: a fit is evidence-assessed, never deterministically checked. */
 function summaryFor(review: Review) {
   const goals = review.clauses.map(c => ({ goalId: c.goalId, authority: 'author_claim' as const,
@@ -239,6 +324,27 @@ function collectedFiles(review: Review) {
 export function demoReportDetail(id: string, locale: DemoLocale, reports: DashboardSavedReport[]): DashboardReportDetail | null {
   const meta = reports.find(report => report.id === id);
   if (!meta) return null;
-  const review = meta.pullRequestNumber === 25 ? review25(locale) : meta.pullRequestNumber === 26 ? review26(locale) : getStoreReviewSample(undefined, locale)!.report!.purposeReview!;
-  return { ...meta, report: { requirements: [], testing: { ciStatus: 'unknown', lintStatus: 'unknown', typecheckStatus: 'unknown' }, evidenceIndex: collectedFiles(review), purposeAssessmentSummary: summaryFor(review), purposeReview: review } } as DashboardReportDetail;
+  const review = reviews[meta.pullRequestNumber!](locale);
+  const body = { requirements: [], testing: { ciStatus: 'unknown', lintStatus: 'unknown', typecheckStatus: 'unknown' }, evidenceIndex: collectedFiles(review), purposeAssessmentSummary: summaryFor(review), purposeReview: review };
+  return { ...meta, report: demoPreparedReport(meta.pullRequestNumber!, 0) ? fullReport(meta, body) : body } as DashboardReportDetail;
+}
+
+/**
+ * The rest of the stored report schema. The workspace checks a report that has just finished against the whole schema
+ * (validateRuntimeReportBoundary), so a prepared one needs every field; they say plainly that nothing was analyzed.
+ */
+function fullReport(meta: DashboardSavedReport, body: { testing: object; evidenceIndex: ReturnType<typeof collectedFiles> }) {
+  return {
+    ...body,
+    reportSchemaVersion: 'verification-report.v2', analysisId: meta.id, createdAt: meta.createdAt, analysisContext: 'unlinked_pr',
+    source: { title: 'Prepared demo sample' },
+    summary: { oneLine: 'Prepared demo sample; no analysis was run.', confidence: 0, priority: meta.priority, evidenceCoverage: 0, topRisks: [] },
+    claims: [], scope: { suspected: false, outOfScopeFiles: [], reasons: [] }, reviewPriority: [],
+    testing: { ...body.testing, missingTests: [] },
+    proofGraph: { version: 1, nodes: [], context: [], summary: { requirementCount: 0, requirementsWithImplementation: 0, requirementsWithTargetedTests: 0, requirementsWithExecution: 0, requirementsWithGaps: 0, gapCount: 0 } },
+    reprompt: { targetAgent: 'claude_code', prompt: 'Prepared demo sample; there is nothing to fix.' },
+    evidenceIndex: body.evidenceIndex.map(item => ({ ...item, label: item.locator, summary: 'Fictional file in the demo repository.', confidence: 0 })),
+    limitations: ['Prepared demo sample; no analysis was run.'],
+    verificationContract: { version: 2, policy: 'strict_typed_contract', state: 'absent', source: null, gaps: [{ kind: 'verification_contract_missing', message: 'The demo has no verification contract.' }], objectives: [] }
+  };
 }
