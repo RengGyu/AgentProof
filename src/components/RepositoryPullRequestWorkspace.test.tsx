@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RepositoryPullRequestWorkspace } from "./RepositoryCommitBrowser";
 import { generateVerificationReportV2FromInput } from "@/lib/verifier";
 import { prepareTenantDetailReportForStorage } from "@/lib/server-report-store";
+import { decodeTenantPersistedReport, projectTenantPersistedReport } from "@/lib/tenant-report-validation";
 import { demoScenarios } from "@/lib/sample-data";
 
 // Same lightweight hook host used by the existing dashboard behavior tests.
@@ -779,6 +780,23 @@ it('does not lock forever or claim success when a terminal job has no confirmed 
   :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:queueJob(7,{status:'unknown'})})):normal(p,i));
  render();await settle();regenerateSameHead(7);await settle();expect(text()).toContain('Analysis ended without a confirmed saved result');expect(onGeneratedReport).not.toHaveBeenCalled();
  expect(action('Regenerate report for PR #7').props.disabled).toBe(false);click('Check saved reports for PR #7');await settle();expect(text()).toContain('Analysis ended without a confirmed saved result');
+ expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
+});
+it('ends with a reason and allows a new run when the saved result has no AI review',async()=>{
+ const normal=fetchMock.getMockImplementation()!;const detail=await queueDetail();
+ // The real storage round trip: a stored summary keeps no source snapshot, and this one has no AI review.
+ const signingSecret="test-report-signing-secret-that-is-long-enough";
+ const decoded=decodeTenantPersistedReport(projectTenantPersistedReport(detail.report,signingSecret),{signingSecret,createdAt:detail.createdAt});
+ if(decoded.status!=='valid')throw new Error(decoded.reasonCode);
+ const withoutReview=decoded.report;
+ fetchMock.mockImplementation((p,i)=>p==='/api/dashboard/analyze'?Promise.resolve(Response.json({accepted:true,job:queueJob()},{status:202}))
+  :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:queueJob(7,{status:'saved',reportId:detail.id})}))
+  :p.startsWith('/api/dashboard/reports?id=')?Promise.resolve(Response.json({...detail,report:withoutReview})):normal(p,i));
+ render();await settle();regenerateSameHead(7);await settle();
+ expect(text()).toContain('Analysis finished, but the AI review is missing.');expect(text()).not.toContain('Saved · analyzed');expect(text()).not.toContain('Checking');
+ expect(onGeneratedReport).not.toHaveBeenCalled();expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
+ const reads=()=>fetchMock.mock.calls.filter(([p])=>p.startsWith('/api/dashboard/analyze?')).length,before=reads();
+ ++resumeKey;render();await settle();expect(reads()).toBe(before);
  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
 });
 it('tells a Korean reader how long a running analysis usually takes',async()=>{

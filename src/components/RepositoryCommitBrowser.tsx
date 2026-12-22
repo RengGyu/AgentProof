@@ -214,7 +214,10 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
             const reviewHead=detail.report?.purposeReview?.headSha;
             const boundHead=(sourceHead===g.headSha||reviewHead===g.headSha)&&
               (sourceHead===undefined||sourceHead===g.headSha)&&(reviewHead===undefined||reviewHead===g.headSha);
-            if(!detailResponse.ok||detail.id!==job.reportId||detail.repositoryId!==repositoryId||detail.pullRequestNumber!==g.number||detail.headSha!==g.headSha||detail.availability!=='available'||!Number.isFinite(Date.parse(detail.createdAt))||!validateRuntimeReportBoundary({boundary:'signed_summary_read',projection:'tenant',report:detail.report}).valid||!boundHead)throw new Error('job_saved_result_invalid');
+            if(!detailResponse.ok||detail.id!==job.reportId||detail.repositoryId!==repositoryId||detail.pullRequestNumber!==g.number||detail.headSha!==g.headSha||detail.availability!=='available'||!Number.isFinite(Date.parse(detail.createdAt))||!validateRuntimeReportBoundary({boundary:'signed_summary_read',projection:'tenant',report:detail.report}).valid)throw new Error('job_saved_result_invalid');
+            // The saved report itself will not change, so checking again cannot help: end here and allow a new run.
+            if(sourceHead===undefined&&reviewHead===undefined){update({status:'error',job:undefined,transportFailure:false,message:reportLanguage==='ko'?'분석은 끝났지만 AI 검토 내용이 빠져 있습니다. 보고서를 다시 생성하세요.':'Analysis finished, but the AI review is missing. Generate the report again.'});jobBackoff.current.delete(key);return;}
+            if(!boundHead)throw new Error('job_saved_result_invalid');
             update({status:'saved',transportFailure:false,message:t.savedHead(g.headSha.slice(0,12))});
             ++historyRequest.current;
             setHistory(previous=>({repositoryId,items:[{...detail},...(previous?.repositoryId===repositoryId?previous.items.filter(r=>r.id!==detail.id):[])].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),loading:false,loaded:true}));
