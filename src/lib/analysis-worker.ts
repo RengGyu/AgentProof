@@ -790,7 +790,7 @@ async function runPreflightedAnalysisJob(
         sideEffects
       };
     }
-    if (job.tenant_id && job.repository_id) scheduleMobileAnalysisFailed({tenantId:job.tenant_id,jobId:job.id,repositoryId:job.repository_id});
+    if (job.tenant_id && job.repository_id) scheduleMobileAnalysisFailed({tenantId:job.tenant_id,jobId:job.id,repositoryId:job.repository_id,locale:job.event==='workspace_manual'&&job.action==='ko'?'ko':'en'});
     await recordWorkerAudit("github_app_analysis_failed", "failed", job, {
       statusCode: failure.retryable ? 503 : 422,
       code: failure.code

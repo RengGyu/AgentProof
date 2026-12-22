@@ -239,7 +239,8 @@ export async function createVerifiedSavedReport(
   const saved = config ? await createSupabaseSavedReport(config, admittedReport, options, "verified_agentproof", measurements)
     : createMemorySavedReport(admittedReport, options, "verified_agentproof");
   if (saved.tenantId && saved.repositoryId && saved.availability !== "unavailable")
-    scheduleMobileReportReady({tenantId:saved.tenantId,repositoryId:saved.repositoryId,reportId:saved.id});
+    scheduleMobileReportReady({tenantId:saved.tenantId,repositoryId:saved.repositoryId,reportId:saved.id,
+      locale:(admittedReport as { purposeReview?: { locale?: string } }).purposeReview?.locale==='ko'?'ko':'en'});
   return saved;
 }
 

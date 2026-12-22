@@ -70,3 +70,21 @@ it('accepts a PostgREST void/204 delivery ACK without turning a successful write
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:204})));
  await expect(pushRpc('agentproof_finish_mobile_push',{p_outcome:'sent'},{NODE_ENV:'test',SUPABASE_URL:'https://db.example',SUPABASE_SERVICE_ROLE_KEY:'synthetic'})).resolves.toBeNull();
 });
+
+it('writes the notice in the report language and keeps English for anything else',()=>{
+ expect(pushPayload('report_one','a'.repeat(64),'ko').notification.body).toBe('보고서가 완성됐습니다. 앱에서 확인하세요.');
+ expect(pushPayload(undefined,'a'.repeat(64),'ko').notification.body).toContain('분석을 확인해야 합니다.');
+ expect(pushPayload('report_one','a'.repeat(64)).notification.body).toBe('A report is ready. Open the app to view it.');
+});
+it('records why Apple refused, waits for a phone that is briefly offline, and never logs the token',async()=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const key=generateKeyPairSync('ec',{namedCurve:'P-256',privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey;
+ const connection:any=new EventEmitter();connection.destroy=vi.fn();let wire:any;
+ connection.request=(headers:any)=>{wire=headers;const stream:any=new EventEmitter();stream.end=()=>{queueMicrotask(()=>{stream.emit('response',{':status':403});stream.emit('data','{"reason":"InvalidProviderToken"}');stream.emit('end');});};return stream;};
+ vi.mocked(connect).mockReturnValue(connection);
+ const send=(apnsKey:string)=>sendNativePush({platform:'ios',token:'a'.repeat(64),reportId:'report_one',eventKey:'a'.repeat(64)},{apnsKey,apnsKeyId:'test-key',apnsTeamId:'test-team'});
+ expect(await send(key)).toBe('failed');expect(warn).toHaveBeenLastCalledWith('push_ios_rejected',403,'InvalidProviderToken');
+ expect(Number(wire['apns-expiration'])).toBeGreaterThan(Date.now()/1000+3600);
+ expect(await send('not a key')).toBe('failed');expect(warn.mock.calls.at(-1)![0]).toBe('push_ios_key_unusable');
+ expect(JSON.stringify(warn.mock.calls)).not.toContain('a'.repeat(64));expect(JSON.stringify(warn.mock.calls)).not.toContain('not a key');warn.mockRestore();
+});
