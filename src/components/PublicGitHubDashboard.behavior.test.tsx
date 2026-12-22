@@ -1066,6 +1066,19 @@ it("reopens the last used repository after a restart and falls back to the first
   expect(workspace().props.repositoryId).toBe(100);
 });
 
+it('lists the device notification switch inside App settings, above the language, and adds nothing on the web',async()=>{
+ await click(find('Open settings'));
+ const panel=nodes().find(n=>typeof n.type==='function'&&n.type.name==='SettingsPanel')!;
+ const groups=(deviceSettings:Node|null)=>nodes((panel.type as (props:any)=>Node)({...panel.props,deviceSettings})).filter(n=>n.props.className==='dashboard-app-settings');
+ const rows=(group:Node)=>nodes(group.props.children).map(n=>n.type==='h3'?text(n):typeof n.type==='function'?n.type.name:n.props.id).filter(Boolean);
+ const native=groups({type:'label',props:{id:'device-switch'}} as Node);
+ expect(native).toHaveLength(1);
+ expect(rows(native[0])).toEqual(['App settings','device-switch','ReportLanguageSetting']);
+ const web=groups(null);
+ expect(web).toHaveLength(1);
+ expect(rows(web[0])).toEqual(['App settings','ReportLanguageSetting']);
+});
+
 it('keeps one app-wide report language: choosing it saves every repository, and a repository connected later follows it',async()=>{
  const second={...repository,repositoryId:200,repositoryFullName:'owner/second',reportLanguage:'en'};
  repositories=[{...repository,reportLanguage:'en'},second];

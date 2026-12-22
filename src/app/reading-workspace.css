@@ -1148,7 +1148,7 @@ p.report-original-note { max-width: none; margin: 16px 0 0; color: var(--workspa
 .github-dashboard .settings-rows > li > :is(a, button):hover { background: none; color: var(--workspace-ink); }
 .github-dashboard .settings-rows > li > a > svg { color: var(--workspace-muted); }
 .github-dashboard .settings-rows > li > .is-danger { color: var(--st-fail, var(--c-fail)); }
-.github-dashboard .settings-device { display: grid; gap: 4px; }
+.github-dashboard .dashboard-toggle-row + .dashboard-language-setting { border-top: 0; }
 
 /* Repository switcher: a bottom sheet over a dimmed page on phones; a dropdown panel on wider screens. */
 .github-dashboard .dashboard-sheet-backdrop { display: none; }

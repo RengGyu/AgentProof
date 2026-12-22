@@ -1213,8 +1213,11 @@ function SettingsPanel({ onBack, repositories, repository, onSelectRepository, p
       <SettingToggle label={c.summaryComments} detail={repository.commentEnabled ? c.commentsEnabled : c.commentsOff} checked={repository.commentEnabled} pending={pending === "commentEnabled"} onChange={(value) => { void onUpdate("commentEnabled", value); }} />
       {repository.repositoryPrivate === true && repository.llmAnalysisMode === "enhanced" ? <SettingToggle label={c.enhancedConsent} detail={c.enhancedConsentDetail} checked={repository.hybridPlannerConsentVersion === "2026-08-12.v1"} pending={pending === "hybridPlannerConsent"} onChange={(value) => { void onUpdate("hybridPlannerConsent", value); }} /> : null}
     </> : <p className="dashboard-empty">{c.selectRepository}</p>}
-    {onLanguage ? <div className="dashboard-app-settings"><h3>{c.appSettings}</h3><ReportLanguageSetting copy={c} value={language} pending={pending === "reportLanguage"} onChange={onLanguage} /></div> : null}
-    {deviceSettings ? <div className="dashboard-app-settings settings-device">{deviceSettings}</div> : null}
+    {onLanguage || deviceSettings ? <div className="dashboard-app-settings">
+      <h3>{c.appSettings}</h3>
+      {deviceSettings}
+      {onLanguage ? <ReportLanguageSetting copy={c} value={language} pending={pending === "reportLanguage"} onChange={onLanguage} /> : null}
+    </div> : null}
     <section className="dashboard-account-settings" aria-labelledby="settings-account-title">
       <h3 id="settings-account-title">{c.account}</h3>
       <ul className="settings-rows">
