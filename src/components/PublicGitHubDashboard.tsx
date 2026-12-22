@@ -228,10 +228,11 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
   useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
   // Report language is one app-wide choice. The server still reads it per repository, so choosing it
   // saves it on every connected repository, and repositories connected later are brought in line.
-  // appLanguagePref is only an explicit choice (it drives the repository sync below); before one, the screen
-  // follows the device language like the other screens. Both are read after mount so server and client match.
+  // appLanguagePref is only an explicit choice; before one, the screen follows the device language like the other
+  // screens. Both are read after mount so server and client match. In the app the shown language is also the one
+  // saved for new reports, chosen or not: an unsaved device default would show Korean and write English reports.
   const [appLanguagePref, setAppLanguagePref] = useState<ReportLanguage | null>(null);
-  const [deviceAppLanguage, setDeviceAppLanguage] = useState<ReportLanguage>("en");
+  const [deviceAppLanguage, setDeviceAppLanguage] = useState<ReportLanguage | null>(null);
   useEffect(() => { setAppLanguagePref(readStoredAppLanguage()); setDeviceAppLanguage(deviceLanguage()); }, []);
   const languageAligned = useRef(new Set<string>());
   // The last repository used comes back after a restart instead of the first one in the list.
@@ -272,7 +273,8 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     ?? ((loadedDetail?.repositoryId === selectedRepositoryId || selectedActivity?.repositoryId === selectedRepositoryId)
       ? repositoryRows.find((repository) => repository.repositoryId === selectedRepositoryId) : undefined)
     ?? (loadedDetail?.repositoryId === selectedRepositoryId && loadedDetail ? undefined : visibleRepositoryRows[0]);
-  const appLanguage: ReportLanguage = appLanguagePref ?? deviceAppLanguage;
+  const appLanguage: ReportLanguage = appLanguagePref ?? deviceAppLanguage ?? "en";
+  const savedLanguage = appLanguagePref ?? (runtime.subscribeResume ? deviceAppLanguage : null); // only the app client has subscribeResume
   const ui = settingsCopy(appLanguage);
   const detail = loadedDetail && (loadedDetail.repositoryId === selectedRepositoryId || loadedDetail.repositoryId === selectedRepository?.repositoryId) ? loadedDetail : null;
   const readingReport = Boolean(detail || reportLoad) && !reportPickerOpen;
@@ -908,16 +910,17 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     setSettingsPending(null);
     setMessage(saved.every(Boolean) ? "" : settingsCopy(language).languageSaveFailed);
   }
-  // A repository connected later (or changed on another device) follows the app-wide choice once per session.
+  // A repository connected later (or changed on another device) follows the app-wide language once per session;
+  // a failed save is tried again at the next refresh.
   useEffect(() => {
-    if (demoMode || !appLanguagePref || settingsPending === "reportLanguage") return;
+    if (demoMode || !savedLanguage || settingsPending === "reportLanguage") return;
     for (const repository of connectedRepositories) {
       const key = `${repository.installationId}:${repository.repositoryId}`;
-      if (!repository.repositoryId || repository.reportLanguage === appLanguagePref || languageAligned.current.has(key)) continue;
+      if (!repository.repositoryId || repository.reportLanguage === savedLanguage || languageAligned.current.has(key)) continue;
       languageAligned.current.add(key);
-      void saveRepositoryLanguage(repository, appLanguagePref);
+      void saveRepositoryLanguage(repository, savedLanguage).then((saved) => { if (!saved) languageAligned.current.delete(key); });
     }
-  }, [connectedRepositories, appLanguagePref]);
+  }, [connectedRepositories, savedLanguage]);
 
   async function logout() {
     if (demoMode) {

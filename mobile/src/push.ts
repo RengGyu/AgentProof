@@ -8,6 +8,8 @@ let osCleanup:Promise<unknown>=Promise.resolve();
 // Only undo a registration this process actually started.
 let nativeRegistered=false;
 const stopNative=(plugin:PushNotificationsPlugin)=>{if(!nativeRegistered)return Promise.resolve(true);nativeRegistered=false;return plugin.unregister().then(()=>true,()=>false);};
+/** How long a resume leaves a just-enabled registration alone while its token is on the way. */
+const TOKEN_WAIT_MS=15_000;
 const reportId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v);
 /** Only the random installation ID is durable locally. Provider/session tokens stay out of JS storage. */
 export function pushDeviceId(storage:Storage) {
@@ -17,6 +19,9 @@ export function pushDeviceId(storage:Storage) {
 }
 export function createPushRegistration(options:{plugin:PushNotificationsPlugin;runtime:WorkspaceClient;platform:'ios'|'android';deviceId:string;onState:(s:PushState)=>void;canDisplay?:()=>Promise<boolean>}) {
  let disposed=false,enabled=false,version=0,chain=Promise.resolve();
+ // The OS permission dialog closing makes the app active again. That resume must not overtake the enable it
+ // belongs to: the server still says off, and the first token would be thrown away.
+ let enablingUntil=0;
  const listeners:Array<{remove():Promise<void>}>=[];
  const request=async(method:string,token?:string)=>{
   const r=await options.runtime.request('/api/mobile/push-devices'+(method==='GET'?'?deviceId='+options.deviceId+'&platform='+options.platform:''),{method,...(method==='GET'?{}:{body:JSON.stringify({deviceId:options.deviceId,...(token?{platform:options.platform,token}:{})})})});
@@ -28,18 +33,19 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
   // Serial writes ensure late rotation cannot put the old token back after disable.
   chain=chain.catch(()=>{}).then(async()=>{if(disposed||!enabled||own!==version)return;
    try{const stored=await request('POST',value);if(stored.enabled!==true||stored.available!==true)throw Error('push_settings_unavailable');if(!disposed&&enabled&&own===version)set('on');}catch{if(own===version)set('unavailable');}
+   finally{enablingUntil=0;}
   });await chain;
  };
  let listenersReady=true;
  const ready=(async()=>{
   await osCleanup;
-  for(const [event,callback] of [['registration',registration],['registrationError',()=>{if(enabled)set('unavailable');}]] as const){
+  for(const [event,callback] of [['registration',registration],['registrationError',()=>{enablingUntil=0;if(enabled)set('unavailable');}]] as const){
    const listener=await options.plugin.addListener(event as 'registration',callback as (token:{value:string})=>void);
    if(disposed)void listener.remove();else listeners.push(listener);
   }
  })().catch(()=>{listenersReady=false;set('unavailable');});
  async function disable() {
-  ++version;enabled=false;
+  ++version;enabled=false;enablingUntil=0;
   const stopped=stopNative(options.plugin);
   // Stop OS delivery now; serialize OFF after any in-flight server registration.
   chain=chain.catch(()=>{}).then(async()=>{await request('DELETE');});
@@ -49,6 +55,7 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
   set(failed?'unavailable':'off');
  }
  async function resume() {
+  if(Date.now()<enablingUntil)return;
   const own=++version;await ready;if(disposed||!listenersReady)return;
   try {
    const stored=await request('GET');if(disposed||own!==version)return;
@@ -61,8 +68,9 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
   }catch{set('unavailable');}
  }
  async function enable() {
-  const own=++version;await ready;if(disposed||!listenersReady)return;
+  const own=++version;enablingUntil=Infinity;let waitingForToken=false;
   try {
+   await ready;if(disposed||!listenersReady)return;
    const stored=await request('GET');if(disposed||own!==version)return;
    if(stored.available!==true){set('unsupported');return;}
    let permission=await options.plugin.checkPermissions();
@@ -72,8 +80,9 @@ export function createPushRegistration(options:{plugin:PushNotificationsPlugin;r
    if(options.canDisplay&&!await options.canDisplay()){await disable();set('denied');return;}
    enabled=true;
    if(options.platform==='android')await options.plugin.createChannel({id:'reports',name:readAppLanguage()==='ko'?'보고서':'Reports',importance:4,visibility:0});
-   nativeRegistered=true;await options.plugin.register();
-  }catch{set('unavailable');}
+   nativeRegistered=true;waitingForToken=true;enablingUntil=Date.now()+TOKEN_WAIT_MS;await options.plugin.register();
+  }catch{waitingForToken=false;set('unavailable');}
+  finally{if(!waitingForToken)enablingUntil=0;}
  }
  function dispose() {
   if(disposed)return;disposed=true;enabled=false;++version;

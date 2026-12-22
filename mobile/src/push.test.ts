@@ -45,3 +45,19 @@ it('reports unsupported, not a failure, when the server has no push credentials 
  await x.registration.resume();expect(x.states.at(-1)).toBe('unsupported');
  await x.registration.enable();expect(x.states.at(-1)).toBe('unsupported');
 });
+
+it('keeps the first registration when closing the permission dialog resumes the app, before and after the prompt answers',async()=>{
+ const x=fixture();x.plugin.checkPermissions.mockResolvedValue({receive:'prompt'});let answer!:(v:any)=>void;x.plugin.requestPermissions.mockReturnValue(new Promise(r=>{answer=r;}));
+ const enabling=x.registration.enable();await new Promise(r=>setTimeout(r,0));
+ await x.registration.resume();answer({receive:'granted'});await enabling;await x.registration.resume();
+ await x.callbacks.registration({value:'first-token'});
+ expect(x.writes.filter(([,i])=>i.method==='POST').map(([,i])=>JSON.parse(i.body).token)).toEqual(['first-token']);expect(x.states.at(-1)).toBe('on');expect(x.states).not.toContain('off');
+ // Once the token is stored, a later resume checks the server again.
+ const before=x.runtime.request.mock.calls.length;await x.registration.resume();expect(x.runtime.request.mock.calls.length).toBeGreaterThan(before);
+});
+it('checks the server again on resume after a denied prompt or a failed registration',async()=>{
+ const x=fixture();x.plugin.checkPermissions.mockResolvedValue({receive:'denied'});await x.registration.enable();
+ let before=x.runtime.request.mock.calls.length;await x.registration.resume();expect(x.runtime.request.mock.calls.length).toBeGreaterThan(before);
+ const y=fixture();await y.registration.enable();y.callbacks.registrationError({error:'x'});expect(y.states.at(-1)).toBe('unavailable');
+ before=y.runtime.request.mock.calls.length;await y.registration.resume();expect(y.runtime.request.mock.calls.length).toBeGreaterThan(before);
+});

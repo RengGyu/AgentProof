@@ -1079,6 +1079,18 @@ it('lists the device notification switch inside App settings, above the language
  expect(rows(web[0])).toEqual(['App settings','ReportLanguageSetting']);
 });
 
+it('saves the device language for new reports in the app before any explicit choice, retries a failed save, and leaves the web alone',async()=>{
+ repositories=[{...repository,reportLanguage:'en'}];vi.stubGlobal('navigator',{language:'ko-KR'});
+ let fail=true;const normal=fetchMock.getMockImplementation() as (u:string,i?:RequestInit)=>Promise<Response>;
+ fetchMock.mockImplementation(async(u:string,i?:RequestInit)=>u==='/api/tenants/repositories'&&fail?Response.json({},{status:503}):normal(u,i));
+ const patches=()=>fetchMock.mock.calls.filter(([u,i])=>u==='/api/tenants/repositories'&&i?.method==='PATCH').map(([,i])=>JSON.parse(String(i?.body)).settings);
+ hooks.slots=[];hooks.effects=[];render();await settle();await settle();expect(patches()).toEqual([]);
+ let resume=()=>{};const {webWorkspaceClient}=await import('@/lib/workspace-client');
+ runtime={...webWorkspaceClient,subscribeResume:(listener:()=>void)=>{resume=listener;return ()=>{};}};
+ hooks.slots=[];hooks.effects=[];render();await settle();await settle();expect(patches()).toEqual([{reportLanguage:'ko'}]);
+ fail=false;resume();await settle();await settle();expect(patches()).toEqual([{reportLanguage:'ko'},{reportLanguage:'ko'}]);
+});
+
 it('keeps one app-wide report language: choosing it saves every repository, and a repository connected later follows it',async()=>{
  const second={...repository,repositoryId:200,repositoryFullName:'owner/second',reportLanguage:'en'};
  repositories=[{...repository,reportLanguage:'en'},second];
