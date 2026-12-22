@@ -297,7 +297,7 @@ it("lets the user close repository selection and connect several repositories wi
   await click(nodes().find(n => n.props.className === "dashboard-list-row" && /Owner\/one/.test(text(n)))!);
   // A public repository connects only after an explicit yes: it turns on automatic (paid) analysis.
   expect(dialog()!.props.eyebrow).toBe("Owner/one"); expect(dialog()!.props.title).toBe("Connect this repository?");
-  expect(dialog()!.props.body).toContain("paid analysis allowance");
+  expect(dialog()!.props.body).toContain("analysis allowance");
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/github/onboarding/repositories")).toBe(false);
   await confirm();
   expect(dialog()).toBeUndefined();

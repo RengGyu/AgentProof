@@ -197,9 +197,9 @@ describe("concise settings and report status", () => {
     expect(settingsSource).toContain('approvePrivate: "Allow private PR analysis"');
     expect(settingsSource).toContain('approvePrivate: "비공개 PR 분석 허용"');
     // shouldHandlePullRequestAction: opened, reopened, synchronize (new commits), ready_for_review.
-    // The toggle also says that each report uses the paid analysis allowance.
-    expect(settingsSource).toContain('automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits. Each report uses the paid analysis allowance."');
-    expect(settingsSource).toContain('automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다. 보고서마다 유료 분석 한도가 사용됩니다."');
+    // The toggle also says that each report uses the analysis allowance.
+    expect(settingsSource).toContain('automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits. Each report uses the analysis allowance."');
+    expect(settingsSource).toContain('automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다. 보고서마다 분석 한도가 사용됩니다."');
     expect(settingsSource).not.toContain("reportLanguageHelp");
     expect(settingsSource).not.toContain("approvePrivateHelp");
     // The legal notice text is unchanged and still reachable; it is open while consent is needed.

@@ -23,11 +23,11 @@ describe("app-language UI copy", () => {
     }
   });
 
-  it("the paid-action copy names the paid analysis allowance in both languages", () => {
-    expect(settingsCopy("en").connectPublicBody).toContain("paid analysis allowance");
-    expect(settingsCopy("ko").connectPublicBody).toContain("유료 분석 한도");
-    expect(settingsCopy("en").automaticAnalysisDetail).toContain("paid analysis allowance");
-    expect(settingsCopy("ko").automaticAnalysisDetail).toContain("유료 분석 한도");
+  it("the paid-action copy names the analysis allowance in both languages", () => {
+    expect(settingsCopy("en").connectPublicBody).toContain("analysis allowance");
+    expect(settingsCopy("ko").connectPublicBody).toContain("분석 한도");
+    expect(settingsCopy("en").automaticAnalysisDetail).toContain("analysis allowance");
+    expect(settingsCopy("ko").automaticAnalysisDetail).toContain("분석 한도");
     expect(settingsCopy("ko").connectPublicTitle).toBe("이 저장소를 연결할까요?");
   });
 
@@ -40,8 +40,8 @@ describe("app-language UI copy", () => {
   });
 
   it("analysis failure messages follow the language, from a code or from the English summary a server sent", () => {
-    expect(dashboardAnalysisFailureMessage({ code: "soft_stop" })).toBe("The paid analysis limit has been reached. Wait before starting another analysis.");
-    expect(dashboardAnalysisFailureMessage({ code: "soft_stop" }, "ko")).toBe("유료 분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.");
+    expect(dashboardAnalysisFailureMessage({ code: "soft_stop" })).toBe("The analysis limit has been reached. Wait before starting another analysis.");
+    expect(dashboardAnalysisFailureMessage({ code: "soft_stop" }, "ko")).toBe("분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.");
     const summary = dashboardAnalysisFailureMessage({ code: "github_fetch_failed" });
     expect(dashboardAnalysisFailureMessage({ summary }, "ko")).toBe("GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
     expect(dashboardAnalysisFailureMessage({ summary: "provider said: secret" }, "ko")).toBe("분석이 끝나지 않았습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.");

@@ -1,4 +1,5 @@
 import type { AppLanguage } from "./app-language";
+import { AI_CONSENT_DECLINED_MESSAGE, AI_CONSENT_DECLINED_MESSAGE_KO } from "./ai-consent";
 
 /**
  * Korean for English messages that reach the screen from the server or from shared client helpers.
@@ -6,6 +7,7 @@ import type { AppLanguage } from "./app-language";
  * through uiText so the reader sees the app language. Keys are the exact English text.
  */
 const KO: Record<string, string> = {
+  [AI_CONSENT_DECLINED_MESSAGE]: AI_CONSENT_DECLINED_MESSAGE_KO,
   // Dashboard and onboarding (src/lib/github-onboarding-client.ts, repository-selection-state.ts)
   "Repository selection expired. Reconnect GitHub, then choose the repository again.": "저장소 선택 시간이 지났습니다. GitHub를 다시 연결한 뒤 저장소를 다시 고르세요.",
   "This repository is no longer available to the GitHub App. Update the App repository access, then reconnect.": "GitHub App이 이 저장소에 더 이상 접근할 수 없습니다. App의 저장소 접근 권한을 바꾼 뒤 다시 연결하세요.",
@@ -73,7 +75,7 @@ const KO: Record<string, string> = {
   "Paste PR evidence manually to generate a report without live GitHub fetches.": "GitHub에서 가져오지 않고 보고서를 만들려면 PR 근거를 직접 붙여 넣으세요.",
   "Core purpose analysis could not be completed. No report was saved.": "핵심 목적 분석을 완료하지 못했습니다. 보고서를 저장하지 않았습니다.",
   "A communication error occurred during analysis. No report was saved. Please try again later.": "분석 중 통신 오류가 발생했습니다. 보고서를 저장하지 않았습니다. 나중에 다시 시도하세요.",
-  "Paid analysis is paused or its budget could not be verified. Existing reports remain available.": "유료 분석이 일시 중지되었거나 한도를 확인하지 못했습니다. 기존 보고서는 그대로 볼 수 있습니다.",
+  "Analysis is paused or its budget could not be verified. Existing reports remain available.": "분석이 일시 중지되었거나 한도를 확인하지 못했습니다. 기존 보고서는 그대로 볼 수 있습니다.",
 
   // Repository access checks (src/lib/github-analysis-access.ts)
   "The pull request URL is invalid.": "pull request URL이 올바르지 않습니다.",

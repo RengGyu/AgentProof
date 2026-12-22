@@ -1,3 +1,4 @@
+import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_DECLINED_MESSAGE, AI_CONSENT_DECLINED_MESSAGE_KO } from "./ai-consent";
 import type { LlmSemanticOutput } from "./llm-semantic-output";
 import type { EvidenceItem, EvidenceKind, GeneralPrAssessmentSummaryV1, HybridPlannerProvenance, RequirementAuthority, RequirementProofAxis, RequirementStatus } from "./types";
 import type { VerificationContractStateV2 } from "./verification-contract-v2";
@@ -224,13 +225,14 @@ const ANALYSIS_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   github_fetch_failed: "GitHub could not be reached. Try again shortly.",
   github_rate_limited: "GitHub is temporarily limiting requests. Wait before trying again.",
   github_secondary_rate_limited: "GitHub is temporarily limiting requests. Wait before trying again.",
-  soft_stop: "The paid analysis limit has been reached. Wait before starting another analysis.",
-  hard_pause: "Paid analysis is temporarily paused. Existing saved reports remain available.",
+  soft_stop: "The analysis limit has been reached. Wait before starting another analysis.",
+  hard_pause: "Analysis is temporarily paused. Existing saved reports remain available.",
   duplicate: "Analysis is already in progress. Check saved reports before starting another.",
   analysis_limit_reached: "Your account reached its analysis limit. Existing saved reports remain available.",
   analysis_recently_requested: "This PR version was just submitted for analysis. Wait a few minutes before trying again.",
   analysis_limit_unavailable: "Analysis limits could not be checked, so no analysis was started. Try again shortly.",
-  workspace_session_changed: "Sign in again before generating a saved report."
+  workspace_session_changed: "Sign in again before generating a saved report.",
+  [AI_CONSENT_DECLINED_CODE]: AI_CONSENT_DECLINED_MESSAGE
 };
 const ANALYSIS_FAILURE_DEFAULT = "Analysis did not finish. Existing saved reports remain available.";
 
@@ -250,13 +252,14 @@ const ANALYSIS_FAILURE_MESSAGES_KO: Readonly<Record<string, string>> = {
   github_fetch_failed: "GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
   github_rate_limited: "GitHub가 잠시 요청을 제한하고 있습니다. 조금 기다린 뒤 다시 시도하세요.",
   github_secondary_rate_limited: "GitHub가 잠시 요청을 제한하고 있습니다. 조금 기다린 뒤 다시 시도하세요.",
-  soft_stop: "유료 분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.",
-  hard_pause: "유료 분석이 잠시 멈춰 있습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.",
+  soft_stop: "분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.",
+  hard_pause: "분석이 잠시 멈춰 있습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.",
   duplicate: "이미 분석이 진행 중입니다. 새로 시작하기 전에 저장된 보고서를 확인하세요.",
   analysis_limit_reached: "계정의 분석 한도에 도달했습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.",
   analysis_recently_requested: "이 PR 버전은 방금 분석을 요청했습니다. 몇 분 뒤 다시 시도하세요.",
   analysis_limit_unavailable: "분석 한도를 확인하지 못해 분석을 시작하지 않았습니다. 잠시 후 다시 시도하세요.",
-  workspace_session_changed: "저장된 보고서를 만들기 전에 다시 로그인하세요."
+  workspace_session_changed: "저장된 보고서를 만들기 전에 다시 로그인하세요.",
+  [AI_CONSENT_DECLINED_CODE]: AI_CONSENT_DECLINED_MESSAGE_KO
 };
 const ANALYSIS_FAILURE_DEFAULT_KO = "분석이 끝나지 않았습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.";
 

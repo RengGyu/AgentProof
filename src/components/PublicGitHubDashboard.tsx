@@ -66,6 +66,7 @@ import {
   githubOnboardingStartFailureMessage,
   githubRepositoryConnectionFailureMessage
 } from "@/lib/github-onboarding-client";
+import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_DECLINED_MESSAGE } from "@/lib/ai-consent";
 import {
   resolveRepositorySelectionLoad,
   type RepositorySelectionLoadResult
@@ -867,7 +868,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.repository) {
-        setMessage(settingsCopy(appLanguage).saveFailed);
+        setMessage(body?.code === AI_CONSENT_DECLINED_CODE ? AI_CONSENT_DECLINED_MESSAGE : settingsCopy(appLanguage).saveFailed);
         return;
       }
       setConnectedRepositories((current) => current.map((repository) => repository.repositoryId === selectedRepository.repositoryId && repository.installationId === selectedRepository.installationId

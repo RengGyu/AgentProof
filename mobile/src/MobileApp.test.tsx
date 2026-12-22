@@ -365,3 +365,20 @@ it('starts in the demo when the welcome screen chose it and no sign-in is stored
  expect(screen('PublicGitHubDashboard')).toBeDefined();expect(Browser.open).not.toHaveBeenCalled();
  expect(nodes().some(n=>n.props.className==='native-demo-banner')).toBe(true);
 });
+it('asks before the first analysis leaves the device, and Back or sign-out counts as no',async()=>{
+ await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
+ const runtime=screen('PublicGitHubDashboard').props.runtime;hooks.requests=[];
+ const run=()=>runtime.request('/api/dashboard/analyze',{method:'POST',body:'{}'});
+ const analyses=()=>hooks.requests.filter(r=>r.url.endsWith('/dashboard-analyze')).length;
+ let call=run();await settle();
+ expect(screen('AiConsentDialog')).toBeDefined();expect(analyses()).toBe(0);
+ hooks.listeners.backButton?.({});
+ expect((await call).status).toBe(403);render();
+ expect(screen('AiConsentDialog')).toBeUndefined();expect(screen('PublicGitHubDashboard')).toBeDefined();expect(analyses()).toBe(0);
+ call=run();await settle();screen('AiConsentDialog').props.onAnswer(true);
+ expect((await call).status).toBe(200);render();expect(analyses()).toBe(1);expect(screen('AiConsentDialog')).toBeUndefined();
+ // This harness stores nothing, so the next run asks again; signing out closes the question unsent.
+ call=run();await settle();expect(screen('AiConsentDialog')).toBeDefined();
+ await runtime.request('/api/tenants/auth/session',{method:'DELETE'});expect((await call).status).toBe(403);render();
+ expect(analyses()).toBe(1);expect(screen('AiConsentDialog')).toBeUndefined();expect(screen('WorkspaceSignIn')).toBeDefined();
+});

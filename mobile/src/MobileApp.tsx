@@ -17,6 +17,8 @@ import { nativeSessionStore } from './session-store';
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
 import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLayer } from './back-stack';
 import { listenEdgeSwipeBack } from './edge-swipe';
+import { createAiConsent, withAiConsent } from './ai-consent';
+import { AiConsentDialog } from './AiConsentDialog';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
 /** demo: the bundled sample workspace (demo-workspace), with no transport, push or stored sign-in. */
@@ -71,6 +73,9 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   const t = COPY[language];
   const m = () => COPY[languageRef.current];
   const [toast, setToast] = useState('');
+  // The one question before PR content first goes to the AI provider; the demo sends nothing and never asks.
+  const [consentOpen, setConsentOpen] = useState(false);
+  const aiConsent = useRef(createAiConsent(setConsentOpen));
   // Set when GitHub hands an app-started install back: the dashboard then lists that installation's repositories.
   const [installation, setInstallation] = useState<string | undefined>();
   useEffect(() => onAppLanguageChange(setLanguage), []);
@@ -84,6 +89,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
     const layers: BackLayer[] = [];
     if (publicPage) layers.push({ id: 'public-page', close: () => setPublicPage(null) });
     else if (client && !checking) {
+      if (consentOpen) layers.push({ id: 'ai-consent', close: () => aiConsent.current.answer(false) });
       layers.push(...workspaceLayers());
       if (path !== '/dashboard' && !(deletionPending && path === '/account/delete')) layers.push({ id: 'sub-screen', close: () => setPath('/dashboard') });
       // The demo was opened from the sign-in screen, so its root returns there.
@@ -98,6 +104,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
     login.current.finish();
     // Sign-out, expiry and completed deletion all end here: the stored bearer goes with them.
     void nativeSessionStore().erase();
+    aiConsent.current.forget();
     setClient(null); setNotificationReport(undefined); setInstallation(undefined); setPath('/dashboard'); setChecking(false); setDeletionPending(false); setBusy(false);
   }, []);
   const completed = useCallback(() => { clearLocal(); setMessage(m().deleted); }, [clearLocal]);
@@ -176,6 +183,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
       onExpired: reason => { clearLocal(); setMessage(reason === 'logout' ? m().signedOutDevice : m().signedOutExpired); }
     });
     next.runtime.signIn = signIn;
+    next.runtime.request = withAiConsent(next.runtime.request, () => aiConsent.current.ask());
     // Add repositories opens GitHub's own install page; the server's setup redirect brings the user back here.
     next.runtime.connectRepository = async () => {
       const response = await next.runtime.request('/api/mobile/github-onboarding/start', { method: 'POST', body: '{}' });
@@ -326,6 +334,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   </header>;
   return <div className="native-shell" onClickCapture={openLink} lang={language === 'ko' ? 'ko' : undefined}>
     {toast ? <p className="native-toast" role="status">{toast}</p> : null}
+    {consentOpen && client && !publicPage ? <AiConsentDialog language={language} onAnswer={agreed => aiConsent.current.answer(agreed)} /> : null}
     {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <>{topBar(t.deleteAccount, () => setPublicPage(null), undefined, t.backToSignIn)}<AccountDeletionPanel language={language} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
     {message && <div className="native-message">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>

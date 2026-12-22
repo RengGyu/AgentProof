@@ -6,7 +6,7 @@ import { getControlPlaneSupabaseEnv } from './control-plane-supabase';
 import { measureReviewAsync, type ReviewMeasurementContext } from './review-navigation-diagnostics';
 
 export class PaidBudgetError extends Error {
-  constructor(public readonly code: string) { super('Paid analysis is paused or its budget could not be verified. Existing reports remain available.'); this.name='PaidBudgetError'; }
+  constructor(public readonly code: string) { super('Analysis is paused or its budget could not be verified. Existing reports remain available.'); this.name='PaidBudgetError'; }
 }
 export interface PaidUsage { input: number; output: number }
 interface Price { inputUsdPerMillion: string; outputUsdPerMillion: string; callReserveKrw: string; source: string }

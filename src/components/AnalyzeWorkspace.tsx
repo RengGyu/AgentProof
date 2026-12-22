@@ -60,8 +60,8 @@ const COPY = {
     generating: "Generating",
     generate: "Generate report",
     clear: "Clear",
-    confirmRun: "Run a new analysis? It usually takes 1–3 minutes and uses one analysis from your paid allowance.",
-    confirmLaunch: "Analyze this PR's current head? It usually takes 1–3 minutes and uses one analysis from your paid allowance.",
+    confirmRun: "Run a new analysis? It usually takes 1–3 minutes and uses one analysis from your analysis allowance.",
+    confirmLaunch: "Analyze this PR's current head? It usually takes 1–3 minutes and uses one analysis from your analysis allowance.",
     startAnalysis: "Start analysis",
     cancel: "Cancel",
     earlierReport: "The report below is from an earlier analysis.",
@@ -118,8 +118,8 @@ const COPY = {
     generating: "생성 중",
     generate: "보고서 생성",
     clear: "지우기",
-    confirmRun: "새 분석을 실행할까요? 보통 1~3분 걸리고 유료 분석 한도에서 1회가 차감됩니다.",
-    confirmLaunch: "이 PR의 현재 head를 분석할까요? 보통 1~3분 걸리고 유료 분석 한도에서 1회가 차감됩니다.",
+    confirmRun: "새 분석을 실행할까요? 보통 1~3분 걸리고 분석 한도에서 1회가 차감됩니다.",
+    confirmLaunch: "이 PR의 현재 head를 분석할까요? 보통 1~3분 걸리고 분석 한도에서 1회가 차감됩니다.",
     startAnalysis: "분석 시작",
     cancel: "취소",
     earlierReport: "아래 보고서는 이전 분석 결과입니다.",
@@ -164,7 +164,7 @@ export function AnalyzeWorkspace({ initialReport = null, launchNonce, runtime = 
   const reportRegionRef = useRef<HTMLDivElement | null>(null);
   const analysisInFlight = useRef(false);
   const launchStarted = useRef(false);
-  // No analysis starts without this go-ahead: each run uses the paid analysis allowance.
+  // No analysis starts without this go-ahead: each run uses the analysis allowance.
   const [pendingRun, setPendingRun] = useState<PendingRun | null>(null);
   // English until mounted (matches the server render), then the app language as it changes.
   const [language, setLanguage] = useState<AppLanguage>("en");

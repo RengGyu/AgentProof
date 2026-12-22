@@ -1,4 +1,7 @@
+import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_DECLINED_MESSAGE } from "./ai-consent";
+
 const SAFE_REPOSITORY_CONNECTION_FAILURE_CODES = new Map<string, string>([
+  [AI_CONSENT_DECLINED_CODE, AI_CONSENT_DECLINED_MESSAGE],
   ["github_onboarding_activation_invalid", "Repository selection expired. Reconnect GitHub, then choose the repository again."],
   ["github_onboarding_repository_not_installed", "This repository is no longer available to the GitHub App. Update the App repository access, then reconnect."],
   ["github_onboarding_repository_fetch_failed", "DiffEvidence could not load repositories from GitHub. Reconnect GitHub and try again."],

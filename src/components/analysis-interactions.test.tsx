@@ -198,7 +198,7 @@ describe('paid analysis confirmation',()=>{
   expect(fetch).not.toHaveBeenCalled();
   hooks.states[9]={};hooks.stateIndex=0;hooks.updates=[];
   const asking=AnalyzeWorkspace({});
-  expect(visibleText(asking)).toContain('uses one analysis from your paid allowance');
+  expect(visibleText(asking)).toContain('uses one analysis from your analysis allowance');
   button(asking,'Cancel').onClick();
   expect(hooks.updates).toEqual([null]);
   expect(fetch).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ describe('paid analysis confirmation',()=>{
  it('asks in the app language',()=>{
   hooks.states[9]={prUrl:selectedPrUrl};hooks.states[10]='ko';
   const text=visibleText(AnalyzeWorkspace({launchNonce}));
-  expect(text).toContain('유료 분석 한도');
+  expect(text).toContain('분석 한도');
   expect(text).toContain(selectedPrUrl);
   hooks.stateIndex=0;
   expect(()=>button(AnalyzeWorkspace({launchNonce}),'분석 시작')).not.toThrow();

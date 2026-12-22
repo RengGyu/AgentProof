@@ -14,7 +14,7 @@ const copy = {
     connectedRepositories: "Connected repositories", repositorySettings: "Repository settings", selectRepository: "Select a repository to change its settings.",
     privateNotice: "Turning on private analysis sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references.",
     approvePrivate: "Allow private PR analysis", privateDetails: "What is sent",
-    automaticAnalysis: "Automatic analysis", automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits. Each report uses the paid analysis allowance.",
+    automaticAnalysis: "Automatic analysis", automaticAnalysisDetail: "Creates a report when a PR is opened or gets new commits. Each report uses the analysis allowance.",
     savedReports: "Saved reports",
     summaryComments: "Summary comments", commentsEnabled: "Comments are enabled for this repository.", commentsOff: "Comments are off by default. Enable only with repository-level consent.",
     appSettings: "App settings", reportLanguage: "Language", reportLanguageDetail: "Used for the app and for new reports in every repository. Reports already made keep their language.",
@@ -27,7 +27,7 @@ const copy = {
     refreshActivity: "Refresh activity", clearInbox: "Clear inbox", clearInboxTitle: "Clear the inbox?", clearInboxBody: "Every notification shown here is removed. Reports and pull requests are not affected. This cannot be undone.", clearInboxConfirm: "Clear", unread: "Unread", inboxClearFailed: "Inbox could not be cleared. Your notifications are unchanged. Try again.",
     cancel: "Cancel",
     // Connecting a public repository turns on paid automatic analysis.
-    connectPublicTitle: "Connect this repository?", connectPublicBody: "Connecting turns on automatic analysis: each new pull request, and each new commit to one, is analysed and saved as a report. Every analysis uses the paid analysis allowance. You can turn automatic analysis off in Settings.", connectPublicConfirm: "Connect and turn on analysis",
+    connectPublicTitle: "Connect this repository?", connectPublicBody: "Connecting turns on automatic analysis: each new pull request, and each new commit to one, is analysed and saved as a report. Every analysis uses the analysis allowance. You can turn automatic analysis off in Settings.", connectPublicConfirm: "Connect and turn on analysis",
     // Private repository dialog (consent text unchanged in meaning; consent versions are unchanged)
     privateEyebrow: "Private repository", privateTitle: "Choose private analysis", privateBody: "With analysis ON, DiffEvidence sends bounded private PR goal text and selected changed-code excerpts to the configured model provider to identify important changes and explain how those changes fit the stated purpose. Evidence reports may retain short summaries, file paths, and commit references. With analysis OFF, PR events do not run model analysis and this repository stays out of the active list.",
     approvePrivateConnect: "I approve private PR analysis", approvePrivateConnectDetail: "Required to turn analysis ON for this repository.", enhancedConsentConnectDetail: "Separately allow bounded redacted private Issue and PR source spans for enhanced planning.",
@@ -56,7 +56,7 @@ const copy = {
     connectedRepositories: "연결된 저장소", repositorySettings: "저장소 설정", selectRepository: "설정을 바꿀 저장소를 선택하세요.",
     privateNotice: "비공개 분석을 켜면 범위가 제한된 비공개 PR 목표 텍스트와 선택된 변경 코드 일부를 설정된 모델 제공자에게 보내, 중요한 변경을 찾고 그 변경이 명시된 목적에 어떻게 맞는지 설명합니다. 근거 보고서에는 짧은 요약, 파일 경로, 커밋 참조가 보관될 수 있습니다.",
     approvePrivate: "비공개 PR 분석 허용", privateDetails: "전송되는 내용",
-    automaticAnalysis: "자동 분석", automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다. 보고서마다 유료 분석 한도가 사용됩니다.",
+    automaticAnalysis: "자동 분석", automaticAnalysisDetail: "PR을 열거나 새 커밋이 올라오면 보고서를 자동으로 만듭니다. 보고서마다 분석 한도가 사용됩니다.",
     savedReports: "보고서 저장",
     summaryComments: "요약 댓글", commentsEnabled: "이 저장소에서 댓글이 켜져 있습니다.", commentsOff: "댓글은 기본적으로 꺼져 있습니다. 저장소 단위 동의가 있을 때만 켜세요.",
     appSettings: "앱 설정", reportLanguage: "언어", reportLanguageDetail: "앱 화면과 모든 저장소의 새 보고서에 적용됩니다. 이미 만든 보고서는 원래 언어를 유지합니다.",
@@ -68,7 +68,7 @@ const copy = {
     // Inbox
     refreshActivity: "활동 새로고침", clearInbox: "알림함 비우기", clearInboxTitle: "알림함을 비울까요?", clearInboxBody: "지금 보이는 알림이 모두 지워집니다. 보고서와 PR은 그대로입니다. 되돌릴 수 없습니다.", clearInboxConfirm: "비우기", unread: "읽지 않음", inboxClearFailed: "알림함을 비우지 못했습니다. 알림은 그대로입니다. 다시 시도하세요.",
     cancel: "취소",
-    connectPublicTitle: "이 저장소를 연결할까요?", connectPublicBody: "연결하면 자동 분석이 켜집니다. 새 PR과 PR의 새 커밋마다 분석해 보고서로 저장하며, 분석할 때마다 유료 분석 한도가 사용됩니다. 설정에서 자동 분석을 끌 수 있습니다.", connectPublicConfirm: "연결하고 자동 분석 켜기",
+    connectPublicTitle: "이 저장소를 연결할까요?", connectPublicBody: "연결하면 자동 분석이 켜집니다. 새 PR과 PR의 새 커밋마다 분석해 보고서로 저장하며, 분석할 때마다 분석 한도가 사용됩니다. 설정에서 자동 분석을 끌 수 있습니다.", connectPublicConfirm: "연결하고 자동 분석 켜기",
     privateEyebrow: "비공개 저장소", privateTitle: "비공개 분석 선택", privateBody: "분석을 켜면 DiffEvidence가 범위가 제한된 비공개 PR 목표 텍스트와 선택된 변경 코드 일부를 설정된 모델 제공자에게 보내, 중요한 변경을 찾고 그 변경이 명시된 목적에 어떻게 맞는지 설명합니다. 근거 보고서에는 짧은 요약, 파일 경로, 커밋 참조가 보관될 수 있습니다. 분석을 끄면 PR 이벤트에서 모델 분석을 하지 않으며 이 저장소는 활성 목록에 나오지 않습니다.",
     approvePrivateConnect: "비공개 PR 분석에 동의합니다", approvePrivateConnectDetail: "이 저장소의 분석을 켜려면 필요합니다.", enhancedConsentConnectDetail: "확장 계획에 범위가 제한되고 민감정보가 가려진 비공개 Issue·PR 원문 구간 사용을 별도로 허용합니다.",
     connectAnalysisOff: "분석 끄고 연결", connectAnalysisOn: "분석 켜고 연결",

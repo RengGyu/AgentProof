@@ -127,7 +127,7 @@ Sign-in: DiffEvidence works only on the user's own GitHub repositories and pull 
 
 Account deletion: Settings > Delete account.
 
-AI: when a user requests an analysis, the PR text and bounded code excerpts are sent to a third-party AI provider, as described in the privacy policy.
+AI: before the first analysis, or before automatic analysis is turned on, the app asks for permission in a dialog. It names the provider (Anthropic, United States), lists what is sent (PR and linked issue text, parts of the changed code, test and check results) and links to the privacy policy. If the user does not agree, the analysis does not start. The demo sends nothing, so this dialog appears only in a signed-in account.
 
 There are no purchases or subscriptions in the app.
 ```
@@ -135,7 +135,7 @@ There are no purchases or subscriptions in the app.
 ## 제출 전에 남은 확인
 
 - Apple 지침 2.1(a): 데모 모드로 심사 계정을 대신하려면 Apple의 사전 승인이 필요합니다. 거절되면 심사용 GitHub 계정이 필요합니다.
-- Apple 지침 5.1.2(i): 외부 AI로 개인정보를 보내기 전에 어디로 보내는지 밝히고 명시적 동의를 받아야 합니다. 공개 저장소 분석에는 아직 이 동의 화면이 없습니다.
+- Apple 지침 5.1.2(i): 앱은 첫 분석·저장소 연결·자동 분석 켜기 전에 Anthropic을 밝히고 동의를 받습니다. 데모에는 이 화면이 나오지 않으니 제출할 때 동의 화면 스크린샷을 첨부하세요. 웹에서 이미 자동 분석을 켠 저장소에는 다시 묻지 않습니다.
 - Apple 지침 4.8: GitHub 로그인만 제공합니다. 심사에서 다른 로그인 수단을 요구할 수 있습니다.
-- 앱 안의 "유료 분석 한도" 문구가 앱 내 구입 질문으로 이어질 수 있습니다.
+- 이용약관 4조 제목에 "유료 AI 분석"이 남아 있어 앱 내 구입 질문이 나올 수 있습니다.
 - `/support` 페이지는 운영 배포 뒤에 열립니다.
