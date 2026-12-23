@@ -572,6 +572,56 @@ it("keeps the unread count when Inbox only opens, marks just the opened notifica
   expect(badge()).toBe("1");
 });
 
+const readyEvent = (id: string, eventId = `report:${id}`) => ({ id: eventId, kind: "report_ready", state: "Analysis ready", occurredAt: report.createdAt, repositoryId: 100, pullRequestNumber: 1, reportId: id });
+const unreadBadge = () => text(nodes().find(n => n.props.className === "dashboard-unread-badge") ?? null);
+const readWrites = () => (window.localStorage.setItem as any).mock.calls.filter(([key]: string[]) => key === "agentproof.inbox.read.v1").map(([, value]: string[]) => JSON.parse(value));
+const openFromPrList = (id: string) => nodes().find(n => typeof n.type === "function" && n.type.name === "RepositoryPullRequestWorkspace")!.props.onOpenReport(id);
+it("marks every notification of a report read when it opens from the PR list, and no others", async () => {
+  (window as any).localStorage.getItem = (key: string) => key === "agentproof.inbox.read.v1" ? JSON.stringify(["job:old"]) : null;
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  activity = [readyEvent(report.id), readyEvent(report.id, "job:same-report"), readyEvent("report-two"), activity[0]];
+  await click(find("Refresh reports and activity"));
+  expect(unreadBadge()).toBe("4");
+  let finish!: (value: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  openFromPrList(report.id); await settle();
+  expect(unreadBadge()).toBe("4"); // still loading: not opened yet
+  finish(Response.json({ ...report, report: { requirements: [], evidenceIndex: [] } })); await settle(); await settle();
+  expect(unreadBadge()).toBe("2");
+  expect(readWrites()).toEqual([["job:old", "report:report-one", "job:same-report"]]);
+  await click(find("Refresh reports and activity"));
+  expect(readWrites()).toHaveLength(1);
+  await click(find("Open Inbox"));
+  expect(nodes().filter(n => n.props.className?.includes?.("dashboard-activity-row")).map(row => row.props.className.includes("is-read"))).toEqual([true, true, false, false]);
+});
+it("marks a notification read when the activity list arrives after a push already opened its report", async () => {
+  const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+  let finish!: (value: Response) => void;
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => url === "/api/dashboard/activity" ? new Promise(resolve => { finish = resolve; }) : normal(url, init));
+  hooks.slots = []; hooks.effects = []; initialReportId = report.id; render(); await settle(); await settle();
+  expect(find("Selected report")).toBeTruthy();
+  expect(readWrites()).toEqual([]);
+  finish(Response.json({ activity: [readyEvent(report.id), readyEvent("report-two")] })); await settle(); await settle();
+  expect(unreadBadge()).toBe("1");
+  expect(readWrites()).toEqual([["report:report-one"]]);
+});
+it("keeps a notification unread when its report does not open", async () => {
+  const reportOpened = vi.fn();
+  runtime = { inPlacePrReports: true, storage: window.localStorage, launchStorage: window.localStorage, navigate: () => {}, request: fetchMock, reportOpened };
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  activity = [readyEvent(report.id)];
+  await click(find("Refresh reports and activity"));
+  fetchMock.mockResolvedValueOnce(Response.json({ ...report, availability: "unavailable" }));
+  openFromPrList(report.id); await settle(); await settle();
+  expect(text()).toContain("Report unavailable");
+  expect(unreadBadge()).toBe("1");
+  expect(readWrites()).toEqual([]);
+  expect(reportOpened).not.toHaveBeenCalled();
+  openFromPrList(report.id); await settle(); await settle();
+  expect(unreadBadge()).toBe("");
+  expect(reportOpened).toHaveBeenCalledWith(report.id);
+});
+
 it("keeps the AgentProof session when GitHub installation access expired and offers a separate GitHub confirmation", async () => {
   expect(nodes().find(n => n.props.className === "dashboard-brand")!.props.href).toBe("/dashboard");
   const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;

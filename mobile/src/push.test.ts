@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {createPushRegistration,reportFromPush} from './push';
+import {clearDeliveredReport,createPushRegistration,reportFromPush} from './push';
 const id='00000000-0000-4000-8000-000000000001';
 function fixture(){const callbacks:any={},states:string[]=[],writes:any[]=[];const plugin:any={addListener:vi.fn(async(n:string,f:any)=>{callbacks[n]=f;return {remove:vi.fn(async()=>{})};}),checkPermissions:vi.fn(async()=>({receive:'granted'})),requestPermissions:vi.fn(async()=>({receive:'granted'})),register:vi.fn(async()=>{}),unregister:vi.fn(async()=>{}),removeAllDeliveredNotifications:vi.fn(async()=>{}),createChannel:vi.fn(async()=>{})};const runtime:any={request:vi.fn(async(p:string,i:any)=>{writes.push([p,i]);return Response.json({enabled:i.method==='POST',available:true});})};const registration=createPushRegistration({plugin,runtime,platform:'android',deviceId:id,onState:s=>states.push(s)});return {plugin,runtime,callbacks,states,writes,registration};}
 it('does not prompt on login/resume; only an explicit enable requests OS permission',async()=>{
@@ -60,4 +60,16 @@ it('checks the server again on resume after a denied prompt or a failed registra
  let before=x.runtime.request.mock.calls.length;await x.registration.resume();expect(x.runtime.request.mock.calls.length).toBeGreaterThan(before);
  const y=fixture();await y.registration.enable();y.callbacks.registrationError({error:'x'});expect(y.states.at(-1)).toBe('unavailable');
  before=y.runtime.request.mock.calls.length;await y.registration.resume();expect(y.runtime.request.mock.calls.length).toBeGreaterThan(before);
+});
+it('removes only the opened report\'s delivered notifications, and never one without an ID',async()=>{
+ const same={id:'same',data:{reportId:'report_1',eventKind:'report_ready'}},again={id:'again',data:{reportId:'report_1'}};
+ const plugin:any={getDeliveredNotifications:vi.fn(async()=>({notifications:[same,{id:'other',data:{reportId:'report_2'}},{id:'failed',data:{eventKind:'analysis_failed'}},{data:{reportId:'report_1'}},{id:'',data:{reportId:'report_1'}},{id:'no-data'},again]})),removeDeliveredNotifications:vi.fn(async()=>{})};
+ await clearDeliveredReport(plugin,'report_1');expect(plugin.removeDeliveredNotifications.mock.calls).toEqual([[{notifications:[same,again]}]]);
+ await clearDeliveredReport(plugin,'report_3');expect(plugin.removeDeliveredNotifications).toHaveBeenCalledTimes(1);
+});
+it('stays silent when the notification centre cannot be read or changed',async()=>{
+ const plugin:any={getDeliveredNotifications:vi.fn(async()=>{throw Error('not registered');}),removeDeliveredNotifications:vi.fn(async()=>{throw Error('refused');})};
+ await expect(clearDeliveredReport(plugin,'report_1')).resolves.toBeUndefined();expect(plugin.removeDeliveredNotifications).not.toHaveBeenCalled();
+ plugin.getDeliveredNotifications.mockResolvedValue({notifications:[{id:'same',data:{reportId:'report_1'}}]});
+ await expect(clearDeliveredReport(plugin,'report_1')).resolves.toBeUndefined();expect(plugin.removeDeliveredNotifications).toHaveBeenCalledTimes(1);
 });

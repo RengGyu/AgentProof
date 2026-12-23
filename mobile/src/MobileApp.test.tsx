@@ -3,7 +3,7 @@ import {MobileApp,NATIVE_BACK_TARGETS} from './MobileApp';
 const hooks=vi.hoisted(()=>({slots:[] as any[],index:0,effects:[] as Array<()=>void>,listeners:{} as Record<string,(value:any)=>unknown>,requests:[] as any[],vault:new Map<string,string>()}));
 vi.mock('react',async original=>({...await original<typeof import('react')>(),useState(initial:any){const i=hooks.index++;if(!(i in hooks.slots))hooks.slots[i]=typeof initial==='function'?initial():initial;return [hooks.slots[i],(value:any)=>hooks.slots[i]=typeof value==='function'?value(hooks.slots[i]):value];},useRef(initial:any){const i=hooks.index++;return hooks.slots[i]??={current:initial};},useCallback(fn:any){return fn;},useEffect(work:any,deps:any[]){const i=hooks.index++,prior=hooks.slots[i];if(!prior||deps.some((v,j)=>v!==prior.deps[j]))hooks.effects.push(()=>{prior?.cleanup?.();hooks.slots[i]={deps,cleanup:work()};});}}));
 vi.mock('@capacitor/app',()=>({App:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};}}}));
-vi.mock('@capacitor/push-notifications',()=>({PushNotifications:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};},unregister:vi.fn(async()=>{}),removeAllDeliveredNotifications:vi.fn(async()=>{}),removeDeliveredNotifications:vi.fn(async()=>{}),checkPermissions:vi.fn(async()=>({receive:'prompt'}))}}));
+vi.mock('@capacitor/push-notifications',()=>({PushNotifications:{addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};},unregister:vi.fn(async()=>{}),removeAllDeliveredNotifications:vi.fn(async()=>{}),getDeliveredNotifications:vi.fn(async()=>({notifications:[]})),removeDeliveredNotifications:vi.fn(async()=>{}),checkPermissions:vi.fn(async()=>({receive:'prompt'}))}}));
 vi.mock('@capacitor/browser',()=>({Browser:{open:vi.fn(async()=>{}),close:vi.fn(async()=>{}),addListener:async(name:string,callback:any)=>{hooks.listeners[name]=callback;return {remove:async()=>{}};}}}));
 vi.mock('@capacitor/core',()=>({Capacitor:{getPlatform:()=> 'ios'},registerPlugin:()=>({displayAllowed:async()=>({allowed:true})}),CapacitorHttp:{post:vi.fn(async(options:any)=>{hooks.requests.push(options);return {status:200,data:{token:'apm_'+'a'.repeat(43)}};}),request:vi.fn(async(options:any)=>{hooks.requests.push(options);return {status:200,data:options.url.endsWith('/deletion')?{status:'ready'}:{signedIn:true}};})}}));
 // OS secure storage (Android Keystore / iOS Keychain) is the only place a bearer may persist.
@@ -13,6 +13,7 @@ vi.mock('../../src/components/PublicGitHubDashboard',()=>({PublicGitHubDashboard
 vi.mock('../../src/components/AnalyzeWorkspace',()=>({AnalyzeWorkspace:()=>null}));
 vi.mock('../../src/components/AccountDeletionPanel',()=>({default:()=>null,parseDeletionResult:(value:any)=>value}));
 import {Browser} from '@capacitor/browser';
+import {PushNotifications} from '@capacitor/push-notifications';
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {SecureStorage} from '@aparajita/capacitor-secure-storage';
 import {SESSION_STORAGE_TIMEOUT_MS} from './session-store';
@@ -74,6 +75,18 @@ it('keeps a cold push target opaque through login and passes it to the authentic
  hooks.listeners.pushNotificationActionPerformed({notification:{id:'notice',data:{reportId:'tenant_a_report_123'}}});render();expect(screen('WorkspaceSignIn')).toBeDefined();
  await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();
  expect(screen('PublicGitHubDashboard').props.initialReportId).toBe('tenant_a_report_123');
+});
+
+it('clears an opened report\'s delivered notifications on iOS and never touches them on Android',async()=>{
+ const signIn=async()=>{await screen('WorkspaceSignIn')?.props.onSignIn();await hooks.listeners.appUrlOpen({url:'agentproof://auth/callback?code='+'c'.repeat(43)});await settle();await settle();return screen('PublicGitHubDashboard').props.runtime;};
+ const notice={id:'notice',data:{reportId:'report_1'}};vi.mocked(PushNotifications.getDeliveredNotifications).mockResolvedValue({notifications:[notice,{id:'other',data:{reportId:'report_2'}}]});
+ (await signIn()).reportOpened('report_1');await settle();
+ expect(vi.mocked(PushNotifications.removeDeliveredNotifications).mock.calls).toEqual([[{notifications:[notice]}]]);
+ hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];hooks.vault.clear();vi.clearAllMocks();
+ const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('android');
+ try{render();await settle();const runtime=await signIn();expect(runtime).toBeDefined();runtime.reportOpened?.('report_1');await settle();
+  expect(PushNotifications.getDeliveredNotifications).not.toHaveBeenCalled();expect(PushNotifications.removeDeliveredNotifications).not.toHaveBeenCalled();
+ }finally{platform.mockRestore();}
 });
 
 it('uses a language-neutral report back action for native back navigation',async()=>{

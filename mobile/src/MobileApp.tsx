@@ -3,7 +3,7 @@ import { App as NativeApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { CapacitorHttp, Capacitor, registerPlugin } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { createPushRegistration, pushDeviceId, reportFromPush, type PushState } from './push';
+import { clearDeliveredReport, createPushRegistration, pushDeviceId, reportFromPush, type PushState } from './push';
 import { PublicGitHubDashboard, WorkspaceSignIn } from '../../src/components/PublicGitHubDashboard';
 import { AnalyzeWorkspace } from '../../src/components/AnalyzeWorkspace';
 import AccountDeletionPanel, { parseDeletionResult } from '../../src/components/AccountDeletionPanel';
@@ -202,6 +202,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
     });
     next.runtime.signIn = signIn;
     next.runtime.request = withAiConsent(next.runtime.request, () => aiConsent.current.ask());
+    if (Capacitor.getPlatform() === 'ios') next.runtime.reportOpened = report => void clearDeliveredReport(PushNotifications, report);
     // Add repositories opens GitHub's own install page; the server's setup redirect brings the user back here.
     next.runtime.connectRepository = async () => {
       const response = await next.runtime.request('/api/mobile/github-onboarding/start', { method: 'POST', body: '{}' });

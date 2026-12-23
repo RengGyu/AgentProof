@@ -96,3 +96,12 @@ export function reportFromPush(data:unknown):string|null {
  if(!data||typeof data!=='object'||!('reportId' in data))return null;
  const id=(data as {reportId?:unknown}).reportId;return reportId(id)?id:null;
 }
+/** iOS only: Android's removeDeliveredNotifications crashes on a notification without an ID.
+ *  Rejects until this process has registered for push; the dashboard asks again with its next activity refresh. */
+export async function clearDeliveredReport(plugin:PushNotificationsPlugin,report:string) {
+ try {
+  const {notifications}=await plugin.getDeliveredNotifications();
+  const own=notifications.filter(n=>n.id&&reportFromPush(n.data)===report);
+  if(own.length)await plugin.removeDeliveredNotifications({notifications:own});
+ }catch{/* The notification stays in the notification centre. */}
+}

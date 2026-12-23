@@ -5,6 +5,8 @@ export interface WorkspaceClient {
   readonly inPlacePrReports?: boolean;
   /** Native foreground signal; it never restarts analysis. */
   subscribeResume?: (listener: () => void) => () => void;
+  /** A report is on screen; may repeat for the same report. The iOS shell clears its delivered notifications. */
+  reportOpened?: (reportId: string) => void;
   request(path: string, init?: RequestInit): Promise<Response>;
   readonly storage: Storage;
   readonly launchStorage: Storage;

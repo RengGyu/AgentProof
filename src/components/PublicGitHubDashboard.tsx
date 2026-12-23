@@ -216,6 +216,8 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
   const [repositoryPickerOpen, setRepositoryPickerOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [readActivityIds, setReadActivityIds] = useState<string[]>([]);
+  // The latest read set, so marks made before the next render build on each other.
+  const latestReadActivityIds = useRef<string[]>([]);
   const [githubReauthRequired, setGithubReauthRequired] = useState(false);
   const [settingsPending, setSettingsPending] = useState<string | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
@@ -226,7 +228,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
   const [unavailableHistoryExpanded, setUnavailableHistoryExpanded] = useState(false);
   const repositorySelectionGate = useRef(createRepositorySelectionGate());
   // Load the per-browser read set after mount so server and first client render match.
-  useEffect(() => { setReadActivityIds(readStoredActivityIds()); }, []);
+  useEffect(() => { latestReadActivityIds.current = readStoredActivityIds(); setReadActivityIds(latestReadActivityIds.current); }, []);
   // Report language is one app-wide choice. The server still reads it per repository, so choosing it
   // saves it on every connected repository, and repositories connected later are brought in line.
   // appLanguagePref is only an explicit choice; before one, the screen follows the device language like the other
@@ -429,6 +431,15 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     if (signedIn && initialReportId && /^[A-Za-z0-9_-]{1,200}$/.test(initialReportId)) void openReport(initialReportId);
   }, [signedIn, initialReportId]);
 
+  // A report that is on screen, however it was opened, has its notifications read. Following the activity list too
+  // covers a list that arrives after the report, and a phone notification that could not be cleared yet or came later.
+  const openedReportId = detail?.report ? detail.id : undefined;
+  useEffect(() => {
+    if (!openedReportId) return;
+    markActivityRead(activity.filter((event) => event.reportId === openedReportId).map((event) => event.id));
+    runtime.reportOpened?.(openedReportId);
+  }, [openedReportId, activity]);
+
   function clearWorkspaceCaches() {
     prWorkspaceCache.current.clear();
     reportDetailCache.current.clear();
@@ -532,16 +543,18 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     if (opening) { setScreen("repositories"); menuTriggerRef.current?.closest("details")?.removeAttribute("open"); if (typeof window !== "undefined" && typeof window.scrollTo === "function") window.scrollTo({ top: 0 }); }
   }
 
-  /** Only opening a specific notification marks it read; the read set survives refresh in this browser. */
-  function markActivityRead(id: string) {
-    if (readActivityIds.includes(id)) return;
-    const next = [...readActivityIds, id].slice(-300);
+  /** Opening a notification or its report marks it read; the read set survives refresh in this browser. */
+  function markActivityRead(ids: string[]) {
+    const added = ids.filter((id) => !latestReadActivityIds.current.includes(id));
+    if (added.length === 0) return;
+    const next = [...latestReadActivityIds.current, ...added].slice(-300);
+    latestReadActivityIds.current = next;
     setReadActivityIds(next);
     try { window.localStorage.setItem(READ_ACTIVITY_KEY, JSON.stringify(next)); } catch { /* storage unavailable: state still updates */ }
   }
 
   async function openActivity(event: DashboardActivityEvent) {
-    markActivityRead(event.id);
+    markActivityRead([event.id]);
     ++detailRequest.current;
     setInboxOpen(false);
     setScreen("repositories");
