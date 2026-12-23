@@ -367,7 +367,7 @@ describe("/api/dashboard/reports", () => {
       availability: "analysis_failed",
       freshness: "refresh_failed",
       copyEligible: false,
-      failure: { summary: "Analysis did not finish. Existing saved reports remain available." }
+      failure: { summary: "Analysis did not finish. Try again." }
     })]);
     expect(JSON.stringify(body)).not.toContain('"tenant_a"');
     expect(JSON.stringify(body)).not.toContain("provider_response_id");

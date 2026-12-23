@@ -442,8 +442,8 @@ it('records pre-header TypeError and cleanup abort without logging exception tex
 });
 
 const recoveryStart = Date.parse('2026-10-15T07:00:00.000Z');
-const recoveredMessage = 'A new saved report was found. The earlier response was not confirmed.';
-const networkMessage = 'Response not received. Server completion is unknown. Check saved reports before generating again.';
+const recoveredMessage = 'A new saved report was found.';
+const networkMessage = 'No response received. Check saved reports.';
 function rejectAnalysisTransport() {
   const normal = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation((path, init) => path === '/api/dashboard/analyze'
@@ -572,7 +572,7 @@ it('keeps the newer network failure when two unconfirmed attempts could own a ne
 });
 
 it.each([
-  ['internal_tenant_config', 'Analysis did not finish. Existing saved reports remain available.'],
+  ['internal_tenant_config', 'Analysis did not finish. Try again.'],
   ['github_private_consent_required', 'Open repository settings to continue.']
 ])('maps generation HTTP failure %s without arbitrary server prose', async (code, expected) => {
   render(); await settle();
@@ -606,7 +606,7 @@ it('defers background response recovery until return, then reads unchanged histo
   try {
     render(); await settle(); vi.stubGlobal('document',{visibilityState:'hidden'}); rejectAnalysisTransport();
     regenerateSameHead(7); await settle(); await settle();
-    expect(text()).toContain('Checking saved reports. Server completion is not yet confirmed.');
+    expect(text()).toContain('Checking results…');
     expect(nodes().some(n=>n.props['aria-busy']===true)).toBe(false);
     expect(fetchMock.mock.calls.filter(([p])=>p.includes('scope=history'))).toHaveLength(1);
     vi.stubGlobal('document',{visibilityState:'visible'}); ++resumeKey; render(); await settle();
@@ -690,7 +690,7 @@ it('uses the existing repository language for the active check and unlocks after
   fail(new TypeError('private-canary')); await settle();
   expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
   // The failure message follows the app language too.
-  expect(text()).toContain('저장된 보고서 확인'); expect(text()).toContain('응답을 받지 못했습니다. 서버 완료 여부를 알 수 없습니다.');
+  expect(text()).toContain('저장된 보고서 확인'); expect(text()).toContain('응답을 받지 못했습니다. 저장된 보고서를 확인하세요.');
   expect(text()).not.toContain(networkMessage); expect(text()).not.toContain('private-canary');
 });
 
@@ -718,7 +718,9 @@ it('keeps accepted work pending until a matching signed saved result is read, wi
  render();await settle();regenerateSameHead(7);await settle();
  expect(text()).toContain('Analysis queued');expect(text()).toContain('Analysis usually takes 1–3 minutes.');expect(text()).not.toContain('Saved · analyzed');expect(onGeneratedReport).not.toHaveBeenCalled();
  expect(action('Regenerate report for PR #7').props.disabled).toBe(true);click('Select PR #8');expect(action('Generate report for PR #8').props.disabled).toBe(false);
- click('Select PR #7');state='saved';click('Check saved reports for PR #7');await settle();
+ click('Select PR #7');expect(find('Check saved reports for PR #7')).toBeUndefined();state='saved';++resumeKey;render();await settle();
+ // The finished report is announced to screen readers only: the row and the reader already show it.
+ expect(nodes().find(n=>text(n).startsWith('Saved · analyzed')&&n.type==='p')?.props.className).toBe('sr-only');
  expect(text()).toContain('Saved · analyzed');expect(text()).not.toContain('usually takes');expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
  expect(onGeneratedReport).not.toHaveBeenCalled(); // changing the selection/version while queued is respected
  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
@@ -757,9 +759,9 @@ it('keeps two queued PRs independent when the selected PR completes first and th
   return normal(p,i);
  });
  render();await settle();regenerateSameHead(7);await settle();click('Select PR #8');click('Generate report for PR #8');await settle();
- expect(action('Generate report for PR #8').props.disabled).toBe(true);states[8]='saved';click('Check saved reports for PR #8');await settle();
+ expect(action('Generate report for PR #8').props.disabled).toBe(true);states[8]='saved';++resumeKey;render();await settle();
  expect(onGeneratedReport).toHaveBeenCalledOnce();expect(onGeneratedReport).toHaveBeenLastCalledWith(expect.objectContaining({pullRequestNumber:8}));
- click('Select PR #7');states[7]='failed';click('Check saved reports for PR #7');await settle();expect(text()).toContain('Analysis did not finish');
+ click('Select PR #7');states[7]='failed';++resumeKey;render();await settle();expect(text()).toContain('Analysis did not finish');
  expect(onGeneratedReport).toHaveBeenCalledOnce();expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(2);
 });
 it('backs off unavailable job reads, allows one explicit check, and rejects a saved acknowledgement from a different head',async()=>{

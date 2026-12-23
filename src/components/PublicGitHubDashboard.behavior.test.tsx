@@ -824,7 +824,7 @@ it('does not show arbitrary legacy failure summaries or codes in report rows and
   activity = [{ ...activity[0], kind: 'analysis_needs_attention', state: 'Needs attention', failure: { code: 'internal_tenant_config', summary: 'PRIVATE_CONFIG_CANARY' } }];
   await click(find('Refresh reports and activity')); await click(find('Open Inbox'));
   expect(text()).not.toContain('PRIVATE_CONFIG_CANARY'); expect(text()).not.toContain('internal_tenant_config');
-  expect(text()).toContain('Existing saved reports remain available.');
+  expect(text()).toContain('Analysis did not finish. Try again.');
 });
 
 it('uses icon-only top navigation in the device language before any choice and shows settings in it, with a back control',async()=>{

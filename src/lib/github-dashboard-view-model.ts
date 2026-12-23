@@ -234,7 +234,7 @@ const ANALYSIS_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   workspace_session_changed: "Sign in again before generating a saved report.",
   [AI_CONSENT_DECLINED_CODE]: AI_CONSENT_DECLINED_MESSAGE
 };
-const ANALYSIS_FAILURE_DEFAULT = "Analysis did not finish. Existing saved reports remain available.";
+const ANALYSIS_FAILURE_DEFAULT = "Analysis did not finish. Try again.";
 
 /** The same messages in Korean, chosen by the app language at display time. Servers keep sending the English text. */
 const ANALYSIS_FAILURE_MESSAGES_KO: Readonly<Record<string, string>> = {
@@ -261,7 +261,7 @@ const ANALYSIS_FAILURE_MESSAGES_KO: Readonly<Record<string, string>> = {
   workspace_session_changed: "저장된 보고서를 만들기 전에 다시 로그인하세요.",
   [AI_CONSENT_DECLINED_CODE]: AI_CONSENT_DECLINED_MESSAGE_KO
 };
-const ANALYSIS_FAILURE_DEFAULT_KO = "분석이 끝나지 않았습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.";
+const ANALYSIS_FAILURE_DEFAULT_KO = "분석이 끝나지 않았습니다. 다시 시도하세요.";
 
 export function dashboardAnalysisFailureMessage(failure?: { code?: string; summary?: string }, language?: string): string {
   const ko = language === "ko";

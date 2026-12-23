@@ -154,7 +154,7 @@ it('keeps the manual RPC service-only and the active/replayed revision atomic wi
 });
 
 it.each(['valid','wrong_id','wrong_repo','wrong_pr','wrong_head','wrong_signed_head','conflicting_source_head','wrong_revision','revoked','bad_signature'] as const)('joins the real PR45 queue/worker/signed GET/UI and rejects %s binding mismatches',async(mode)=>{
- let tree:any,legacyResponse=false;const reads:any[]=[];let completed=false;const onGeneratedReport=vi.fn(),post=vi.fn();
+ let tree:any,legacyResponse=false,resumeKey=0;const reads:any[]=[];let completed=false;const onGeneratedReport=vi.fn(),post=vi.fn();
  const runtime={request:async(path:string,init?:RequestInit)=>{
   const headers=new Headers(init?.headers);headers.set('cookie',cookie);headers.set('origin','https://app.example');
   const req=new Request('https://app.example'+path,{...init,headers});
@@ -164,7 +164,7 @@ it.each(['valid','wrong_id','wrong_repo','wrong_pr','wrong_head','wrong_signed_h
   if(path.includes('pull-requests'))return Response.json({pullRequests:[{number:45,title:'Fixture PR45',headSha:head,state:'open'}]});
   throw Error('Unexpected local UI fixture request');
  }};
- const render=()=>{uiHooks.index=0;tree=RepositoryPullRequestWorkspace({repositoryId:9,repositoryFullName:'owner/repo',runtime:runtime as any,onGeneratedReport,onOpenReport:vi.fn()});uiHooks.effects.splice(0).forEach(work=>work());};
+ const render=()=>{uiHooks.index=0;tree=RepositoryPullRequestWorkspace({repositoryId:9,repositoryFullName:'owner/repo',runtime:runtime as any,resumeKey,onGeneratedReport,onOpenReport:vi.fn()});uiHooks.effects.splice(0).forEach(work=>work());};
  const nodes=(v:any):any[]=>Array.isArray(v)?v.flatMap(nodes):v?.props?[v,...nodes(v.props.children)]:[];
  const text=(v:any):string=>Array.isArray(v)?v.map(text).join(' '):v?.props?text(v.props.children):typeof v==='string'||typeof v==='number'?String(v):'';
  const settle=async()=>{for(let n=0;n<12;n++){for(let i=0;i<100;i++)await Promise.resolve();render();}};
@@ -174,7 +174,7 @@ it.each(['valid','wrong_id','wrong_repo','wrong_pr','wrong_head','wrong_signed_h
  render();await settle();legacyResponse=true;click('Generate report for PR #45');await settle();
  expect(text(tree)).toContain('The result could not be matched to this PR');expect(jobs).toHaveLength(0);expect(requests).toHaveLength(0);
  legacyResponse=false;click('Generate report for PR #45');await settle();expect(jobs).toHaveLength(1);expect(text(tree)).toContain('Analysis queued');expect(text(tree)).not.toContain('The result could not be matched');expect(onGeneratedReport).not.toHaveBeenCalled();
- expect((await worker()).status).toBe('completed');completed=true;if(mode==='revoked')grantOn=false;if(mode==='bad_signature')saved[0].report.integrity.signature='0'.repeat(64);click('Check saved reports for PR #45');await settle();
+ expect((await worker()).status).toBe('completed');completed=true;if(mode==='revoked')grantOn=false;if(mode==='bad_signature')saved[0].report.integrity.signature='0'.repeat(64);resumeKey++;render();await settle();
  if(mode!=='valid'){expect(onGeneratedReport).not.toHaveBeenCalled();expect(text(tree)).not.toContain('Saved · analyzed head');expect(post).toHaveBeenCalledTimes(2);return;}
  expect(text(tree),JSON.stringify(reads)).toContain('Saved · analyzed head');expect(text(tree)).not.toContain('The result could not be matched');expect(onGeneratedReport).toHaveBeenCalledOnce();expect(onGeneratedReport).toHaveBeenCalledWith(expect.objectContaining({id:saved[0].id,repositoryId:9,pullRequestNumber:45,headSha:head}));expect(post).toHaveBeenCalledTimes(2);
 });

@@ -44,8 +44,8 @@ describe("app-language UI copy", () => {
     expect(dashboardAnalysisFailureMessage({ code: "soft_stop" }, "ko")).toBe("분석 한도에 도달했습니다. 다음 분석은 조금 기다린 뒤 시작하세요.");
     const summary = dashboardAnalysisFailureMessage({ code: "github_fetch_failed" });
     expect(dashboardAnalysisFailureMessage({ summary }, "ko")).toBe("GitHub에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
-    expect(dashboardAnalysisFailureMessage({ summary: "provider said: secret" }, "ko")).toBe("분석이 끝나지 않았습니다. 이미 저장된 보고서는 그대로 볼 수 있습니다.");
-    expect(dashboardAnalysisFailureMessage(undefined)).toBe("Analysis did not finish. Existing saved reports remain available.");
+    expect(dashboardAnalysisFailureMessage({ summary: "provider said: secret" }, "ko")).toBe("분석이 끝나지 않았습니다. 다시 시도하세요.");
+    expect(dashboardAnalysisFailureMessage(undefined)).toBe("Analysis did not finish. Try again.");
   });
 
   it("the first-connection guide reads in Korean", () => {
