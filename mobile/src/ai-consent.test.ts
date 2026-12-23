@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AI_CONSENT_KEY, createAiConsent, startsAiTransfer, withAiConsent } from './ai-consent';
+import { AI_CONSENT_KEY, createAiConsent, settleAutomaticAnalysis, startsAiTransfer, withAiConsent } from './ai-consent';
 
 const connect = (body: object) => ({ method: 'POST', body: JSON.stringify(body) });
 const patch = (settings: object) => ({ method: 'PATCH', body: JSON.stringify({ repositoryId: 1, settings }) });
@@ -53,4 +53,45 @@ it('asks again when the stored agreement names another provider', async () => {
   store.set(AI_CONSENT_KEY, 'other');
   const show = vi.fn(); void createAiConsent(show).ask();
   expect(show).toHaveBeenCalledWith(true);
+});
+
+const grant = (repositoryId: number, analysisEnabled = true) => ({ installationId: 42, repositoryId, repositoryFullName: `o/r${repositoryId}`, enabled: true, analysisEnabled, saveReportsEnabled: true, commentEnabled: false });
+function account(repositories: unknown[], patchOk = () => true) {
+  return vi.fn(async (path: string, init: RequestInit = {}) => {
+    void path;
+    return init.method === 'PATCH' ? Response.json({}, { status: patchOk() ? 200 : 503 }) : Response.json({ repositories });
+  });
+}
+const sentPatches = (send: ReturnType<typeof account>) => send.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([path, init]) => [path, JSON.parse(String(init!.body))]);
+
+it('asks an account whose automatic analysis is already on, and turns only that off when refused', async () => {
+  const show = vi.fn(), consent = createAiConsent(show), send = account([grant(1), grant(2, false), grant(3)]);
+  const result = settleAutomaticAnalysis(send, consent, () => true);
+  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(true));
+  expect(sentPatches(send)).toEqual([]);
+  consent.answer(false);
+  expect(await result).toBe('turned-off');
+  expect(sentPatches(send)).toEqual([1, 3].map(repositoryId => ['/api/tenants/repositories', { installationId: 42, repositoryId, settings: { analysisEnabled: false } }]));
+  expect(store.size).toBe(0);
+});
+
+it('changes nothing when the user agrees, has agreed before, or has no automatic analysis', async () => {
+  const show = vi.fn(), consent = createAiConsent(show), off = account([grant(1, false)]);
+  expect(await settleAutomaticAnalysis(off, consent, () => true)).toBe('none'); expect(show).not.toHaveBeenCalled();
+  const send = account([grant(1)]), asked = settleAutomaticAnalysis(send, consent, () => true);
+  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(true)); consent.answer(true);
+  expect(await asked).toBe('agreed'); expect(sentPatches(send)).toEqual([]);
+  expect(await settleAutomaticAnalysis(send, consent, () => true)).toBe('agreed'); expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('does not take sign-out as a refusal, and reports a repository that could not be turned off', async () => {
+  const show = vi.fn(), consent = createAiConsent(show), send = account([grant(1)], () => false);
+  let signedIn = true;
+  const left = settleAutomaticAnalysis(send, consent, () => signedIn);
+  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(true)); signedIn = false; consent.forget();
+  expect(await left).toBe('stopped'); expect(sentPatches(send)).toEqual([]);
+  show.mockClear();
+  const refused = settleAutomaticAnalysis(send, consent, () => true);
+  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(true)); consent.answer(false);
+  expect(await refused).toBe('failed');
 });

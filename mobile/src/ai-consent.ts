@@ -1,4 +1,5 @@
 import type { WorkspaceClient } from '../../src/lib/workspace-client';
+import { isActiveRepositoryGrant, type DashboardRepositoryGrant } from '../../src/lib/github-dashboard-view-model';
 import { AI_CONSENT_DECLINED_CODE, AI_CONSENT_DECLINED_MESSAGE } from '../../src/lib/ai-consent';
 
 /** Kept on this device until sign-out. The value names the provider agreed to: a new provider must ask again. */
@@ -31,6 +32,7 @@ export function createAiConsent(show: (open: boolean) => void) {
     show(false); done(agreed);
   };
   return {
+    stored,
     ask(): Promise<boolean> {
       if (stored()) return Promise.resolve(true);
       return pending ??= new Promise<boolean>(resolve => { settle = resolve; show(true); });
@@ -39,6 +41,34 @@ export function createAiConsent(show: (open: boolean) => void) {
     /** Sign-out: the next account on this device is asked itself. */
     forget() { answer(false); try { localStorage.removeItem(AI_CONSENT_KEY); } catch { /* storage unavailable */ } }
   };
+}
+
+type Grant = DashboardRepositoryGrant;
+/** Automatic analysis turned on elsewhere (the web, an older app, another device) sends PR content without a request
+ *  from this device. So a signed-in account that has it on is asked once; a refusal turns it off in every repository.
+ *  Returns "failed" when the list could not be read or a repository could not be turned off. */
+export async function settleAutomaticAnalysis(request: WorkspaceClient['request'], consent: Pick<ReturnType<typeof createAiConsent>, 'ask' | 'stored'>, current: () => boolean, onAsk: () => void = () => undefined): Promise<'agreed' | 'none' | 'turned-off' | 'failed' | 'stopped'> {
+  if (consent.stored()) return 'agreed';
+  let active: Grant[];
+  try {
+    const response = await request('/api/dashboard/repositories', { cache: 'no-store' });
+    const body = await response.json() as { repositories?: Grant[] } | null;
+    if (!response.ok || !Array.isArray(body?.repositories)) return 'failed';
+    active = body.repositories.filter(isActiveRepositoryGrant);
+  } catch { return 'failed'; }
+  if (!current()) return 'stopped';
+  if (!active.length) return 'none';
+  onAsk();
+  const agreed = await consent.ask();
+  // Signing out also closes the question; that is not an answer about the account's repositories.
+  if (!current()) return 'stopped';
+  if (agreed) return 'agreed';
+  const results = await Promise.all(active.map(async ({ installationId, repositoryId }) => {
+    try {
+      return (await request('/api/tenants/repositories', { method: 'PATCH', body: JSON.stringify({ installationId, repositoryId, settings: { analysisEnabled: false } }) })).ok;
+    } catch { return false; }
+  }));
+  return results.every(Boolean) ? 'turned-off' : 'failed';
 }
 
 /** Holds every request that starts an AI transfer until the user agrees; a refusal sends nothing. */

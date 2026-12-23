@@ -102,7 +102,8 @@ it('does not start a second run when the action is repeated', async () => {
   const { job } = await (await client.runtime.request('/api/dashboard/analyze', posts()[0][1])).json();
   const again = await (await client.runtime.request('/api/dashboard/analyze', posts()[0][1])).json();
   expect(again.job.id).toBe(job.id);
-  expect(onRun).toHaveBeenCalledTimes(1); expect(vi.getTimerCount()).toBe(2);
+  // The run's own two timers, and the open screen reading its status.
+  expect(onRun).toHaveBeenCalledTimes(1); expect(vi.getTimerCount()).toBe(3);
   await pass(DEMO_QUEUED_MS + DEMO_RUNNING_MS);
   const { reports } = await (await client.runtime.request('/api/dashboard/reports')).json();
   expect(reports.map((report: any) => report.pullRequestNumber)).toEqual([24, 27, 26, 25]);
@@ -112,7 +113,8 @@ it('ends a run with the demo and starts fresh when it is opened again', async ()
   await run(24); await pass(DEMO_QUEUED_MS);
   const resumed = resumeKey;
   client.close();
-  expect(vi.getTimerCount()).toBe(0);
+  // Only the still-open screen's status read is left; it stops when the screen closes.
+  expect(vi.getTimerCount()).toBe(1);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(resumeKey).toBe(resumed); expect(onRun.mock.calls).toEqual([[true]]); expect(onGeneratedReport).not.toHaveBeenCalled();
   await enter();

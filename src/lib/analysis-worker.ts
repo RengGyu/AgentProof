@@ -494,6 +494,7 @@ async function runPreflightedAnalysisJob(
           runningRevision: job.running_revision ?? 0,
           attempts: job.attempts,
           runAfter,
+          waitingForChecks: checksPending,
           now
         }, env);
         if (!deferred) throw new AnalysisWorkerLeaseLostError();

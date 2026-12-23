@@ -10,6 +10,8 @@ import {GET as reportGET} from './reports';
 import {POST as webPOST} from '@/app/api/dashboard/analyze/route';
 import {POST as mobilePOST} from '@/app/api/mobile/dashboard-analyze/route';
 import {runNextAnalysisJob} from '@/lib/analysis-worker';
+import * as wake from '@/lib/analysis-job-wake';
+import * as quota from '@/lib/usage-quota';
 import {createTenantAuthSessionForMember,createTenantAuthSessionForMobileMember,clearTenantAuthSessionsForTests} from '@/lib/tenant-auth';
 import {createTenantRepositoryGrant,clearTenantRepositoryGrantsForTests,PRIVATE_ANALYSIS_CONSENT_VERSION} from '@/lib/tenant-control-plane';
 import {upsertTenantGitHubInstallation,clearTenantGitHubInstallationsForTests} from '@/lib/github-installations';
@@ -175,4 +177,37 @@ it.each(['valid','wrong_id','wrong_repo','wrong_pr','wrong_head','wrong_signed_h
  expect((await worker()).status).toBe('completed');completed=true;if(mode==='revoked')grantOn=false;if(mode==='bad_signature')saved[0].report.integrity.signature='0'.repeat(64);click('Check saved reports for PR #45');await settle();
  if(mode!=='valid'){expect(onGeneratedReport).not.toHaveBeenCalled();expect(text(tree)).not.toContain('Saved · analyzed head');expect(post).toHaveBeenCalledTimes(2);return;}
  expect(text(tree),JSON.stringify(reads)).toContain('Saved · analyzed head');expect(text(tree)).not.toContain('The result could not be matched');expect(onGeneratedReport).toHaveBeenCalledOnce();expect(onGeneratedReport).toHaveBeenCalledWith(expect.objectContaining({id:saved[0].id,repositoryId:9,pullRequestNumber:45,headSha:head}));expect(post).toHaveBeenCalledTimes(2);
+});
+
+it.each(['retryable','dead_worker'] as const)('reports a %s stop as failed and restarts the same job when asked again inside the repeat window',async(kind)=>{
+ vi.stubEnv('AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED','');vi.stubEnv('AGENTPROOF_TENANT_ANALYSIS_DAILY_LIMIT','2');
+ // The real limit rules on the in-memory store; the queue keeps its fixture database.
+ quota.clearUsageQuotaForTests();const reserve=quota.reserveTenantAnalysisLimit;
+ const limits=vi.spyOn(quota,'reserveTenantAnalysisLimit').mockImplementation(input=>reserve(input,{...process.env,AGENTPROOF_CONTROL_PLANE_SUPABASE_URL:'',AGENTPROOF_CONTROL_PLANE_SUPABASE_SERVICE_ROLE_KEY:''}));
+ const wakes=vi.spyOn(wake,'scheduleAnalysisJobWake').mockImplementation(()=>{});
+ try{
+  const first=await POST(request());const body=await first.json();expect(first.status,JSON.stringify(body)).toBe(202);
+  const repeat=await POST(request());expect(repeat.status).toBe(429);
+  Object.assign(jobs[0],kind==='retryable'?{status:'failed_retryable',error_code:'github_app_pr_input_unavailable',attempts:1}
+   :{status:'processing',attempts:1,running_revision:1,claim_generation:randomUUID(),locked_at:new Date(Date.now()-11*60_000).toISOString()});
+  const stopped=await(await GET(statusRequest(body.job))).json();expect(stopped.job.status).toBe('failed');
+  locale='en';
+  const again=await POST(request());const next=await again.json();expect(again.status,JSON.stringify(next)).toBe(202);
+  expect(next.job).toMatchObject({id:body.job.id,revision:1,status:'queued'});
+  expect(jobs[0]).toMatchObject({status:'queued',attempts:1,action:'en',error_code:null,claim_generation:null});
+  expect(wakes).toHaveBeenLastCalledWith(body.job.id,expect.any(String),0);
+  expect((await worker()).status).toBe('completed');
+  // The retry used the second and last analysis of the day.
+  jobs[0].head_sha='f'.repeat(40);const third=await POST(request());expect(third.status).toBe(429);
+ }finally{wakes.mockRestore();limits.mockRestore();quota.clearUsageQuotaForTests();vi.stubEnv('AGENTPROOF_TENANT_ANALYSIS_LIMIT_DISABLED','true');}
+});
+it('says a queued job waits for the PR checks, and starts an overdue one from the open workspace',async()=>{
+ const wakes=vi.spyOn(wake,'scheduleAnalysisJobWake').mockImplementation(()=>{});
+ try{
+  const body=await(await POST(request())).json();wakes.mockClear();
+  expect((await(await GET(statusRequest(body.job))).json()).job).not.toHaveProperty('waitingChecks');expect(wakes).not.toHaveBeenCalled();
+  Object.assign(jobs[0],{error_code:'waiting_checks',run_after:new Date(Date.now()-61_000).toISOString()});
+  expect((await(await GET(statusRequest(body.job))).json()).job).toMatchObject({status:'queued',waitingChecks:true});
+  expect(wakes).toHaveBeenCalledExactlyOnceWith(body.job.id,expect.any(String),0);
+ }finally{wakes.mockRestore();}
 });

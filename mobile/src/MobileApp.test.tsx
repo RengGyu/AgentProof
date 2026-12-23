@@ -382,3 +382,32 @@ it('asks before the first analysis leaves the device, and Back or sign-out count
  await runtime.request('/api/tenants/auth/session',{method:'DELETE'});expect((await call).status).toBe(403);render();
  expect(analyses()).toBe(1);expect(screen('AiConsentDialog')).toBeUndefined();expect(screen('WorkspaceSignIn')).toBeDefined();
 });
+
+it.each([[409,'shared_workspace'],[503,'unavailable']])('opens the workspace when the deletion check answers %s %s',async(status,value)=>{
+ hooks.vault.set(KEY,JSON.stringify({origin:ORIGIN,token:STORED}));
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async(options:any)=>({status,data:{status:value},headers:{},url:options.url}));
+ hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
+ expect(screen('PublicGitHubDashboard')).toBeDefined();
+});
+it('keeps an account whose deletion is in progress on the deletion screen',async()=>{
+ hooks.vault.set(KEY,JSON.stringify({origin:ORIGIN,token:STORED}));
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async(options:any)=>({status:202,data:{status:'pending'},headers:{},url:options.url}));
+ hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
+ expect(screen('PublicGitHubDashboard')).toBeUndefined();
+});
+it('asks after sign-in when automatic analysis is already on, and turns it off on refusal',async()=>{
+ const original=vi.mocked(CapacitorHttp.request).getMockImplementation()!;
+ vi.mocked(CapacitorHttp.request).mockImplementation(async(options:any)=>{
+  hooks.requests.push(options);
+  if(options.url.endsWith('/repositories'))return {status:200,data:{repositories:[{installationId:42,repositoryId:9,repositoryFullName:'o/r',enabled:true,analysisEnabled:true}]},headers:{},url:options.url};
+  return {status:200,data:options.url.endsWith('/deletion')?{status:'ready'}:{},headers:{},url:options.url};
+ });
+ try{
+  await signInThroughBrowser();await settle();await settle();
+  expect(screen('AiConsentDialog')?.props.automaticOn).toBe(true);
+  screen('AiConsentDialog').props.onAnswer(false);await settle();await settle();await settle();
+  expect(hooks.requests.filter(r=>r.method==='PATCH').map(r=>[r.url,r.data])).toEqual([[ORIGIN+'/api/mobile/repository-settings',{installationId:42,repositoryId:9,settings:{analysisEnabled:false}}]]);
+  expect(screen('AiConsentDialog')).toBeUndefined();
+  expect(nodes().find(n=>n.props.role==='status')?.props.children).toBe('Automatic analysis is off for all repositories. You can turn it on in Settings.');
+ }finally{vi.mocked(CapacitorHttp.request).mockImplementation(original);}
+});

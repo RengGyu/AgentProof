@@ -827,3 +827,26 @@ it("filters the PR list as the user types, with no Open button, and offers an un
   click("Clear search");
   expect(rows()).toEqual(["Select PR #7", "Select PR #8", "Select PR #42"]);
 });
+
+it('follows a queued analysis by itself: waiting for checks, running, then stopped with a new run allowed',async()=>{
+ vi.useFakeTimers();
+ try{
+  const normal=fetchMock.getMockImplementation()!;let now:Record<string,unknown>={status:'queued',waitingChecks:true};
+  fetchMock.mockImplementation((p,i)=>p==='/api/dashboard/analyze'?Promise.resolve(Response.json({accepted:true,job:queueJob()},{status:202}))
+    :p.startsWith('/api/dashboard/analyze?')?Promise.resolve(Response.json({job:queueJob(7,now)})):normal(p,i));
+  render();await settle();regenerateSameHead(7);await settle();
+  expect(text()).toContain('Waiting for this PR’s checks to finish');expect(text()).not.toContain('usually takes');
+  const poll=async()=>{await vi.advanceTimersByTimeAsync(15_000);render();await settle();};
+  now={status:'running'};await poll();expect(text()).toContain('Analyzing on the server');expect(text()).toContain('usually takes');
+  now={status:'failed'};await poll();expect(text()).toContain('Analysis did not finish');expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
+  const reads=()=>fetchMock.mock.calls.filter(([p])=>p.startsWith('/api/dashboard/analyze?')).length;
+  const before=reads();await poll();await poll();expect(reads()).toBe(before);
+  expect(fetchMock.mock.calls.filter(([p])=>p==='/api/dashboard/analyze')).toHaveLength(1);
+ }finally{hooks.slots.forEach(s=>s?.cleanup?.());hooks.slots=[];vi.useRealTimers();}
+});
+it.each([['2026-09-30T00:00:00Z',false],['2026-10-02T00:00:00Z',true]])('tells about a run that stopped at %s while the screen was closed only when no later report exists',async(updatedAt,told)=>{
+ const normal=fetchMock.getMockImplementation()!;
+ fetchMock.mockImplementation((p,i)=>p.includes('scope=history')?Promise.resolve(Response.json({reports,jobs:[queueJob(7,{status:'failed',updatedAt})],hasMore:false})):normal(p,i));
+ render();await settle();click('Select PR #7');
+ expect(text().includes('Analysis did not finish')).toBe(told);expect(action('Regenerate report for PR #7').props.disabled).toBe(false);
+});

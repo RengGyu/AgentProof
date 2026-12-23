@@ -11,6 +11,7 @@ export const DEFAULT_ANALYSIS_JOB_CI_DISCOVERY_MS = 45 * 1000;
 export const SEMANTIC_RETRY_SUBMISSION_RECLAIM_MS = 30 * 1000;
 export const DEFAULT_ANALYSIS_JOB_RETRY_AFTER_MS = 2 * 60 * 1000;
 export const DEFAULT_ANALYSIS_JOB_MAX_ATTEMPTS = 5;
+export const ANALYSIS_JOB_WAITING_CHECKS_CODE = "waiting_checks";
 export const MAX_ANALYSIS_JOB_ERROR_SUMMARY_LENGTH = 500;
 export const MAX_ANALYSIS_JOB_QUEUE_SUMMARY_ROWS = 1000;
 export const MAX_TENANT_ANALYSIS_JOB_ROLLUP_ROWS = 1000;
@@ -135,6 +136,8 @@ export interface DeferAnalysisJobInput {
   runningRevision: number;
   attempts: number;
   runAfter: Date;
+  /** The PR's own checks are still running, so the workspace can say why nothing has started. */
+  waitingForChecks?: boolean;
   now?: Date;
 }
 
@@ -572,7 +575,9 @@ export async function deferAnalysisJob(
     run_after: input.runAfter.toISOString(),
     locked_at: null,
     claim_generation: null,
-    running_revision: null
+    running_revision: null,
+    // Cleared by the next claim, like any other code on this row.
+    ...(input.waitingForChecks ? { error_code: ANALYSIS_JOB_WAITING_CHECKS_CODE } : {})
   };
   if (config) {
     const row = await patchSupabaseAnalysisJob(config, input.id, update, {
@@ -769,6 +774,51 @@ export async function listAnalysisJobIdsForHead(
     job.installation_id === installationId && job.repository_id === repositoryId && job.head_sha === headSha &&
     (job.status === "queued" || job.status === "processing"))
     .slice(0, MAX_ANALYSIS_JOB_QUEUE_SUMMARY_ROWS).map(job => job.id);
+}
+
+/** A run that stopped without a result and that only the daily cron would pick up: a retryable failure, or a run whose worker died. */
+export function isStoppedAnalysisJob(row: AnalysisJobRow, now = new Date()): boolean {
+  if (row.is_historical === true) return false;
+  return row.status === "failed_retryable" ||
+    row.sealed_revision == null && row.provider_status == null &&
+    isStaleProcessingJob(row, now.getTime() - DEFAULT_ANALYSIS_JOB_LEASE_MS);
+}
+
+/** Puts a stopped job back in the queue for the user who asked again. Attempts are kept, so the retry cap still applies. */
+export async function requeueStoppedAnalysisJob(
+  row: AnalysisJobRow,
+  input: { action: string; now?: Date },
+  env = process.env
+): Promise<AnalysisJobRow | null> {
+  const now = input.now ?? new Date();
+  if (!analysisJobQueueEnabled(env) || !isStoppedAnalysisJob(row, now)) return null;
+  await assertTenantDeletionNotActiveAsync({ tenantId: row.tenant_id }, env);
+  const update: Partial<AnalysisJobRow> = {
+    status: "queued",
+    event: "workspace_manual",
+    action: input.action,
+    save_report: true,
+    updated_at: now.toISOString(),
+    run_after: now.toISOString(),
+    locked_at: null,
+    claim_generation: null,
+    running_revision: null,
+    error_code: null,
+    error_summary: null
+  };
+  const config = getAnalysisJobStoreConfig(env);
+  if (config) {
+    return patchSupabaseAnalysisJob(config, row.id, update, {
+      currentStatus: row.status,
+      currentUpdatedAt: row.updated_at,
+      requireUnsealed: true,
+      returnRepresentation: true
+    });
+  }
+  const stored = analysisJobStore().find((job) => job.id === row.id && job.status === row.status && job.updated_at === row.updated_at);
+  if (!stored) return null;
+  Object.assign(stored, update);
+  return { ...stored };
 }
 
 export async function claimAnalysisJobById(

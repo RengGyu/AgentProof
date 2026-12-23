@@ -3,7 +3,7 @@ import { resolveGitHubAnalysisCredential } from '@/lib/github-analysis-access';
 import { fetchGitHubPullRequestAnchor, parseGitHubPullUrl } from '@/lib/github';
 import { authorizeTenantRepositoryGrantAsync } from '@/lib/tenant-control-plane';
 import { listTenantGitHubInstallationStatuses } from '@/lib/github-installations';
-import { enqueueAnalysisJob, getAnalysisJobQueueStatus, readTenantRepositoryAnalysisJobs, type AnalysisJobRow } from '@/lib/analysis-jobs';
+import { ANALYSIS_JOB_WAITING_CHECKS_CODE, enqueueAnalysisJob, getAnalysisJobQueueStatus, isStoppedAnalysisJob, readTenantRepositoryAnalysisJobs, requeueStoppedAnalysisJob, type AnalysisJobRow } from '@/lib/analysis-jobs';
 import { scheduleAnalysisJobWake } from '@/lib/analysis-job-wake';
 import { getSavedReport, getSavedReportStoreStatus } from '@/lib/server-report-store';
 import { noStoreJson, utf8ByteLength } from '@/lib/http';
@@ -15,6 +15,8 @@ import type { DashboardAnalysisJob } from '@/lib/github-dashboard-view-model';
 const unavailable = () => noStoreJson({ error: 'Saved analysis is temporarily unavailable. Existing reports remain available.', code: 'workspace_queue_unavailable' }, { status: 503 });
 const unauthorized = () => noStoreJson({ error: 'Sign in again to use this workspace.', code: 'workspace_session_changed' }, { status: 401 });
 const denied = () => noStoreJson({ error: 'Open repository settings to continue.', code: 'github_connection_required' }, { status: 403 });
+/** A queued job this long past its start time has no wake left: the open workspace starts it instead of the daily cron. */
+const OVERDUE_WAKE_MS = 60 * 1000;
 const uuid = (x: string | null) => typeof x === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x);
 /** Retained workspace only. Temporary /analyze keeps its existing synchronous contract. */
 export async function POST(request: Request, source: WorkspaceSource = 'web') {
@@ -60,15 +62,26 @@ export async function POST(request: Request, source: WorkspaceSource = 'web') {
             return unavailable();
         // Per-tenant limit before the paid worker can run. The client request id is not part of the key.
         const language = credential.reportLanguage === 'ko' ? 'ko' : 'en';
+        const targetKey = tenantAnalysisTargetKey(credential.repositoryId, pr.number, anchor.headSha);
+        const stopped = (await readTenantRepositoryAnalysisJobs({ tenantId: access.tenantId, repositoryId: credential.repositoryId, activeOnly: true }))
+            .find(row => row.installation_id === credential.installationId && row.pull_request_number === pr.number && row.head_sha === anchor.headSha && isStoppedAnalysisJob(row));
         let limit;
         try {
-            limit = await reserveTenantAnalysisLimit({ tenantId: access.tenantId, key: tenantAnalysisTargetKey(credential.repositoryId, pr.number, anchor.headSha), repeat: 'block' });
+            // Asking again after a failed run is not a repeat of a finished one, but each attempt still uses one analysis.
+            limit = await reserveTenantAnalysisLimit(stopped
+                ? { tenantId: access.tenantId, key: `${targetKey}:retry:${stopped.id}:${stopped.attempts}`, repeat: 'idempotent' }
+                : { tenantId: access.tenantId, key: targetKey, repeat: 'block' });
         }
         catch {
             return noStoreJson({ error: tenantAnalysisLimitUnavailableMessage(language), code: 'analysis_limit_unavailable' }, { status: 503 });
         }
         if (!limit.allowed)
             return noStoreJson({ error: tenantAnalysisLimitMessage(limit, language), code: limit.reason === 'recently-requested' ? 'analysis_recently_requested' : 'analysis_limit_reached' }, { status: 429 });
+        const requeued = stopped ? await requeueStoppedAnalysisJob(stopped, { action: credential.reportLanguage ?? 'en' }) : null;
+        if (requeued) {
+            scheduleAnalysisJobWake(requeued.id, request.url, 0);
+            return noStoreJson({ ok: true, accepted: true, job: workspaceJobReceipt(requeued) }, { status: 202 });
+        }
         const receipt = await enqueueAnalysisJob({ tenantId: access.tenantId, idempotencyKey: [access.tenantId, credential.repositoryId, pr.number, anchor.headSha, key].join(':'), deliveryId: key!, event: 'workspace_manual', action: credential.reportLanguage ?? 'en', installationId: credential.installationId, repositoryId: credential.repositoryId, repositoryFullName: `${pr.owner}/${pr.repo}`, pullRequestNumber: pr.number, pullRequestUrl: prUrl, headSha: anchor.headSha, saveReport: true, comment: false, manualRequest: true });
         if (!receipt.durable || !receipt.revision || !receipt.updatedAt)
             return unavailable();
@@ -93,8 +106,9 @@ export async function canReadWorkspaceJob(row: AnalysisJobRow, tenantId: string)
     const installs = await listTenantGitHubInstallationStatuses({ tenantId, installationIds: [row.installation_id] });
     return installs.some(i => i.installationId === row.installation_id && i.status === 'active');
 }
+/** A stopped run reads as failed: nothing resumes it soon, and the user can ask again. */
 export function workspaceJobReceipt(row: AnalysisJobRow): DashboardAnalysisJob {
-    return { id: row.id, revision: row.desired_revision ?? 1, updatedAt: row.updated_at, repositoryId: row.repository_id!, pullRequestNumber: row.pull_request_number, headSha: row.head_sha, status: row.status === 'processing' ? 'running' : row.status === 'failed_terminal' ? 'failed' : row.status === 'completed' ? 'unknown' : 'queued' };
+    return { ...(row.status === 'queued' && row.error_code === ANALYSIS_JOB_WAITING_CHECKS_CODE ? { waitingChecks: true as const } : {}), id: row.id, revision: row.desired_revision ?? 1, updatedAt: row.updated_at, repositoryId: row.repository_id!, pullRequestNumber: row.pull_request_number, headSha: row.head_sha, status: row.status === 'failed_terminal' || isStoppedAnalysisJob(row) ? 'failed' : row.status === 'processing' ? 'running' : row.status === 'completed' ? 'unknown' : 'queued' };
 }
 export async function GET(request: Request, source: WorkspaceSource = 'web') {
     try {
@@ -112,6 +126,8 @@ export async function GET(request: Request, source: WorkspaceSource = 'web') {
         const job = workspaceJobReceipt(row);
         if (job.revision !== revision)
             job.status = 'superseded';
+        else if (row.status === 'queued' && Date.parse(row.run_after) + OVERDUE_WAKE_MS < Date.now())
+            scheduleAnalysisJobWake(row.id, request.url, 0);
         else if (row.status === 'completed') {
             const id = row.result_summary?.savedReport?.id;
             const saved = id ? await getSavedReport(id, { tenantId: access.tenantId }) : null;

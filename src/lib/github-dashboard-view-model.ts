@@ -280,6 +280,8 @@ export interface DashboardAnalysisJob {
   repositoryId: number; pullRequestNumber: number; headSha: string;
   status: 'queued' | 'running' | 'saved' | 'failed' | 'unknown' | 'superseded';
   reportId?: string;
+  /** Queued because the PR's own checks are still running. */
+  waitingChecks?: true;
 }
 export function isDashboardAnalysisJob(value: unknown): value is DashboardAnalysisJob {
   if(!value || typeof value!=='object')return false;
@@ -289,5 +291,6 @@ export function isDashboardAnalysisJob(value: unknown): value is DashboardAnalys
     Number.isSafeInteger(v.pullRequestNumber) && v.pullRequestNumber>0 && /^[a-f0-9]{40}$/i.test(v.headSha) &&
     typeof v.updatedAt==='string' && Number.isFinite(Date.parse(v.updatedAt)) &&
     ['queued','running','saved','failed','unknown','superseded'].includes(v.status) &&
+    (v.waitingChecks===undefined || v.waitingChecks===true) &&
     (v.reportId===undefined || typeof v.reportId==='string' && /^[a-zA-Z0-9_-]{1,180}$/.test(v.reportId));
 }

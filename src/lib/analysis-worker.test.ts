@@ -1923,7 +1923,7 @@ describe("analysis worker preflight", () => {
       requestUrl: "https://agentproof.test/api/ops/analysis-jobs/run", now: new Date(now)
     });
     expect((await run("2026-06-30T00:00:15Z")).status).toBe("waiting_checks");
-    expect(getAnalysisJobsForTests()[0]).toMatchObject({ status: "queued", attempts: 0 });
+    expect(getAnalysisJobsForTests()[0]).toMatchObject({ status: "queued", attempts: 0, error_code: "waiting_checks" });
     expect((await run("2026-06-30T00:00:45Z")).status).toBe("waiting_checks");
     expect(getAnalysisJobsForTests()[0]).toMatchObject({ status: "queued", attempts: 0 });
     pending = false;

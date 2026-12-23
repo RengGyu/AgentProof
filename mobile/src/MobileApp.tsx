@@ -17,7 +17,7 @@ import { nativeSessionStore } from './session-store';
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
 import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLayer } from './back-stack';
 import { listenEdgeSwipeBack } from './edge-swipe';
-import { createAiConsent, withAiConsent } from './ai-consent';
+import { createAiConsent, settleAutomaticAnalysis, withAiConsent } from './ai-consent';
 import { AiConsentDialog } from './AiConsentDialog';
 
 const DeviceNotifications=registerPlugin<{displayAllowed():Promise<{allowed:boolean}>}>('DeviceNotifications');
@@ -35,8 +35,8 @@ export const NATIVE_BACK_TARGETS=WORKSPACE_LAYER_CONTROLS.map(control=>control.s
 const SIGN_IN_RETURN_GRACE_MS = 1500;
 /** Native shell copy in the one app language (src/lib/app-language). */
 const COPY = {
-  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…', demoBanner: 'Demo · sample data only', demoExit: 'Exit demo', demoBlocked: 'Not available in the demo. Sign in with GitHub to use it.', demoRun: 'Demo run: nothing is analyzed or counted. A prepared sample will appear.', demoRunDone: 'This is a prepared sample, not a real analysis.' },
-  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…', demoBanner: '데모 · 샘플 데이터만 사용', demoExit: '데모 나가기', demoBlocked: '데모에서는 쓸 수 없습니다. GitHub로 로그인하면 쓸 수 있습니다.', demoRun: '데모 실행: 실제 분석이나 한도 차감은 없습니다. 준비된 샘플이 나옵니다.', demoRunDone: '실제 분석이 아니라 준비된 샘플입니다.' }
+  en: { deleted: 'Your DiffEvidence account and associated live data have been deleted.', secureServer: 'A secure DiffEvidence server address is required.', openSignInFailed: 'Could not open GitHub sign-in.', statusUnverified: 'Account status could not be verified. Try again.', automaticOff: 'Automatic analysis is off for all repositories. You can turn it on in Settings.', automaticOffFailed: 'Automatic analysis could not be turned off. Turn it off in Settings.', signedOutDevice: 'Signed out on this device.', signedOutExpired: 'You were signed out. Sign in to continue.', repoSetupFailed: 'Repository setup could not be opened. Try again.', repoSetupIncomplete: 'GitHub did not finish the install. Try again.', signInCancelled: 'Sign-in was not completed.', signInFailed: 'Sign-in could not be completed.', linkFailed: 'Could not open the link.', dismiss: 'Dismiss notice', checkingSignIn: 'Checking sign-in…', checkingAccount: 'Checking account…', tryAgain: 'Try again', logOut: 'Log out', backToWorkspace: 'Back to workspace', backToSignIn: 'Back to sign in', deleteAccount: 'Delete account', notifications: 'Report notifications', notificationsDetail: 'Get a notice on this device when a report is ready.', on: 'On', off: 'Off', offInSystem: 'Off in system settings', couldNotUpdate: 'Could not update. Try again.', turnOff: 'Turn off', enable: 'Turn on', openedOnGitHub: 'Opening on GitHub…', demoBanner: 'Demo · sample data only', demoExit: 'Exit demo', demoBlocked: 'Not available in the demo. Sign in with GitHub to use it.', demoRun: 'Demo run: nothing is analyzed or counted. A prepared sample will appear.', demoRunDone: 'This is a prepared sample, not a real analysis.' },
+  ko: { deleted: 'DiffEvidence 계정과 관련 운영 데이터가 삭제되었습니다.', secureServer: '보안 연결(https)된 DiffEvidence 서버 주소가 필요합니다.', openSignInFailed: 'GitHub 로그인을 열지 못했습니다.', statusUnverified: '계정 상태를 확인하지 못했습니다. 다시 시도하세요.', automaticOff: '모든 저장소의 자동 분석을 껐습니다. 설정에서 다시 켤 수 있습니다.', automaticOffFailed: '자동 분석을 끄지 못했습니다. 설정에서 꺼 주세요.', signedOutDevice: '이 기기에서 로그아웃했습니다.', signedOutExpired: '로그아웃되었습니다. 계속하려면 로그인하세요.', repoSetupFailed: '저장소 설정을 열지 못했습니다. 다시 시도하세요.', repoSetupIncomplete: 'GitHub 설치가 끝나지 않았습니다. 다시 시도하세요.', signInCancelled: '로그인이 완료되지 않았습니다.', signInFailed: '로그인을 완료하지 못했습니다.', linkFailed: '링크를 열지 못했습니다.', dismiss: '알림 닫기', checkingSignIn: '로그인 확인 중…', checkingAccount: '계정 확인 중…', tryAgain: '다시 시도', logOut: '로그아웃', backToWorkspace: '작업 화면으로 돌아가기', backToSignIn: '로그인으로 돌아가기', deleteAccount: '계정 삭제', notifications: '보고서 알림', notificationsDetail: '보고서가 준비되면 이 기기로 알려 드립니다.', on: '켜짐', off: '꺼짐', offInSystem: '시스템 설정에서 꺼짐', couldNotUpdate: '변경하지 못했습니다. 다시 시도하세요.', turnOff: '끄기', enable: '켜기', openedOnGitHub: 'GitHub에서 여는 중…', demoBanner: '데모 · 샘플 데이터만 사용', demoExit: '데모 나가기', demoBlocked: '데모에서는 쓸 수 없습니다. GitHub로 로그인하면 쓸 수 있습니다.', demoRun: '데모 실행: 실제 분석이나 한도 차감은 없습니다. 준비된 샘플이 나옵니다.', demoRunDone: '실제 분석이 아니라 준비된 샘플입니다.' }
 } as const;
 /** The device's report-notification switch, shown inside Settings. The switch is named by its row; its state is its checked value. */
 export function NativePushSetting({ state, pending, onToggle, language }: { state: PushState; pending: boolean; onToggle: () => void; language: AppLanguage }) {
@@ -59,6 +59,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
+  const checkingRef = useRef(false); checkingRef.current = checking || deletionPending;
   const session = useRef<Client | null>(null);
   const push = useRef<ReturnType<typeof createPushRegistration>|null>(null);
   const [pushState,setPushState]=useState<PushState>('unsupported');
@@ -76,6 +77,9 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   // The one question before PR content first goes to the AI provider; the demo sends nothing and never asks.
   const [consentOpen, setConsentOpen] = useState(false);
   const aiConsent = useRef(createAiConsent(setConsentOpen));
+  // The same question, asked because automatic analysis is already on for this account.
+  const [consentAutomatic, setConsentAutomatic] = useState(false);
+  const automaticAsked = useRef<Client | null>(null);
   // Set when GitHub hands an app-started install back: the dashboard then lists that installation's repositories.
   const [installation, setInstallation] = useState<string | undefined>();
   useEffect(() => onAppLanguageChange(setLanguage), []);
@@ -157,19 +161,32 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
     } catch { if (attemptEpoch === epoch.current) { login.current.finish(); setBusy(false); setMessage(m().openSignInFailed); } }
   }
 
+  /** Once per sign-in; a list that could not be read, or a repository that could not be turned off, is tried again on return to the app. */
+  async function settleAutomatic(active: Client) {
+    if (active.demo || automaticAsked.current === active) return;
+    automaticAsked.current = active;
+    let asked = false;
+    const result = await settleAutomaticAnalysis(active.runtime.request, aiConsent.current, () => session.current === active, () => { asked = true; setConsentAutomatic(true); });
+    setConsentAutomatic(false);
+    if (session.current !== active) return;
+    if (result === 'failed') { automaticAsked.current = null; if (asked) setMessage(m().automaticOffFailed); }
+    if (result === 'turned-off') { setMessage(m().automaticOff); active.resume(); }
+  }
+
   const checkDeletion = useCallback(async (active: Client) => {
     setChecking(true);
     try {
       const response = await active.runtime.request('/api/mobile/account/deletion');
       if (session.current !== active) return;
-      const result = parseDeletionResult(await response.json());
+      const result = parseDeletionResult(await response.json().catch(() => null));
+      if (session.current !== active) return;
       if (result.status === 'completed') { completed(); return; }
+      if (result.status === 'unauthorized') { setMessage(m().statusUnverified); return; }
+      // Only a deletion in progress closes the workspace: a shared workspace (409) cannot be deleted here, and an
+      // unavailable status check (503) says nothing about this account. The server still refuses a deleting account.
       if (result.status === 'pending') { setDeletionPending(true); setPath('/account/delete'); }
-      if (!response.ok || result.status === 'unavailable' || result.status === 'unauthorized') {
-        setMessage(m().statusUnverified);
-        return;
-      }
-      setChecking(false);
+      setMessage(''); setChecking(false);
+      if (result.status !== 'pending') void settleAutomatic(active);
     } catch { if (session.current === active) setMessage(m().statusUnverified); }
   }, [completed]);
 
@@ -235,7 +252,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
       // No removeDeliveredNotifications here: a tapped tray notification is already dismissed, and its id is absent, which crashes the Android plugin (NPE in PushNotificationsPlugin.removeDeliveredNotifications).
     }).then(keep);
     void NativeApp.addListener('appStateChange', ({isActive})=>{
-      if(isActive){session.current?.resume();void push.current?.resume();}
+      if(isActive){session.current?.resume();void push.current?.resume();if(session.current&&!checkingRef.current)void settleAutomatic(session.current);}
     }).then(keep);
     void NativeApp.addListener('backButton',()=>{
       // Inside MobileEntry its one listener asks this workspace through registerBack instead.
@@ -334,7 +351,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   </header>;
   return <div className="native-shell" onClickCapture={openLink} lang={language === 'ko' ? 'ko' : undefined}>
     {toast ? <p className="native-toast" role="status">{toast}</p> : null}
-    {consentOpen && client && !publicPage ? <AiConsentDialog language={language} onAnswer={agreed => aiConsent.current.answer(agreed)} /> : null}
+    {consentOpen && client && !publicPage ? <AiConsentDialog language={language} automaticOn={consentAutomatic} onAnswer={agreed => aiConsent.current.answer(agreed)} /> : null}
     {publicPage ? <>{publicPage === 'privacy' ? <PrivacyPolicy publicOrigin={apiOrigin} onBack={() => setPublicPage(null)} /> : <>{topBar(t.deleteAccount, () => setPublicPage(null), undefined, t.backToSignIn)}<AccountDeletionPanel language={language} request={async () => ({ status: 'unauthorized' })} signIn={async () => { setPublicPage(null); await signIn(); }} /></>}</> : <>
     {message && <div className="native-message">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
