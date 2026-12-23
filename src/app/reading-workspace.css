@@ -201,8 +201,7 @@
 .github-dashboard .analysis-choice-actions > .is-danger:hover:not(:disabled) { border-color: #a32a24; background: #a32a24; }
 .github-dashboard .dashboard-empty { min-height: 176px; gap: 14px; padding: 28px; font-size: var(--fs-16); line-height: 1.75; }
 .github-dashboard .dashboard-empty small { font-size: var(--fs-14); }
-.github-dashboard.github-session-loading { display: flex; align-items: center; justify-content: center; min-height: 100svh; gap: 12px; color: var(--workspace-muted); }
-.github-dashboard.github-session-loading p { margin: 0; }
+.github-dashboard.github-session-loading { display: block; min-height: 100svh; }
 
 @media (max-width: 1080px) {
   .github-dashboard .dashboard-report-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
@@ -1123,21 +1122,8 @@ p.report-original-note { max-width: none; margin: 16px 0 0; color: var(--workspa
 .github-dashboard .dashboard-inbox-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .github-dashboard .dashboard-inbox-screen .dashboard-activity-row small time { font-variant-numeric: tabular-nums; }
 
-/* Report loading: a quiet outline of the report instead of one line of text. */
-.github-dashboard .dashboard-report-load:has(.report-skeleton) { padding: 16px 0; border: 0; }
-.report-skeleton { display: grid; gap: 12px; }
-.report-skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.report-skeleton-bar, .report-skeleton-chip, .report-skeleton-button { display: block; border-radius: var(--radius); background: linear-gradient(90deg, var(--workspace-sunken, var(--c-sunken)) 0%, #f7f8f9 50%, var(--workspace-sunken, var(--c-sunken)) 100%); background-size: 200% 100%; animation: report-skeleton-shimmer 1.4s ease-in-out infinite; }
-.report-skeleton-bar { height: 14px; width: 100%; }
-.report-skeleton-bar.is-short { width: 30%; height: 18px; }
-.report-skeleton-bar.is-medium { width: 72%; }
-.report-skeleton-bar.is-label { width: 24%; height: 11px; margin-top: 6px; }
-.report-skeleton-chip { width: 92px; height: 26px; border-radius: var(--radius-pill); }
-.report-skeleton-row .report-skeleton-chip + .report-skeleton-chip { margin-right: auto; }
-.report-skeleton-button { height: 44px; margin-top: 6px; }
-.report-skeleton-caption { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--workspace-muted); font-size: var(--fs-14); }
-@keyframes report-skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .report-skeleton-bar, .report-skeleton-chip, .report-skeleton-button { animation: none; } }
+/* A report on its way has no card yet. */
+.github-dashboard .dashboard-report-load:has(.loading-state) { padding: 16px 0; border: 0; }
 
 /* Settings account area: plain list rows (no mixed links, red underlines or outlined buttons). */
 .github-dashboard .dashboard-account-settings { display: block; margin-top: 28px; padding-top: 0; }
@@ -1300,3 +1286,12 @@ p.report-original-note { max-width: none; margin: 16px 0 0; color: var(--workspa
 .store-information .policy-updates > p:last-child { margin-bottom: 0; }
 .report-hierarchy .report-count-toggle[aria-pressed="true"] > span b { color: #fff; }
 .github-dashboard .report-context .dashboard-version-tag, .github-dashboard .dashboard-report-reader .report-context .dashboard-version-tag { min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--c-muted); font-size: var(--fs-14); font-weight: 500; }
+
+/* One loading indicator everywhere (loading-state.tsx): same icon, text size and, on phones, the same spot on screen. */
+.loading-state, .github-dashboard .report-code-panel > .loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 0 16px; color: var(--workspace-muted); font-size: var(--fs-14); font-weight: 400; line-height: 20px; text-align: center; word-break: keep-all; }
+.loading-state > svg { flex: none; }
+.loading-state.is-block { min-height: 96px; }
+.loading-state.is-screen { position: fixed; inset: 0; pointer-events: none; }
+@media (min-width: 1180px) { .loading-state.is-screen { position: static; min-height: 240px; } .github-session-loading .loading-state.is-screen { position: fixed; } }
+/* Analysis progress inside a pull request row uses the same text size. */
+.github-dashboard .dashboard-pr-shelf .dashboard-shelf-note { font-size: var(--fs-14); line-height: 20px; word-break: keep-all; }

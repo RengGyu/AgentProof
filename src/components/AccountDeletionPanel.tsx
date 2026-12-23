@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import "./AccountDeletionPanel.css";
+import { loadingState } from "./loading-state";
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from "@/lib/app-language";
 
 export type DeletionStatus = "ready" | "pending" | "completed" | "unauthorized" | "shared_workspace" | "unavailable";
@@ -82,8 +83,8 @@ export default function AccountDeletionPanel({ request, signIn, onCompleted, lan
     <p>{t.p1}</p>
     <p>{t.p2}</p>
     <p>{t.p3}</p>
+    {!status && !error ? loadingState(t.checking, "block") : null}
     <div role="status" aria-live="polite">
-      {!status && <p>{t.checking}</p>}
       {status === "completed" && <p>{t.completed}</p>}
       {status === "pending" && <p>{t.pending}</p>}
       {status === "unauthorized" && <p>{t.unauthorized}</p>}

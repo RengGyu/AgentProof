@@ -10,8 +10,8 @@ vi.mock("react", async original => ({
 const head = "a".repeat(40);
 let item: PrEvidenceReviewItem, id: string, tree: any, runtime: any, response: any;
 let request: ReturnType<typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>>;
-function nodes(value: any = tree): any[] { return Array.isArray(value) ? value.flatMap(n => nodes(n)) : value?.props ? [value, ...nodes(value.props.children)] : []; }
-function text(value: any = tree): string { return Array.isArray(value) ? value.map(v => text(v)).join(" ") : value?.props ? text(value.props.children) : typeof value === "string" || typeof value === "number" ? String(value) : ""; }
+function nodes(value: any = tree): any[] { return Array.isArray(value) ? value.flatMap(n => nodes(n)) : value?.props ? [value, ...nodes(value.props.children ?? null)] : []; }
+function text(value: any = tree): string { return Array.isArray(value) ? value.map(v => text(v)).join(" ") : value?.props ? text(value.props.children ?? null) : typeof value === "string" || typeof value === "number" ? String(value) : ""; }
 function render() { hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime }); hooks.effects.splice(0).forEach(work => work()); }
 async function settle() { for (let i = 0; i < 16; i++) await Promise.resolve(); render(); }
 function click(label: string) { const button = nodes().find(node => node.type === "button" && node.props["aria-label"] === label); expect(button, label).toBeTruthy(); button.props.onClick(); render(); }
@@ -78,7 +78,7 @@ it("opens on mount for the cited-code reader and marks only the cited range, say
 
 it('localizes report code controls without changing reference identity or requesting code on language selection',()=>{
  hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 보기');expect(nodes().find(n=>n.type==='button')?.props['aria-label']).toBe('src/reset.ts 코드 보기');expect(request).not.toHaveBeenCalled();
- nodes().find(n=>n.type==='button')!.props.onClick();hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 닫기');expect(text()).toContain('코드를 불러오는 중');
+ nodes().find(n=>n.type==='button')!.props.onClick();hooks.index=0;tree=ReportCodeViewer({item,reportId:id,runtime,locale:'ko'});expect(text()).toContain('코드 닫기');expect(text()).toContain('코드 불러오는 중');
 });
 it("lets a parent code pane own closing: no viewer toggle, one read when mounted", async () => {
   hooks.index = 0; tree = ReportCodeViewer({ item, reportId: id, runtime, paneOwned: true }); hooks.effects.splice(0).forEach(work => work());

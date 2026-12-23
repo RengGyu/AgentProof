@@ -45,7 +45,7 @@ const copy = {
     reportCannotOpen: "This saved report cannot be opened right now. Run the analysis again if the state does not recover.", latestNotFinished: "The latest analysis did not finish. Existing saved reports are unchanged.", reportLabel: "Report:", unavailable: "Unavailable", notSaved: "Not saved", saved: "Saved",
     latestSavedReport: "Latest saved report", newerFailed: "A newer analysis did not finish. This saved report remains available.", newerPreparing: "A newer analysis is still being prepared", showFewerReports: "Show fewer reports", showAllReports: (count: number) => `Show all ${count} reports`,
     previousUnavailable: "Previous unavailable reports", hidePreviousUnavailable: "Hide previous unavailable reports", headPrefix: "head", notRecorded: "not recorded", prNumberMissing: "PR number not recorded", dateMissing: "Date not recorded", repositoryNumber: (id: number) => `Repository #${id}`,
-    loadingConnectedRepositories: "Loading connected repositories…", connectedRepositoriesUnavailable: "Connected repositories are unavailable.", loadingSavedReports: "Loading saved reports…", savedReportsUnavailable: "Saved reports are unavailable.", loadingInstallationRepositories: "Loading repositories from your GitHub App installation.",
+    connectedRepositoriesUnavailable: "Connected repositories are unavailable.", loadingSavedReports: "Loading reports…", savedReportsUnavailable: "Saved reports are unavailable.", loadingInstallationRepositories: "Loading repositories from your GitHub App installation.",
   },
   ko: {
     addRepositories: "저장소 추가", sampleRepository: "샘플 저장소", noActiveRepositories: "연결된 저장소가 없습니다.", repositoriesUnavailable: "저장소를 불러올 수 없음", loadingRepositories: "저장소 불러오는 중…", addARepository: "저장소 추가하기", connectToViewPrs: "PR을 보려면 저장소를 연결하세요.",
@@ -75,7 +75,7 @@ const copy = {
     chooseInstallation: "설치 선택", closeInstallationChoice: "설치 선택 닫기", selectARepository: "저장소 선택", reloadList: "목록 새로고침", reloadRepositoryList: "저장소 목록 새로고침", closeRepositorySelection: "저장소 선택 닫기", filterRepositories: "저장소 검색", summaryCommentsHint: "기본값은 꺼짐입니다. 새 PR 보고서에 요약만 댓글로 남깁니다.", connected: "연결됨", connect: "연결", noMatchingRepository: "일치하는 저장소가 없습니다.", repositoryConnectFailed: "저장소를 연결하지 못했습니다.",
     guideEyebrow: "설정", guideTitle: "저장소 연결", guideSignedIn: "GitHub로 로그인함", guideReauthTitle: "GitHub 접근 확인", guideReauthBody: "저장소를 추가하기 전에 GitHub에서 앱 설치 접근을 확인해야 합니다. 로그인은 유지됩니다.", guideInstallationTitle: "GitHub 설치 선택", guideRepositoryTitle: "읽을 저장소 선택", guideInstallTitle: "앱을 설치하고 저장소 선택", guideInstallBody: "GitHub 앱 설치 페이지가 열립니다. 모든 저장소 또는 선택한 저장소만 고른 뒤 설치하세요. 조직 저장소는 소유자의 승인이 필요할 수 있습니다. 설치가 끝나면 GitHub가 이 화면으로 돌려보냅니다.", guideConfirm: "GitHub에서 확인", guideOpenReport: "PR 보고서 열기",
     signInUnavailable: "GitHub 로그인을 잠시 사용할 수 없습니다.", openingConfiguredAddress: "안전한 GitHub 로그인을 위해 설정된 DiffEvidence 주소로 이동합니다.", repositorySetupFailed: "저장소 설정을 열지 못했습니다. 다시 시도하세요.", installationUnverified: "해당 GitHub App 설치를 확인하지 못했습니다. GitHub를 다시 연결한 뒤 다시 시도하세요.", sessionEndFailed: "로그아웃하지 못했습니다. 다시 시도하세요.", signedOut: "DiffEvidence에서 로그아웃했습니다.",
-    openingWorkspace: "작업 화면을 여는 중…", sessionLoadFailed: "세션을 불러오지 못했습니다.", skipToReports: "보고서로 건너뛰기", home: "DiffEvidence 처음 화면", repositoryPrefix: "저장소", chooseRepository: "저장소 선택", closeRepositoryList: "저장소 목록 닫기",
+    openingWorkspace: "작업 화면 여는 중…", sessionLoadFailed: "세션을 불러오지 못했습니다.", skipToReports: "보고서로 건너뛰기", home: "DiffEvidence 처음 화면", repositoryPrefix: "저장소", chooseRepository: "저장소 선택", closeRepositoryList: "저장소 목록 닫기",
     workspaceMenu: "작업 메뉴", openInbox: "알림함 열기", showReports: "보고서 보기", openSettings: "설정 열기", refreshAll: "보고서와 활동 새로 고침", refreshStatus: "작업 화면 새로 고침 상태",
     someDataFailed: "일부 데이터를 새로 고치지 못했습니다:", previousDataKept: "이미 불러온 내용은 그대로입니다.", readRepositories: "저장소", readReports: "보고서", readActivity: "활동", continueWithGitHub: "GitHub로 계속하기", retryWorkspace: "작업 화면 다시 불러오기",
     demoBanner: "미리보기 데모 · 예시 데이터만 사용 · GitHub, 데이터베이스, 댓글은 꺼져 있습니다.", prList: "PR 목록", reportReader: "보고서 보기 영역", repositoryReports: "저장소 보고서", selectedReport: "선택한 보고서",
@@ -83,7 +83,7 @@ const copy = {
     reportCannotOpen: "지금은 이 보고서를 열 수 없습니다. 상태가 돌아오지 않으면 분석을 다시 실행하세요.", latestNotFinished: "최근 분석이 끝나지 않았습니다. 기존 보고서는 그대로입니다.", reportLabel: "보고서:", unavailable: "사용할 수 없음", notSaved: "저장 안 됨", saved: "저장됨",
     latestSavedReport: "최신 저장 보고서", newerFailed: "더 새로운 분석이 끝나지 않았습니다. 이 보고서는 계속 볼 수 있습니다.", newerPreparing: "더 새로운 분석을 준비하고 있습니다", showFewerReports: "보고서 적게 보기", showAllReports: (count: number) => `보고서 ${count}개 모두 보기`,
     previousUnavailable: "열 수 없는 이전 보고서", hidePreviousUnavailable: "열 수 없는 이전 보고서 숨기기", headPrefix: "헤드", notRecorded: "기록 없음", prNumberMissing: "PR 번호 기록 없음", dateMissing: "날짜 기록 없음", repositoryNumber: (id: number) => `저장소 #${id}`,
-    loadingConnectedRepositories: "연결된 저장소를 불러오는 중…", connectedRepositoriesUnavailable: "연결된 저장소를 불러올 수 없습니다.", loadingSavedReports: "저장된 보고서를 불러오는 중…", savedReportsUnavailable: "저장된 보고서를 불러올 수 없습니다.", loadingInstallationRepositories: "GitHub App 설치에서 저장소를 불러오는 중입니다.",
+    connectedRepositoriesUnavailable: "연결된 저장소를 불러올 수 없습니다.", loadingSavedReports: "보고서 불러오는 중…", savedReportsUnavailable: "저장된 보고서를 불러올 수 없습니다.", loadingInstallationRepositories: "GitHub App 설치에서 저장소를 불러오는 중입니다.",
   },
 } as const;
 

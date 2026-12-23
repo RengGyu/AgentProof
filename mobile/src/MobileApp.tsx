@@ -13,6 +13,7 @@ import { createDemoWorkspaceClient } from './demo-workspace';
 import { clearReportCodeCache } from '../../src/components/ReportCodeViewer';
 import { PrivacyPolicy } from '../../src/components/PrivacyPolicy';
 import { BackButton } from '../../src/components/BackButton';
+import { loadingState } from '../../src/components/loading-state';
 import { nativeSessionStore } from './session-store';
 import { onAppLanguageChange, readAppLanguage, type AppLanguage } from '../../src/lib/app-language';
 import { WORKSPACE_LAYER_CONTROLS, closeTopLayer, workspaceLayers, type BackLayer } from './back-stack';
@@ -358,7 +359,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
       <span role="status">{message}</span>
       <button type="button" aria-label={t.dismiss} onClick={() => setMessage('')}>×</button>
     </div>}
-    {!client && restoring ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingSignIn}</p></section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onTryDemo={enterDemo} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading"><p role="status">{t.checkingAccount}</p><div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
+    {!client && restoring ? <section className="github-dashboard github-session-loading">{loadingState(t.checkingSignIn)}</section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onTryDemo={enterDemo} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading">{loadingState(t.checkingAccount)}<div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
       {topBar(t.deleteAccount, deletionPending ? undefined : () => setPath('/dashboard'), { label: t.logOut, run: logOut })}
       <AccountDeletionPanel language={language} request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>
