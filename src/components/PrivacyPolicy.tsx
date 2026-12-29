@@ -18,6 +18,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
       <p>2026년 12월 변경: AI 분석·작성 처리업체를 OpenAI에서 Anthropic으로 바꿨습니다. 이 변경은 Anthropic 경로가 서비스에 게시되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 모바일 앱이 다시 시작해도 로그인을 유지하도록 세션 bearer를 기기 보안 저장소에 보관합니다. 이 변경은 해당 앱 버전이 배포되는 때부터 적용됩니다.</p>
       <p>2026년 12월 변경: 모바일 세션 유효기간을 12시간에서 사용할 때 갱신되는 90일 비활동 만료(로그인 후 최대 1년)로 바꿨습니다. 이 변경은 서비스에 게시되는 때부터 적용됩니다.</p>
+      <p>2026년 12월 변경: 웹사이트 첫 화면의 방문 집계(Vercel Web Analytics)를 추가했습니다. 모바일 앱에는 적용되지 않으며, 이 변경은 웹사이트에 게시되는 때부터 적용됩니다.</p>
       </div>
       <h3>1. 수집하는 정보와 이용 목적</h3>
       <ul>
@@ -26,6 +27,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
         <li>선택적 알림에는 무작위 설치 ID, 플랫폼, push 등록 토큰과 계정·세션 연결을 사용합니다. 토큰은 서버에서 암호화합니다. 알림에는 일반 안내와 불투명한 보고서·이벤트 식별자만 넣으며 보고서를 열려면 인증이 필요합니다.</li>
         <li>서비스 운영·접근 제어·오류 대응을 위해 작업 상태와 오류, 사용량·할당량, 감사·설정·구독 상태 및 비용 기록을 처리합니다. 호스팅 요청·오류 로그와 사용자가 이메일로 보낸 문의 내용도 해당 응답과 운영에 사용합니다.</li>
         <li>사용자가 보고서 행의 문제를 신고하면 보고서 ID, 행 ID, 신고 당시 표시된 판정, 선택한 항목, 메모(선택, 500자 이내), 시각과 계정을 저장하고 오류 확인과 서비스 개선에 사용합니다. 소스 코드와 PR 본문을 신고에 복사하지 않습니다. 메모는 사용자가 쓴 내용이 저장되므로 코드, 비밀번호나 개인정보를 적지 마세요. 알려진 형식의 비밀값은 저장 전에 가리지만 모두 찾아낸다고 보장하지 않습니다.</li>
+        <li>웹사이트 첫 화면의 방문 수와 유입 경로를 알기 위해 Vercel Web Analytics를 사용합니다. 방문 시각, 첫 화면 주소와 홍보용 표시(ref, utm), 이전 사이트 주소, 대략적인 지역, 기기 종류, 운영체제와 브라우저를 수집합니다. 쿠키를 쓰지 않고 요청 정보로 만든 해시로 방문자를 구분하며, Vercel은 이 구분값을 24시간 뒤 폐기한다고 설명합니다. 로그인 후 화면, 보고서와 모바일 앱에서는 이 집계를 하지 않습니다.</li>
       </ul>
       <h3>2. 처리업체와 외부 전송</h3>
       <p>GitHub는 로그인과 저장소 연결에, Vercel은 웹·API 호스팅에, Supabase는 계정·보고서·운영 데이터 저장에 사용합니다. AI 분석·작성에는 Anthropic (미국)의 Claude API로 위의 제한된 PR·이슈·코드·검사 자료를 전송합니다. 선택적 알림은 Apple APNs 또는 Google Firebase Cloud Messaging을 사용합니다. 사용자가 설정한 GitHub 댓글과 Slack 요약은 해당 서비스에 전달됩니다. 업체별 처리 위치와 보관에는 해당 서비스의 정책과 실제 구성이 적용됩니다.</p>
@@ -54,6 +56,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
       <p>December 2026 update: the AI analysis and writing processor changed from OpenAI to Anthropic. It applies when the Anthropic route is published to the service.</p>
       <p>December 2026 update: the mobile app keeps its session bearer in device secure storage so sign-in survives app restarts. It applies when that app version is released.</p>
       <p>December 2026 update: mobile sessions changed from 12 hours to a rolling 90-day inactivity expiry, renewed when used and valid at most one year after sign-in. It applies when the change is published to the service.</p>
+      <p>December 2026 update: added visit counting on the website home page (Vercel Web Analytics). It does not apply to the mobile app and applies when the change is published to the website.</p>
       </div>
       <h3>1. Information and purposes</h3>
       <ul>
@@ -62,6 +65,7 @@ export function PrivacyPolicy({ onBack, publicOrigin = "", publicUrls, language,
         <li>Optional notifications use a random installation ID, platform, push registration token and account/session binding. Tokens are encrypted server-side. Notifications contain generic text and opaque report/event identifiers; opening a report requires authentication.</li>
         <li>We process job/error, usage/quota, audit, settings, subscription-status and cost records to operate the service, control access and handle failures. Hosting request/error logs and information you send by email are used for operations and responding to your request.</li>
         <li>If you report a problem with a report row, we store the report ID, row ID, the verdict shown at that time, your choice, your note (optional, up to 500 characters), the time and your account, and use them to check errors and improve the service. Source code and PR text are not copied into it. Your note is stored as you wrote it, so do not include code, passwords or personal information. Secrets in known formats are masked before storage, without a guarantee that all are found.</li>
+        <li>We use Vercel Web Analytics to learn how many people visit the website home page and where they come from. It collects the visit time, the home page address with campaign labels (ref, utm), the referring site, approximate location, device type, operating system and browser. It uses no cookies: visitors are told apart by a hash made from the request, which Vercel states is discarded after 24 hours. Signed-in screens, reports and the mobile app are not counted this way.</li>
       </ul>
       <h3>2. Providers and transfers</h3>
       <p>GitHub supports sign-in and repository connections, Vercel hosts the web/API service, and Supabase stores account, report and operational data. AI analysis and writing send the bounded PR/issue/code/check material above to the Claude API of Anthropic (United States). Optional notifications use Apple APNs or Google Firebase Cloud Messaging. User-enabled GitHub comments and Slack summaries are sent to those services. Processing locations and retention follow each provider&apos;s policies and actual configuration.</p>
