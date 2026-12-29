@@ -900,7 +900,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     }
   }
 
-  async function saveRepositoryLanguage(repository: DashboardRepositoryGrant, language: ReportLanguage): Promise<boolean> {
+  async function saveRepositoryLanguage(repository: DashboardRepositoryGrant, language: ReportLanguage): Promise<{ saved: boolean; code?: string }> {
     try {
       const response = await runtime.request("/api/tenants/repositories", {
         method: "PATCH",
@@ -908,10 +908,19 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
         body: JSON.stringify({ installationId: repository.installationId, repositoryId: repository.repositoryId, settings: { reportLanguage: language } })
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !body?.repository) return false;
+      if (!response.ok || !body?.repository) return { saved: false, code: response.status === 401 ? "workspace_session_changed" : body?.code };
       setConnectedRepositories((current) => current.map((item) => item.repositoryId === repository.repositoryId && item.installationId === repository.installationId ? { ...item, ...body.repository } : item));
-      return true;
-    } catch { return false; }
+      return { saved: true };
+    } catch { return { saved: false }; }
+  }
+
+  /** The web saves no language just for showing it, so starting a report does: the report comes out in the language on
+   *  screen. Resolves to a failure code when the analysis must not start. */
+  async function saveShownLanguageForReport(): Promise<string | null> {
+    if (!selectedRepository?.repositoryId || (selectedRepository.reportLanguage ?? "en") === appLanguage) return null;
+    const { saved, code } = await saveRepositoryLanguage(selectedRepository, appLanguage);
+    // A member may analyze but not change repository settings: that report keeps the repository's language.
+    return saved || code === "tenant_repository_settings_role_required" ? null : code ?? "report_language_unsaved";
   }
 
   /** New reports in every repository use this language; reports already made keep their own. */
@@ -924,7 +933,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
     setSettingsPending("reportLanguage");
     const saved = await Promise.all(differing.map((repository) => saveRepositoryLanguage(repository, language)));
     setSettingsPending(null);
-    setMessage(saved.every(Boolean) ? "" : settingsCopy(language).languageSaveFailed);
+    setMessage(saved.every((result) => result.saved) ? "" : settingsCopy(language).languageSaveFailed);
   }
   // A repository connected later (or changed on another device) follows the app-wide language once per session;
   // a failed save is tried again at the next refresh.
@@ -934,7 +943,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
       const key = `${repository.installationId}:${repository.repositoryId}`;
       if (!repository.repositoryId || repository.reportLanguage === savedLanguage || languageAligned.current.has(key)) continue;
       languageAligned.current.add(key);
-      void saveRepositoryLanguage(repository, savedLanguage).then((saved) => { if (!saved) languageAligned.current.delete(key); });
+      void saveRepositoryLanguage(repository, savedLanguage).then(({ saved }) => { if (!saved) languageAligned.current.delete(key); });
     }
   }, [connectedRepositories, savedLanguage]);
 
@@ -1029,7 +1038,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
         {showConnectGuide ? null : <>
         <div className={`dashboard-history-layout${splitReader ? " is-split" : ""}${codeWorkspaceOpen ? " is-code-open" : ""}`}>
         {!demoMode ? runtime.inPlacePrReports
-          ? <div id="dashboard-pr-list" className="dashboard-pr-browser" ref={prListRef} tabIndex={-1} aria-label={ui.prList} hidden={(readingReport && !splitReader) || codeWorkspaceOpen}>{selectedRepository?.repositoryId ? <RepositoryPullRequestWorkspace key={selectedRepository.repositoryId} runtime={runtime} repositoryId={selectedRepository.repositoryId} repositoryFullName={selectedRepository.repositoryFullName} canGenerate={isActiveRepositoryGrant(selectedRepository)} reportLanguage={appLanguage} refreshKey={reportsRefreshKey} resumeKey={workspaceResumeKey} activeReportId={detail?.id ?? reportLoad?.id} cache={prWorkspaceCache.current} onOpenReport={id=>{void openReport(id);}} onGeneratedReport={showGeneratedReport} onHistoryChange={setPrHistory} /> : repositoriesLoading && !repositoriesError ? loadingState(ui.loadingRepositories) : <p className="dashboard-empty">{repositoriesError ? ui.connectedRepositoriesUnavailable : ui.connectToViewPrs}</p>}</div>
+          ? <div id="dashboard-pr-list" className="dashboard-pr-browser" ref={prListRef} tabIndex={-1} aria-label={ui.prList} hidden={(readingReport && !splitReader) || codeWorkspaceOpen}>{selectedRepository?.repositoryId ? <RepositoryPullRequestWorkspace key={selectedRepository.repositoryId} runtime={runtime} repositoryId={selectedRepository.repositoryId} repositoryFullName={selectedRepository.repositoryFullName} canGenerate={isActiveRepositoryGrant(selectedRepository)} reportLanguage={appLanguage} onBeforeGenerate={runtime.subscribeResume ? undefined : saveShownLanguageForReport} refreshKey={reportsRefreshKey} resumeKey={workspaceResumeKey} activeReportId={detail?.id ?? reportLoad?.id} cache={prWorkspaceCache.current} onOpenReport={id=>{void openReport(id);}} onGeneratedReport={showGeneratedReport} onHistoryChange={setPrHistory} /> : repositoriesLoading && !repositoriesError ? loadingState(ui.loadingRepositories) : <p className="dashboard-empty">{repositoriesError ? ui.connectedRepositoriesUnavailable : ui.connectToViewPrs}</p>}</div>
           : null : null}
 
         <section className={`dashboard-workspace${runtime.inPlacePrReports ? " dashboard-report-reader" : ""}`} id="dashboard-reports" aria-label={ui.reportReader} tabIndex={-1} hidden={Boolean(runtime.inPlacePrReports && !demoMode && !readingReport && !selectedActivity && !splitReader)}>

@@ -30,7 +30,7 @@ export type PullRequestWorkspaceCache = Map<number, { pullRequests: PullRequest[
 
 /** Controlled by the dashboard's single repository selection. No browser
  * history stores reports here: only the tenant's durable API is authoritative. */
-export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullName, canGenerate = true, reportLanguage = "en", refreshKey, resumeKey, activeReportId, cache, onOpenReport, onGeneratedReport, onHistoryChange, runtime = webWorkspaceClient }: {
+export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullName, canGenerate = true, reportLanguage = "en", refreshKey, resumeKey, activeReportId, cache, onOpenReport, onGeneratedReport, onHistoryChange, onBeforeGenerate, runtime = webWorkspaceClient }: {
   repositoryId: number; repositoryFullName: string; canGenerate?: boolean; reportLanguage?: "en" | "ko"; refreshKey?: unknown; resumeKey?: number;
   cache?: PullRequestWorkspaceCache;
   /** Report currently open in the reader, marked "Viewing" on the shelf. */
@@ -38,6 +38,8 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
   onOpenReport: (id: string) => void;
   onHistoryChange?: (items: DashboardSavedReport[]) => void;
   onGeneratedReport: (detail: DashboardReportDetail) => void;
+  /** Runs before the paid request; a returned failure code stops the analysis from starting. */
+  onBeforeGenerate?: () => Promise<string | null>;
   runtime?: WorkspaceClient;
 }) {
   const t = PR_COPY[reportLanguage === "ko" ? "ko" : "en"];
@@ -294,6 +296,12 @@ export function RepositoryPullRequestWorkspace({ repositoryId, repositoryFullNam
     let failureMessage = dashboardAnalysisFailureMessage(undefined, reportLanguage);
     let responseStatus:number|undefined;let receivePhase:'transport'|'body'|'validation'|'display'='transport';
     try {
+      const blocked = onBeforeGenerate ? await onBeforeGenerate() : null;
+      if (!valid()) return;
+      if (blocked) {
+        failureMessage = dashboardAnalysisFailureMessage({ code: blocked }, reportLanguage);
+        throw new Error("analysis_not_started");
+      }
       const clientRequestId=attempt.requestKey;
       diagnostic=startAnalysisClientDiagnostic(clientRequestId,version);
       if(diagnostic)controller.signal.addEventListener('abort',recordAbort,{once:true});

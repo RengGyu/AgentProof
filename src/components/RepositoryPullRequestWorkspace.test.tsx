@@ -27,6 +27,7 @@ const head = "a".repeat(40), oldHead = "b".repeat(40), fetchedHead = "c".repeat(
 const saved = { id: "saved-7", repositoryId: 9, pullRequestNumber: 7, headSha: head, availability: "available", freshness: "current", createdAt: "2026-10-01T00:00:00Z", priority: "low" };
 let tree: any, repositoryId: number, reports: any[], runtime: any, canGenerate: boolean, resumeKey: number;
 let reportLanguage: "en" | "ko";
+let onBeforeGenerate: (() => Promise<string | null>) | undefined;
 let cache: import("./RepositoryCommitBrowser").PullRequestWorkspaceCache | undefined;
 let fetchMock: ReturnType<typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>>;
 let onOpenReport: ReturnType<typeof vi.fn<(id: string) => void>>;
@@ -35,7 +36,7 @@ function nodes(value: any = tree): any[] { return Array.isArray(value) ? value.f
 function text(value: any = tree): string { return Array.isArray(value) ? value.map(v=>text(v)).join(" ") : value?.props ? text(value.props.children ?? null) : typeof value === "string" || typeof value === "number" ? String(value) : ""; }
 function render() {
   hooks.index = 0;
-  tree = RepositoryPullRequestWorkspace({ repositoryId, repositoryFullName: repositoryId === 9 ? "owner/repo" : "owner/second", runtime, onOpenReport, onGeneratedReport, cache, canGenerate, reportLanguage, resumeKey });
+  tree = RepositoryPullRequestWorkspace({ repositoryId, repositoryFullName: repositoryId === 9 ? "owner/repo" : "owner/second", runtime, onOpenReport, onGeneratedReport, cache, canGenerate, reportLanguage, resumeKey, onBeforeGenerate });
   hooks.effects.splice(0).forEach(work=>work());
 }
 // Flush effect-driven metadata recovery as React would after the initial async update.
@@ -72,7 +73,7 @@ function generated(persistence: any = { status: "saved", id: "saved-new", create
   return Response.json({ target, persistence, report });
 }
 beforeEach(() => {
-  hooks.slots = []; hooks.index = 0; hooks.effects = []; repositoryId = 9; reports = [saved]; canGenerate = true; resumeKey = 0; cache = undefined; reportLanguage = "en";
+  hooks.slots = []; hooks.index = 0; hooks.effects = []; repositoryId = 9; reports = [saved]; canGenerate = true; resumeKey = 0; cache = undefined; reportLanguage = "en"; onBeforeGenerate = undefined;
   onOpenReport = vi.fn(); onGeneratedReport = vi.fn();
   vi.stubGlobal("window", { location: { assign: vi.fn() }, localStorage: { getItem: ()=>null }, sessionStorage: { setItem: vi.fn() } });
   fetchMock = vi.fn(async (path: string) => {
@@ -151,6 +152,39 @@ it("sends only the PR URL, stays on screen, blocks duplicates and displays the r
   expect(text()).toContain("Saved"); expect(text()).toContain(fetchedHead.slice(0, 12));
   expect(onGeneratedReport).toHaveBeenCalledWith(expect.objectContaining({ id: "saved-new", repositoryId: 9, pullRequestNumber: 7, headSha: fetchedHead, report: expect.any(Object) }));
   expect(window.location.assign).not.toHaveBeenCalled(); expect(window.sessionStorage.setItem).not.toHaveBeenCalled();
+});
+it("prepares the report language before the paid request, once for a double press", async () => {
+  let ready!: (value: string | null) => void;
+  const prepare = vi.fn(() => new Promise<string | null>(resolve => { ready = resolve; })); onBeforeGenerate = prepare;
+  const posts = () => fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze").length;
+  render(); await settle();
+  click("Regenerate report for PR #7");
+  const button = action("Regenerate anyway for PR #7"); button.props.onClick(); button.props.onClick(); render(); await settle();
+  button.props.onClick(); await settle();
+  expect(prepare).toHaveBeenCalledTimes(1); expect(posts()).toBe(0);
+  ready(null); await settle();
+  expect(posts()).toBe(1); expect(onGeneratedReport).toHaveBeenCalledTimes(1);
+});
+
+it("starts no analysis when the language is not saved, says so in the usual failure place, and a retry prepares again", async () => {
+  const answers: Array<string | null> = ["report_language_unsaved", "workspace_session_changed", null];
+  const prepare = vi.fn(async () => answers.shift()!); onBeforeGenerate = prepare; reportLanguage = "ko";
+  const posts = () => fetchMock.mock.calls.filter(([path]) => path === "/api/dashboard/analyze").length;
+  render(); await settle();
+  regenerateSameHead(7); await settle();
+  expect(posts()).toBe(0); expect(text()).toContain("분석이 끝나지 않았습니다. 다시 시도하세요.");
+  regenerateSameHead(7); await settle();
+  expect(posts()).toBe(0); expect(text()).toContain("저장된 보고서를 만들기 전에 다시 로그인하세요.");
+  regenerateSameHead(7); await settle();
+  expect(prepare).toHaveBeenCalledTimes(3); expect(posts()).toBe(1);
+});
+
+it("starts no analysis when the repository changes while the language is being saved", async () => {
+  let ready!: (value: string | null) => void;
+  onBeforeGenerate = () => new Promise(resolve => { ready = resolve; });
+  render(); await settle(); regenerateSameHead(7); await settle();
+  repositoryId = 10; render(); await settle(); ready(null); await settle();
+  expect(fetchMock.mock.calls.some(([path]) => path === "/api/dashboard/analyze")).toBe(false);
 });
 it("keeps an existing report accessible on failure and retries from the same row", async () => {
   render(); await settle();

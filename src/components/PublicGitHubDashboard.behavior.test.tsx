@@ -1220,6 +1220,33 @@ it("saves Korean when the language already shown from the device is pressed, and
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/dashboard/analyze")).toBe(false);
 });
 
+it("saves the shown language on the analyzed repository only when a report starts on the web", async () => {
+  repositories = [{ ...repository, reportLanguage: "en" }, { ...repository, repositoryId: 200, repositoryFullName: "Owner/second", reportLanguage: "en" }];
+  vi.stubGlobal("navigator", { language: "ko-KR" });
+  let answer: Response | null = null; const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => url === "/api/tenants/repositories" && answer ? answer : normal(url, init));
+  const start = () => nodes().find(n => typeof n.type === "function" && n.type.name === "RepositoryPullRequestWorkspace")!.props.onBeforeGenerate;
+  const saves = () => fetchMock.mock.calls.filter(([url, init]) => url === "/api/tenants/repositories" && init?.method === "PATCH").map(([, init]) => JSON.parse(String(init?.body)));
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  expect(saves()).toEqual([]);
+  // Not saved: the analysis is stopped with a failure code.
+  answer = Response.json({ code: "tenant_repository_settings_unavailable" }, { status: 503 }); expect(await start()()).toBe("tenant_repository_settings_unavailable");
+  answer = Response.json({}, { status: 401 }); expect(await start()()).toBe("workspace_session_changed");
+  answer = new Response("bad gateway", { status: 502 }); expect(await start()()).toBe("report_language_unsaved");
+  // A member cannot change repository settings but may still analyze.
+  answer = Response.json({ code: "tenant_repository_settings_role_required" }, { status: 403 }); expect(await start()()).toBeNull();
+  answer = null; fetchMock.mockClear(); await settle();
+  expect(await start()()).toBeNull(); await settle();
+  expect(saves()).toEqual([{ installationId: 321, repositoryId: 100, settings: { reportLanguage: "ko" } }]);
+  // Now they match: no further request.
+  expect(await start()()).toBeNull(); expect(saves()).toHaveLength(1);
+  // The app already saves the shown language by itself, so its analysis request is left as it was.
+  const { webWorkspaceClient } = await import("@/lib/workspace-client");
+  runtime = { ...webWorkspaceClient, subscribeResume: () => () => {} };
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  expect(start()).toBeUndefined();
+});
+
 it("lets a stored app language win over the device language", async () => {
   vi.stubGlobal("navigator", { language: "en-US" });
   await startInLanguage("ko");
