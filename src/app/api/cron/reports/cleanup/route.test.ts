@@ -4,7 +4,10 @@ import {
   SavedReportStoreError,
   type SavedReportCleanupResult
 } from "@/lib/server-report-store";
+import { runDailyOpsCheck } from "@/lib/ops-alert";
 import { GET } from "./route";
+
+vi.mock("@/lib/ops-alert", () => ({ runDailyOpsCheck: vi.fn() }));
 
 vi.mock("@/lib/server-report-store", () => ({
   cleanupExpiredSavedReports: vi.fn(),
@@ -137,6 +140,19 @@ describe("GET /api/cron/reports/cleanup", () => {
     expect(serialized).not.toContain("memory");
     expect(serialized).not.toContain("durable");
     expect(serialized).not.toContain("configured");
+  });
+
+  it("runs the daily operator check only for an authorized call", async () => {
+    vi.stubEnv("CRON_SECRET", "cron-secret-value");
+    mockedCleanupExpiredSavedReports.mockResolvedValue(cleanupResult());
+
+    await GET(new Request("http://localhost/api/cron/reports/cleanup"));
+    expect(runDailyOpsCheck).not.toHaveBeenCalled();
+
+    await GET(new Request("http://localhost/api/cron/reports/cleanup", {
+      headers: { authorization: "Bearer cron-secret-value" }
+    }));
+    expect(runDailyOpsCheck).toHaveBeenCalledTimes(1);
   });
 
   it("returns unavailable metadata when cleanup storage fails", async () => {

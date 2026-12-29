@@ -69,6 +69,12 @@ export function purposeFailureDiagnostic(error: unknown, correlation?: string | 
   ...(closedSummaryFailure(context?.summaryFailure)?{summaryFailure:closedSummaryFailure(context?.summaryFailure)}:{}),
   requestCorrelation:typeof correlation==='string' && (/^[a-z0-9]{1,12}(?:::[a-z0-9]{1,12})?-\d{13}-[a-f0-9]{12,32}$/.test(correlation)||/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(correlation))?correlation:null};
 }
+/** The closed cause behind a generic analysis error, for the operator only. */
+export function operatorFailureCode(error:Error&{code:string}):string {
+ const diagnostic=purposeFailureDiagnostic(error);
+ const source='sourceReason' in diagnostic?diagnostic.sourceReason:undefined;
+ return source??(diagnostic.code==='unknown'?error.code:diagnostic.code);
+}
 export function logPurposeFailure(error:unknown, correlation?:string|null, anchor?:{repositoryHash:string;pullRequestNumber:number}):void {
  const safeAnchor=anchor&&/^[a-f0-9]{64}$/.test(anchor.repositoryHash)&&Number.isSafeInteger(anchor.pullRequestNumber)&&anchor.pullRequestNumber>0?{repositoryHash:anchor.repositoryHash,pullRequestNumber:anchor.pullRequestNumber}:{};
  console.warn('agentproof_purpose_failure',JSON.stringify({...purposeFailureDiagnostic(error,correlation),...safeAnchor}));
