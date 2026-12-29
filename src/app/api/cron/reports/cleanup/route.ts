@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { cleanupExpiredSavedReports, SavedReportStoreError } from "@/lib/server-report-store";
 import { noStoreJson } from "@/lib/http";
+import { runDailyOpsCheck } from "@/lib/ops-alert";
 
 export async function GET(request: Request) {
   const cronTokens = cronAuthTokens();
@@ -20,6 +21,9 @@ export async function GET(request: Request) {
       code: "saved_report_cleanup_cron_unauthorized"
     }, { status: 401 });
   }
+
+  // Here because Vercel runs this cron once a day; the analysis job route also runs every minute from pg_cron.
+  await runDailyOpsCheck();
 
   try {
     const result = await cleanupExpiredSavedReports();

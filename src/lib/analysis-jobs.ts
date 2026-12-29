@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "crypto";
+import { scheduleOpsFailureAlert } from "./ops-alert";
 import { containsSecretPattern, redactSecrets } from "./redact";
 import { authorizeTenantRepositoryGrantAsync } from "./tenant-control-plane";
 import { assertTenantDeletionNotActiveAsync } from "./tenant-deletion-state";
@@ -161,6 +162,8 @@ export interface FailAnalysisJobInput {
   claimGeneration?: string;
   retryable: boolean;
   code: string;
+  /** More specific cause for the operator alert; never stored on the job. */
+  operatorCode?: string;
   summary: string;
   now?: Date;
   retryAfterMs?: number;
@@ -1305,6 +1308,7 @@ export async function failAnalysisJob(
   const update = toAnalysisJobFailureUpdate(input, row.attempts, maxAttempts, now, retryAfterMs);
   Object.assign(row, update);
   assertAnalysisJobIsPrivate(row);
+  alertOperatorOfTerminalFailure(row, input, now);
   return true;
 }
 
@@ -1969,7 +1973,14 @@ async function failSupabaseAnalysisJob(
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return false;
   assertAnalysisJobIsPrivate(row);
+  alertOperatorOfTerminalFailure(row, input, now);
   return true;
+}
+
+/** The claim lets one caller make this transition, so each failed job alerts once. */
+function alertOperatorOfTerminalFailure(row: AnalysisJobRow, input: FailAnalysisJobInput, now: Date): void {
+  if (row.status !== "failed_terminal") return;
+  scheduleOpsFailureAlert({ code: input.operatorCode ?? input.code, attempts: row.attempts, now });
 }
 
 function requeueMemoryAnalysisJobRevision(row: AnalysisJobRow, now: Date): void {

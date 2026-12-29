@@ -1,6 +1,7 @@
 import {withAnalysisDiagnostics,analysisDiagnostic,analysisHash,bindAnalysisDiagnosticTenant} from '@/lib/analysis-diagnostics';
 import {resolveReportLanguage,type ReportLanguage} from '@/lib/tenant-report-language';
-import {logPurposeFailure,purposeFailureDiagnostic,tenantFailureMessage} from '@/lib/purpose-failure';
+import {scheduleOpsRequestFailureAlert} from '@/lib/ops-alert';
+import {logPurposeFailure,operatorFailureCode,purposeFailureDiagnostic,tenantFailureMessage} from '@/lib/purpose-failure';
 import {createRuntimePurposeOptions,requireCompletedPurpose,PurposeAnalysisError} from '@/lib/purpose-runtime';
 import { createReviewMeasurements, measureReviewAsync, measureReviewSync, recordReviewEvidence, type ReviewMeasurementContext } from '@/lib/review-navigation-diagnostics';
 import { buildPrEvidenceReview } from '@/lib/pr-evidence-review';
@@ -427,6 +428,8 @@ async function analyzeRequest(request:Request,source:WorkspaceSource,options:{re
     }, 200, timing, evidenceTiming);
   } catch (error) {
     analysisDiagnostic('request','failure',()=>({failure:purposeFailureDiagnostic(error)}));
+    // A closed page or a repeated click is the user's own; it is not a service failure.
+    if((error instanceof PurposeAnalysisError||error instanceof PaidBudgetError)&&error.code!=='duplicate'&&!request.signal.aborted)scheduleOpsRequestFailureAlert({code:operatorFailureCode(error)});
     if(error instanceof PurposeAnalysisError) {logPurposeFailure(error,request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),failureAnchor);return jsonNoStore({error:tenantFailureMessage(error),code:error.code},503,timing);}
     if (error instanceof PaidBudgetError)logPurposeFailure(error,request.headers.get('x-vercel-id')??request.headers.get('x-agentproof-analysis-key'),failureAnchor);
     if (error instanceof PaidBudgetError) return jsonNoStore({error:tenantFailureMessage(error),code:error.code}, error.code === "soft_stop" || error.code === "duplicate" ? 429 : 503, timing);

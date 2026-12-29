@@ -1,7 +1,7 @@
 import {listTenantGitHubInstallationStatuses} from "./github-installations";
 import { scheduleMobileAnalysisFailed } from './mobile-push';
 import {resolveReportLanguage,type ReportLanguage} from './tenant-report-language';
-import {logPurposeFailure,tenantFailureMessage} from './purpose-failure';
+import {logPurposeFailure,operatorFailureCode,tenantFailureMessage} from './purpose-failure';
 import {createRuntimePurposeOptions,requireCompletedPurpose,PurposeAnalysisError} from './purpose-runtime';
 import { withPaidAnalysis, assertPaidAnalysisAllowed, PaidBudgetError } from "./paid-budget";
 import { resolveNavigationProvider } from "./gemini-navigation";
@@ -780,6 +780,7 @@ async function runPreflightedAnalysisJob(
       claimGeneration: job.claim_generation ?? undefined,
       retryable: failure.retryable,
       code: failure.code,
+      operatorCode: error instanceof PurposeAnalysisError ? operatorFailureCode(error) : undefined,
       summary: failure.summary,
       now: options.now
     }, env);
