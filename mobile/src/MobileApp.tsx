@@ -59,6 +59,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [deletionPending, setDeletionPending] = useState(false);
   const checkingRef = useRef(false); checkingRef.current = checking || deletionPending;
   const session = useRef<Client | null>(null);
@@ -175,20 +176,20 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
   }
 
   const checkDeletion = useCallback(async (active: Client) => {
-    setChecking(true);
+    setChecking(true); setCheckFailed(false);
     try {
       const response = await active.runtime.request('/api/mobile/account/deletion');
       if (session.current !== active) return;
       const result = parseDeletionResult(await response.json().catch(() => null));
       if (session.current !== active) return;
       if (result.status === 'completed') { completed(); return; }
-      if (result.status === 'unauthorized') { setMessage(m().statusUnverified); return; }
+      if (result.status === 'unauthorized') { setCheckFailed(true); return; }
       // Only a deletion in progress closes the workspace: a shared workspace (409) cannot be deleted here, and an
       // unavailable status check (503) says nothing about this account. The server still refuses a deleting account.
       if (result.status === 'pending') { setDeletionPending(true); setPath('/account/delete'); }
       setMessage(''); setChecking(false);
       if (result.status !== 'pending') void settleAutomatic(active);
-    } catch { if (session.current === active) setMessage(m().statusUnverified); }
+    } catch { if (session.current === active) setCheckFailed(true); }
   }, [completed]);
 
   function startSession(token: string) {
@@ -360,7 +361,7 @@ export function MobileApp({ apiOrigin, autoSignIn = false, startDemo = false, op
       <span role="status">{message}</span>
       <button type="button" aria-label={t.dismiss} onClick={() => setMessage('')}>×</button>
     </div>}
-    {!client && restoring ? <section className="github-dashboard github-session-loading">{loadingState(t.checkingSignIn)}</section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onTryDemo={enterDemo} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading">{loadingState(t.checkingAccount)}<div className="github-session-actions">{message && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
+    {!client && restoring ? <section className="github-dashboard github-session-loading">{loadingState(t.checkingSignIn)}</section> : !client ? <WorkspaceSignIn language={language} message="" onSignIn={signIn} pending={busy} onTryDemo={enterDemo} onPrivacy={onPrivacy ?? (() => setPublicPage('privacy'))} /> : checking ? <section className="github-dashboard github-session-loading">{checkFailed ? <p role="alert" className="loading-state is-screen">{t.statusUnverified}</p> : loadingState(t.checkingAccount)}<div className="github-session-actions">{checkFailed && <button className="dashboard-primary-action" onClick={() => void checkDeletion(client)}>{t.tryAgain}</button>}<button className="dashboard-secondary-action" onClick={logOut}>{t.logOut}</button></div></section> : path === '/account/delete' ? <>
       {topBar(t.deleteAccount, deletionPending ? undefined : () => setPath('/dashboard'), { label: t.logOut, run: logOut })}
       <AccountDeletionPanel language={language} request={deletionRequest} signIn={signIn} onCompleted={completed} />
     </> : analyzing ? <>

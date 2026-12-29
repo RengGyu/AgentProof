@@ -170,7 +170,7 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           <PriorityChip priority={report.summary.priority} v={v} />
         </div>
 
-        <ReportTopSummary report={report} review={ordinaryPrReview ?? undefined} executionItems={executionEvidence} />
+        <ReportTopSummary report={report} review={ordinaryPrReview ?? undefined} executionItems={executionEvidence} omitVerdictNotice />
         {isSummaryMode ? (
           <div className="notice summary-mode-notice">
             <AlertCircle size={15} />
@@ -554,6 +554,7 @@ export function ReportView({ report, mode = "full" }: ReportViewProps) {
           </div>
         </aside>
       </div>
+      {isVerificationReportV2(report) && report.purposeReview?.clauses.length ? <p className="report-purpose-verdict-notice">{t.verdictEvidenceNotice}</p> : null}
       <ReportOriginalTextNote />
     </ReportTextScope></section>
   );

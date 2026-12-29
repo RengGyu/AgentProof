@@ -424,3 +424,17 @@ it('asks after sign-in when automatic analysis is already on, and turns it off o
   expect(nodes().find(n=>n.props.role==='status')?.props.children).toBe('Automatic analysis is off for all repositories. You can turn it on in Settings.');
  }finally{vi.mocked(CapacitorHttp.request).mockImplementation(original);}
 });
+it('stops the spinner when the account check fails, and starts it again on retry',async()=>{
+ hooks.vault.set(KEY,JSON.stringify({origin:ORIGIN,token:STORED}));
+ vi.mocked(CapacitorHttp.request).mockImplementationOnce(async()=>{throw new Error('offline');});
+ hooks.slots.forEach(item=>item?.cleanup?.());hooks.slots=[];hooks.effects=[];render();await settle();await settle();await settle();
+ const spinning=()=>nodes().some(n=>n.props.className==='spin'),button=(label:string)=>nodes().find(n=>n.type==='button'&&n.props.children===label);
+ expect(screen('PublicGitHubDashboard')).toBeUndefined();
+ expect(spinning()).toBe(false);
+ const said=()=>nodes().filter(n=>n.props.children==='Account status could not be verified. Try again.');
+ expect(said()).toHaveLength(1);expect(button('Log out')).toBeDefined();
+ button('Try again').props.onClick();render();
+ expect(spinning()).toBe(true);expect(said()).toHaveLength(0);
+ await settle();await settle();
+ expect(screen('PublicGitHubDashboard')).toBeDefined();
+});

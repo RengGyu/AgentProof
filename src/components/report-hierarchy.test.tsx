@@ -25,6 +25,11 @@ it('renders the purpose content once in ReportView and never invents saved recei
  report.evidenceIndex.push({id:'ci_named',kind:'check',label:'Named execution check',summary:'passed',confidence:1});
  const html=renderToStaticMarkup(<ReportView report={report}/>);expect(html.split('Independent claim A')).toHaveLength(2);expect(html).toContain('Named execution check');expect(html).not.toContain('Individual test execution lists are not retained');
 });
+it.each(['full','summary'] as const)('says the automated-judgment notice once, after everything else in ReportView (%s)',mode=>{
+ const data=fixture(),report:any=generateVerificationReportV2FromInput(demoScenarios.clean);report.purposeReview=data.report.purposeReview;report.purposeAssessmentSummary=data.report.purposeAssessmentSummary;
+ const parts=renderToStaticMarkup(<ReportView report={report} mode={mode}/>).split('report-purpose-verdict-notice');
+ expect(parts).toHaveLength(2);expect(parts[0]).toContain('report-rail');expect(parts[1]).not.toMatch(/<h2|<details|<aside/);
+});
 it('legacy/test-only/location-only/multiple purposes retain exact text without summary fabrication',()=>{
  const data=fixture(),c=data.report.purposeReview.clauses[0];delete c.changeSummary;delete c.scopeNotes;c.changeDescriptions=[];c.testDescriptions=[{text:'Static assertion only',evidenceRefs:[a]}];
  data.report.purposeReview.clauses.push({...c,clauseId:id('pc','2'),purpose:'Second located purpose',implementation:'unknown',testDescriptions:[]});

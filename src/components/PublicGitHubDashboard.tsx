@@ -988,7 +988,7 @@ export function PublicGitHubDashboard({ installationId, githubAppResult, loginRe
   }
 
   if (sessionStatus === "checking") return <section className="github-dashboard github-session-loading">{loadingState(ui.openingWorkspace)}</section>;
-  if (sessionStatus === "error") return <section className="github-dashboard github-session-loading" role="alert"><p>{ui.sessionLoadFailed}</p><button className="dashboard-secondary-action" onClick={() => window.location.reload()}>{ui.tryAgain}</button></section>;
+  if (sessionStatus === "error") return <section className="github-dashboard github-session-loading is-error" role="alert"><p>{ui.sessionLoadFailed}</p><button className="dashboard-secondary-action" onClick={() => window.location.reload()}>{ui.tryAgain}</button></section>;
 
   if (!signedIn) return <WorkspaceSignIn language={appLanguage} message={uiText(message || setupNotice, appLanguage)} onSignIn={login} pending={loginPending} />;
   const reportBackAction = runtime.inPlacePrReports && !splitReader ? <button className="dashboard-back-action" data-report-action="back" aria-label={reportCopy(appLanguage).backToPrList} onClick={returnToPrList} title={reportCopy(appLanguage).backToPrList}><ArrowLeft size={20} aria-hidden="true" /></button> : null;

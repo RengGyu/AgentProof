@@ -6,10 +6,11 @@ import { ReportView } from "@/components/ReportView";
 import { decodeSharedReport } from "@/lib/report-share";
 import type { VerificationReport } from "@/lib/types";
 import { useAppLanguage } from "./AppLanguageText";
+import { loadingState } from "./loading-state";
 
 const COPY = {
-  en: { notFound: "Shared report payload was not found.", openFailed: "Shared report payload could not be opened.", unverified: "Imported / unverified portable summary. It is not a server-verified DiffEvidence artifact and omits raw evidence.", unavailable: "Shared report unavailable", opening: "Opening shared report." },
-  ko: { notFound: "공유된 보고서 내용을 찾지 못했습니다.", openFailed: "공유된 보고서를 열지 못했습니다.", unverified: "가져온 요약이며 검증되지 않았습니다. 서버가 검증한 DiffEvidence 보고서가 아니며 원본 근거는 빠져 있습니다.", unavailable: "공유된 보고서를 열 수 없음", opening: "공유된 보고서를 여는 중입니다." }
+  en: { notFound: "Shared report payload was not found.", openFailed: "Shared report payload could not be opened.", unverified: "Imported / unverified portable summary. It is not a server-verified DiffEvidence artifact and omits raw evidence.", unavailable: "Shared report unavailable", opening: "Opening shared report…" },
+  ko: { notFound: "공유된 보고서 내용을 찾지 못했습니다.", openFailed: "공유된 보고서를 열지 못했습니다.", unverified: "가져온 요약이며 검증되지 않았습니다. 서버가 검증한 DiffEvidence 보고서가 아니며 원본 근거는 빠져 있습니다.", unavailable: "공유된 보고서를 열 수 없음", opening: "공유된 보고서 여는 중…" }
 } as const;
 
 export function SharedReportPage() {
@@ -51,12 +52,12 @@ export function SharedReportPage() {
             </div>
             <ReportView report={report} mode="summary" />
           </>
-        ) : (
+        ) : !error ? loadingState(t.opening) : (
           <section className="panel empty-state">
             <div>
               <AlertTriangle size={36} />
               <h1>{t.unavailable}</h1>
-              <p>{error ? t[error] : t.opening}</p>
+              <p>{t[error]}</p>
             </div>
           </section>
         )}
