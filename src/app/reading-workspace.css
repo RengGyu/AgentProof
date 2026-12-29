@@ -565,6 +565,8 @@
 .github-front .front-cta-status { margin: 0; padding: 10px 14px; border-left: 3px solid var(--st-fail, var(--c-fail)); border-radius: var(--radius); background: #fbf1f0; color: var(--workspace-ink); font-size: var(--fs-14); }
 
 /* Sample window: the report and the code it cites, side by side. */
+/* Korean lines break between words, never inside one; a long word may still wrap on a narrow phone. */
+.github-front:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 .github-front .front-sample { margin: 0; border: 1px solid var(--workspace-line); background: var(--workspace-panel); overflow: hidden; }
 .github-front .front-sample-bar { display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--workspace-line); color: var(--workspace-muted); font-size: var(--fs-12); }
 .github-front .front-sample-panes { display: grid; grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr); }
