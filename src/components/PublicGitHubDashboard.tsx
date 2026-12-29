@@ -1288,10 +1288,11 @@ function RepositoryMeta({ analysisOn, commentsOn, privateRepository, copy = sett
 }
 
 /** One app-wide choice, saved on every repository; the server freezes it into each new report, so existing reports keep their language. */
+/** The device language is already checked before any choice, and a checked radio fires no change: pressing it must still save. */
 function ReportLanguageSetting({ copy, value, pending, onChange }: { copy: SettingsCopy; value: ReportLanguage; pending: boolean; onChange: (value: ReportLanguage) => void }) {
   return <fieldset className="dashboard-language-setting" disabled={pending} aria-busy={pending}>
     <legend><strong>{copy.reportLanguage}</strong><small>{copy.reportLanguageDetail}</small></legend>
-    <div className="dashboard-language-options">{([["en", "English"], ["ko", "한국어"]] as const).map(([code, label]) => <label key={code} className="dashboard-language-option"><input type="radio" name="report-language" value={code} checked={value === code} onChange={() => onChange(code)} /><span lang={code}>{label}</span></label>)}</div>
+    <div className="dashboard-language-options">{([["en", "English"], ["ko", "한국어"]] as const).map(([code, label]) => <label key={code} className="dashboard-language-option"><input type="radio" name="report-language" value={code} checked={value === code} onChange={() => onChange(code)} onClick={() => { if (value === code) onChange(code); }} /><span lang={code}>{label}</span></label>)}</div>
   </fieldset>;
 }
 

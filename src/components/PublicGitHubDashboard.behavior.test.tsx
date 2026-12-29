@@ -1192,6 +1192,34 @@ it("follows the device language before any app language choice and saves no repo
   expect(fetchMock.mock.calls.some(([url, init]) => url === "/api/tenants/repositories" && init?.method === "PATCH")).toBe(false);
 });
 
+it("saves Korean when the language already shown from the device is pressed, and sends one save when switching", async () => {
+  repositories = [{ ...repository, reportLanguage: "en" }];
+  vi.stubGlobal("navigator", { language: "ko-KR" });
+  hooks.slots = []; hooks.effects = []; render(); await settle(); await settle();
+  await click(find("설정 열기"));
+  const settings = () => nodes().find(n => typeof n.type === "function" && n.type.name === "SettingsPanel")!;
+  const option = (code: string) => {
+    const panel = settings();
+    const old = hooks.slots, oldIndex = hooks.index; hooks.slots = []; hooks.index = 0;
+    try {
+      const setting = nodes((panel.type as any)(panel.props)).find(n => typeof n.type === "function" && n.type.name === "ReportLanguageSetting")!;
+      return nodes((setting.type as any)(setting.props)).find(n => n.type === "input" && n.props.value === code)!;
+    } finally { hooks.slots = old; hooks.index = oldIndex; }
+  };
+  // A browser press: click always fires, change only when the radio was not checked yet.
+  const press = async (code: string) => { const input = option(code); input.props.onClick?.(); if (!input.props.checked) input.props.onChange(); await settle(); await settle(); };
+  const saved = () => fetchMock.mock.calls.filter(([url, init]) => url === "/api/tenants/repositories" && init?.method === "PATCH").map(([, init]) => JSON.parse(String(init?.body)).settings);
+  expect(option("ko").props.checked).toBe(true);
+  expect(saved()).toEqual([]);
+  await press("ko");
+  expect(saved()).toEqual([{ reportLanguage: "ko" }]);
+  await press("ko");
+  expect(saved()).toEqual([{ reportLanguage: "ko" }]);
+  await press("en");
+  expect(saved()).toEqual([{ reportLanguage: "ko" }, { reportLanguage: "en" }]);
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/dashboard/analyze")).toBe(false);
+});
+
 it("lets a stored app language win over the device language", async () => {
   vi.stubGlobal("navigator", { language: "en-US" });
   await startInLanguage("ko");
