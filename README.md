@@ -42,11 +42,11 @@ flowchart TB
 
 | 코드 | 볼 것 |
 |---|---|
-| [`queued-analysis.ts`](https://github.com/RengGyu/AgentProof/blob/d25f5ffb70fdb48ff8b7d0fd3c81b0ae88cc4d8c/src/lib/workspace-server/queued-analysis.ts#L85-L92) | 작업을 저장하고 바로 접수 응답(202)을 보냄 |
-| [`analysis-jobs.ts`](https://github.com/RengGyu/AgentProof/blob/d25f5ffb70fdb48ff8b7d0fd3c81b0ae88cc4d8c/src/lib/analysis-jobs.ts#L2482-L2497) | 두 서버가 같은 작업을 함께 실행하지 않게 함 |
-| [`purpose-assessment.ts`](https://github.com/RengGyu/AgentProof/blob/d25f5ffb70fdb48ff8b7d0fd3c81b0ae88cc4d8c/src/lib/purpose-assessment.ts#L331-L340) | 항목별 AI 판정을 동시에 보내고 결과를 하나로 합침 |
-| [`public-github-auth.ts`](https://github.com/RengGyu/AgentProof/blob/d25f5ffb70fdb48ff8b7d0fd3c81b0ae88cc4d8c/src/lib/public-github-auth.ts#L165-L179) | GitHub 연결의 주인이 맞는지 확인 |
-| [`HomeSampleReport.tsx`](https://github.com/RengGyu/AgentProof/blob/d25f5ffb70fdb48ff8b7d0fd3c81b0ae88cc4d8c/src/components/HomeSampleReport.tsx#L81-L93) | 첫 화면의 예시 보고서. 근거를 누르면 코드가 바뀜 |
+| [`queued-analysis.ts`](https://github.com/RengGyu/AgentProof/blob/036a1ed586a5a06269f81997a7ece50430749a70/src/lib/workspace-server/queued-analysis.ts#L85-L92) | 작업을 저장하고 바로 접수 응답(202)을 보냄 |
+| [`analysis-jobs.ts`](https://github.com/RengGyu/AgentProof/blob/036a1ed586a5a06269f81997a7ece50430749a70/src/lib/analysis-jobs.ts#L2482-L2497) | 두 서버가 같은 작업을 함께 실행하지 않게 함 |
+| [`purpose-assessment.ts`](https://github.com/RengGyu/AgentProof/blob/036a1ed586a5a06269f81997a7ece50430749a70/src/lib/purpose-assessment.ts#L331-L340) | 항목별 AI 판정을 동시에 보내고 결과를 하나로 합침 |
+| [`public-github-auth.ts`](https://github.com/RengGyu/AgentProof/blob/036a1ed586a5a06269f81997a7ece50430749a70/src/lib/public-github-auth.ts#L165-L179) | GitHub 연결의 주인이 맞는지 확인 |
+| [`HomeSampleReport.tsx`](https://github.com/RengGyu/AgentProof/blob/036a1ed586a5a06269f81997a7ece50430749a70/src/components/HomeSampleReport.tsx#L81-L93) | 첫 화면의 예시 보고서. 근거를 누르면 코드가 바뀜 |
 
 ## 실행
 
@@ -58,6 +58,8 @@ pnpm dev
 ```
 
 `http://localhost:3000`에서 첫 화면과 예시 보고서를 볼 수 있습니다. 로그인과 실제 분석에는 GitHub 앱, Supabase, AI 키 설정이 필요합니다. 로컬에서는 저장된 분석 작업이 저절로 시작되지 않습니다. 배포 환경(Vercel)에서만 바로 이어서 실행합니다. 설정 이름은 [`.env.example`](.env.example)에 있습니다.
+
+DB는 빈 Supabase 프로젝트에 [`supabase/base-schema.sql`](supabase/base-schema.sql)을 먼저 적용하고, [`supabase/migrations/`](supabase/migrations)를 이름순으로 적용합니다. 휴대폰 앱 코드는 [`mobile/`](mobile)에 있습니다.
 
 ```bash
 pnpm typecheck
@@ -73,5 +75,3 @@ pnpm test
 - 3,800줄이 넘는 제품 코드 파일이 3개 있고, 브라우저 전체 흐름 시험이 없습니다.
 - CI는 PR과 `main`에서만 돕니다. 최신 코드가 있는 브랜치에 직접 올린 변경은 CI를 거치지 않습니다.
 - 라이선스를 정하지 않았습니다.
-
-세부 문서는 [`docs/`](docs)에 있습니다. 개발 중에 쓴 실험 기록이 섞여 있고, 일부는 옛 설계를 설명합니다.
