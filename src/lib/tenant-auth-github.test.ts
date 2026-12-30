@@ -28,6 +28,31 @@ async function save(sessionCookie: string, expiresAt = start + 8 * 60 * 60 * 100
   await saveGitHubUserCredentials({ sessionCookie, githubUserId: "123", accessToken: "ghu-secret-original", accessExpiresAt: expiresAt, refreshToken: "ghr-secret-original", refreshExpiresAt }, process.env, start);
 }
 
+function memoryStore() {
+  return (globalThis as typeof globalThis & { __agentproofTenantAuthSessions?: Map<string, Record<string, unknown>> }).__agentproofTenantAuthSessions!;
+}
+
+function storeRow(memory: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: memory.id, token_hash: memory.tokenHash, tenant_id: memory.tenantId, member_id: memory.memberId,
+    created_at: memory.createdAt, expires_at: memory.expiresAt, revoked_at: null, auth_source: memory.authSource,
+    github_user_id: memory.githubUserId, github_access_ciphertext: memory.githubAccessCiphertext,
+    github_access_expires_at: memory.githubAccessExpiresAt, github_refresh_ciphertext: memory.githubRefreshCiphertext,
+    github_refresh_expires_at: memory.githubRefreshExpiresAt, github_refresh_lease_owner: null, github_refresh_lease_until: null
+  };
+}
+
+/** GitHub accepts each refresh token once. */
+function singleUseExchange() {
+  const spent = new Set<string>();
+  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const refreshToken = new URLSearchParams(String(init?.body)).get("refresh_token")!;
+    if (spent.has(refreshToken)) return Response.json({ error: "bad_refresh_token" });
+    spent.add(refreshToken);
+    return Response.json({ access_token: "ghu-secret-rotated", expires_in: 28_800, refresh_token: "ghr-secret-rotated", refresh_token_expires_in: 15_897_600 });
+  });
+}
+
 afterEach(() => { clearTenantAuthSessionsForTests(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("session-bound GitHub user credentials", () => {
@@ -104,13 +129,7 @@ describe("session-bound GitHub user credentials", () => {
     const created = await session();
     await save(created.sessionCookie, start + 1_000);
     const memory = Array.from(((globalThis as typeof globalThis & { __agentproofTenantAuthSessions?: Map<string, Record<string, unknown>> }).__agentproofTenantAuthSessions ?? new Map()).values())[0]!;
-    const row: Record<string, unknown> = {
-      id: memory.id, token_hash: memory.tokenHash, tenant_id: memory.tenantId, member_id: memory.memberId,
-      created_at: memory.createdAt, expires_at: memory.expiresAt, revoked_at: null, auth_source: memory.authSource,
-      github_user_id: memory.githubUserId, github_access_ciphertext: memory.githubAccessCiphertext,
-      github_access_expires_at: memory.githubAccessExpiresAt, github_refresh_ciphertext: memory.githubRefreshCiphertext,
-      github_refresh_expires_at: memory.githubRefreshExpiresAt, github_refresh_lease_owner: null, github_refresh_lease_until: null
-    };
+    const row = storeRow(memory);
     vi.stubEnv("AGENTPROOF_TENANT_AUTH_SESSIONS_SUPABASE_URL", "https://store.invalid");
     vi.stubEnv("AGENTPROOF_TENANT_AUTH_SESSIONS_SUPABASE_SERVICE_ROLE_KEY", "service-role-test");
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -134,6 +153,75 @@ describe("session-bound GitHub user credentials", () => {
     expect(results.every((result) => result.status === "ready" && result.accessToken === "ghu-secret-rotated")).toBe(true);
     expect(exchange).toHaveBeenCalledOnce();
     expect(JSON.stringify(row)).not.toContain("ghr-secret-rotated");
+  });
+
+  it("reuses the rotated pair when another request finishes refreshing between the read and the lease", async () => {
+    stubEnv();
+    const created = await session();
+    await save(created.sessionCookie, start + 1_000);
+    const exchange = singleUseExchange();
+    const input = { cookieHeader: created.sessionCookie, tenantId: "gh_123", memberId: "github:123" };
+    const ready = { status: "ready", accessToken: "ghu-secret-rotated", githubUserId: "123" };
+    const [tokenHash, stale] = Array.from(memoryStore())[0]!;
+    expect(await getGitHubUserCredentialForSession(input, process.env, start + 2_000, exchange)).toEqual(ready);
+    const rotated = memoryStore().get(tokenHash)!;
+
+    // The late request reads the old record synchronously, then the finished refresh becomes visible.
+    memoryStore().set(tokenHash, stale);
+    const late = getGitHubUserCredentialForSession(input, process.env, start + 2_000, exchange);
+    memoryStore().set(tokenHash, rotated);
+
+    expect(await late).toEqual(ready);
+    expect(exchange).toHaveBeenCalledOnce();
+    expect(memoryStore().get(tokenHash)).toEqual(rotated);
+  });
+
+  it.each(["expiring", "missing"])("does not lease a server-store row whose %s access expiry changed after it was read", async (expiry) => {
+    stubEnv();
+    const created = await session();
+    await save(created.sessionCookie, start + 1_000);
+    const row = storeRow(Array.from(memoryStore().values())[0]!);
+    // Postgres returns a different text form of the same instant.
+    row.github_access_expires_at = expiry === "expiring" ? "2026-09-24T00:00:01+00:00" : null;
+    if (expiry === "missing") row.github_access_ciphertext = null;
+    const matches = (column: string, filter: string) => {
+      const value = row[column];
+      if (filter === "is.null") return value === null;
+      const expected = filter.slice("eq.".length);
+      return value === expected || (column.endsWith("_at") && Date.parse(String(value)) === Date.parse(expected));
+    };
+    let beforeLease: (() => Promise<unknown>) | null = null;
+    vi.stubEnv("AGENTPROOF_TENANT_AUTH_SESSIONS_SUPABASE_URL", "https://store.invalid");
+    vi.stubEnv("AGENTPROOF_TENANT_AUTH_SESSIONS_SUPABASE_SERVICE_ROLE_KEY", "service-role-test");
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "GET") return Response.json([{ ...row }]);
+      const fields = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const params = new URL(url).searchParams;
+      if (typeof fields.github_refresh_lease_owner === "string") {
+        expect([...params.keys()].some((key) => key.includes("ciphertext"))).toBe(false);
+        const finishOtherRefresh = beforeLease;
+        beforeLease = null;
+        await finishOtherRefresh?.();
+        if (row.github_refresh_lease_until) return Response.json([]);
+      }
+      for (const [column, filter] of params) {
+        if (column !== "select" && column !== "or" && !matches(column, filter)) return Response.json([]);
+      }
+      Object.assign(row, fields);
+      return Response.json([{ id: row.id }]);
+    }));
+    const exchange = singleUseExchange();
+    const input = { cookieHeader: created.sessionCookie, tenantId: "gh_123", memberId: "github:123" };
+    const refresh = () => getGitHubUserCredentialForSession(input, process.env, start + 2_000, exchange);
+    const ready = { status: "ready", accessToken: "ghu-secret-rotated", githubUserId: "123" };
+    let first: unknown;
+    beforeLease = async () => { first = await refresh(); };
+
+    expect(await refresh()).toEqual(ready);
+    expect(first).toEqual(ready);
+    expect(exchange).toHaveBeenCalledOnce();
+    expect(row.github_refresh_ciphertext).toBeTruthy();
+    expect(await refresh()).toEqual(ready);
   });
 
   it("renews a GitHub login for approximately 30 days of activity and expires after inactivity", async () => {

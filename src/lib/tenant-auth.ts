@@ -534,18 +534,22 @@ function readableGitHubAccess(record: TenantAuthSessionRecord, secret: string, n
   }
 }
 
+/**
+ * Leases only the credential state the caller read. Every refresh stores a later access expiry,
+ * so a changed expiry means the caller's refresh token is already spent.
+ */
 async function claimGitHubRefresh(record: TenantAuthSessionRecord, leaseOwner: string, env: NodeJS.ProcessEnv, now: number): Promise<boolean> {
   const until = new Date(now + GITHUB_REFRESH_LEASE_MS).toISOString();
   const config = getTenantAuthSessionStoreConfig(env);
   if (config) {
-    const params = new URLSearchParams({ token_hash: `eq.${record.tokenHash}`, auth_source: "eq.github", revoked_at: "is.null", or: `(github_refresh_lease_until.is.null,github_refresh_lease_until.lt.${new Date(now).toISOString()})`, select: "id" });
+    const params = new URLSearchParams({ token_hash: `eq.${record.tokenHash}`, auth_source: "eq.github", revoked_at: "is.null", github_access_expires_at: record.githubAccessExpiresAt ? `eq.${record.githubAccessExpiresAt}` : "is.null", or: `(github_refresh_lease_until.is.null,github_refresh_lease_until.lt.${new Date(now).toISOString()})`, select: "id" });
     const response = await tenantAuthFetch(config, `?${params.toString()}`, { method: "PATCH", headers: { "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify({ github_refresh_lease_owner: leaseOwner, github_refresh_lease_until: until }) });
     if (!response.ok) throw new TenantAuthStoreError("GitHub refresh lease is unavailable.");
     const rows = await response.json().catch(() => null);
     return Array.isArray(rows) && rows.length === 1;
   }
   const current = tenantAuthSessionStore().get(record.tokenHash);
-  if (!current || current.revokedAt || (current.githubRefreshLeaseUntil && Date.parse(current.githubRefreshLeaseUntil) > now)) return false;
+  if (!current || current.revokedAt || current.githubAccessExpiresAt !== record.githubAccessExpiresAt || (current.githubRefreshLeaseUntil && Date.parse(current.githubRefreshLeaseUntil) > now)) return false;
   tenantAuthSessionStore().set(record.tokenHash, { ...current, githubRefreshLeaseOwner: leaseOwner, githubRefreshLeaseUntil: until });
   return true;
 }
