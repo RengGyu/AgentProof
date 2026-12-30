@@ -116,7 +116,7 @@ describe.skipIf(!modulePath)('durable paid budget SQL',()=>{
     output:[{type:'message',content:[{type:'output_text',text:'{"goals":[],"ambiguities":[]}'}]}],
    });
   });
-  const options=createRuntimePurposeOptions(input,{env:{OPENAI_API_KEY:'fixture',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:async()=>input});
+  const options=createRuntimePurposeOptions(input,{env:{AGENTPROOF_PURPOSE_PROVIDER:'openai',OPENAI_API_KEY:'fixture',AGENTPROOF_OPENAI_PURPOSE_CONTRACT_CONFIRMED:'1'},readCurrentInput:async()=>input});
   const request={stage:'purpose',flow:'explore_final_v1',sources:{spans:[{id:'gpsp_one'}]}} as const;
   const run=withPaidAnalysis('ordinary-generation-'+outcome,()=>options.provider!(request,signals.signal));
   if(outcome==='aborted')await expect(run).rejects.toBe(abort);
