@@ -119,7 +119,7 @@ function koreanExportLeaks(): string[] {
 }
 
 describe("Korean reports export no generated English", () => {
-  // Before the export copy table (831d727b) this listed 394 lines (and the screen 8 predicate runs); docs/review-requests/report-export-leaks-baseline.txt keeps both lists.
+  // Before the export copy table (831d727b) this listed 394 lines (and the screen 8 predicate runs).
   it("lists every English line left in Korean Markdown, Slack and predicate text", () => {
     const leaks = koreanExportLeaks();
     console.info(`[report-export-leaks] ${leaks.length} English lines in Korean exports`);

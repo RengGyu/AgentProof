@@ -71,7 +71,7 @@ function koreanReportLeaks(): string[] {
 }
 
 describe("Korean reports show no generated English prose", () => {
-  // Before the code-keyed table (1296be27) this listed 185 runs; docs/review-requests/report-copy-leaks-baseline.txt keeps that list.
+  // Before the code-keyed table (1296be27) this listed 185 runs.
   it("lists every English run left in Korean reports", async () => {
     const leaks = koreanReportLeaks();
     console.info(`[report-copy-leaks] ${leaks.length} English runs in Korean reports`);

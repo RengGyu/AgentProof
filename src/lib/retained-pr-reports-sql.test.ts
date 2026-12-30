@@ -11,7 +11,7 @@ describe.skipIf(!modulePath)("retained PR versions database contract", () => {
     const { PGlite } = await import(/* @vite-ignore */ modulePath!);
     db = new PGlite();
     await db.exec("create role service_role;");
-    const schema = [...readFileSync("docs/saved-report-storage.md", "utf8").matchAll(/```sql\n([\s\S]*?)```/g)].map(m=>m[1]).find(sql=>sql.includes("create table if not exists agentproof_saved_reports ("))!;
+    const schema = readFileSync("supabase/base-schema.sql", "utf8").split(/^-- table: .*$/m).find(sql=>sql.includes("create table if not exists agentproof_saved_reports ("))!;
     await db.exec(schema);
     await db.exec(readFileSync("supabase/migrations/202608040001_saved_reports_stale_metadata.sql", "utf8"));
     await db.exec(readFileSync("supabase/migrations/202608090001_saved_reports_same_head_upsert.sql", "utf8"));

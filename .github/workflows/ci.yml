@@ -33,9 +33,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Evaluation fixture strict
-        run: pnpm eval:summary:fixture:strict
-
       - name: Test
         run: pnpm test
 

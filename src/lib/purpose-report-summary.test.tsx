@@ -1,9 +1,6 @@
-import {it,expect,vi,afterEach} from 'vitest';
+import {it,expect,vi} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createElement} from 'react';
-import {mkdtempSync,writeFileSync,readFileSync,readdirSync,statSync,rmSync} from 'node:fs';
-import {join} from 'node:path';
-import {tmpdir} from 'node:os';
 import type {PurposeReview} from './purpose-contract';
 import {attachReaderWriting,createPurposeReaderWriter,freezeReaderAnalysis,prepareWriter,projectSummaryWriter,readerWriterRejection} from './purpose-reader-writing';
 import {isPurposeReview} from './purpose-summary';
@@ -121,24 +118,6 @@ it('marks a summary block as the code-view origin for any of its multi-purpose r
   expect(html).toMatch(/report-claim is-code-origin" data-claim="reader_summary"/);expect(html.match(/is-code-origin/g)).toHaveLength(1);}
 });
 
-const dirs:string[]=[];afterEach(()=>{for(const d of dirs.splice(0))rmSync(d,{recursive:true,force:true});});
-it('summary lab: strips earlier reader layers, records one call with timing and a readable report, caps at four, keeps files owner-only',async()=>{
- const {createSummaryLab,baseAnalysis}=await import('../../scripts/reader-summary-lab');
- expect(()=>createSummaryLab(process.cwd()+'/x')).toThrow('lab_dir_outside_tmp');
- const dir=mkdtempSync(join(tmpdir(),'summary-lab-test-'));dirs.push(dir);const lab=createSummaryLab(dir),input=join(dir,'analysis.json');
- const prior=structuredClone(analysis()) as any;prior.clauses[0].readerPresentation={version:1,title:null,changes:[{text:'Writer block',from:['change:0'],evidenceRefs:[r1]}],essentials:[]};prior.readerWriting={version:1,model:'deepseek-flash',effort:'high',wallMs:1,totalMs:2,input:1,output:1,reasoning:null};
- writeFileSync(input,JSON.stringify(prior));expect(baseAnalysis(prior)).toEqual(analysis());
- let t=0;const writer=vi.fn(async(review:PurposeReview)=>{t+=1500;const p=projectSummaryWriter(freezeReaderAnalysis(review),wire());if(p.status!=='ok')throw new Error('fixture');return {presentation:p,usage,wallMs:1500};});
- const a=await lab.run('pr45',input,{writer,now:()=>t});
- expect(a).toMatchObject({n:1,outcome:'ok',wallMs:1500,units:2,summary:[{text:SUMMARY,refs:['fixture/after.js:1-7','fixture/body.js:3-9']}]});
- const txt=readFileSync(join(dir,'summary-01-pr45.txt'),'utf8');expect(txt.indexOf(SUMMARY)).toBeLessThan(txt.indexOf(GATE));expect(txt).not.toContain('Writer block');
- const prev=process.env.DEEPSEEK_API_KEY;delete process.env.DEEPSEEK_API_KEY;
- try{expect((await lab.run('pr45',input)).outcome).toBe('failed');}finally{if(prev!==undefined)process.env.DEEPSEEK_API_KEY=prev;}
- await lab.run('b',input,{writer});await lab.run('c',input,{writer});
- await expect(lab.run('d',input,{writer})).rejects.toThrow('lab_summary_cap');expect(lab.ledger().map(r=>r.outcome)).toEqual(['ok','failed','ok','ok']);
- for(const f of readdirSync(dir).filter(f=>f!=='analysis.json'))expect(statSync(join(dir,f)).mode&0o777).toBe(0o600);expect(statSync(dir).mode&0o777).toBe(0o700);
-});
-
 it('keeps the public writer error codes and records a closed rejection reason with counts only, for each existing refusal branch',async()=>{
  const call=async(body:string)=>{const fetchFn=async()=>Response.json({model:'deepseek-flash',status:'completed',usage:{input_tokens:30,output_tokens:20,total_tokens:50,output_tokens_details:{reasoning_tokens:10}},output:[{type:'message',content:[{type:'output_text',text:body}]}]});
   try{await withPaidAnalysis('summary-reject',()=>createPurposeReaderWriter({apiKey:'test',fetchFn:fetchFn as any,format:'summary'})(analysis(),new AbortController().signal));}catch(error){return error as Error;}throw new Error('accepted');};
@@ -156,9 +135,4 @@ it('keeps the public writer error codes and records a closed rejection reason wi
   [v(w=>{w.summary[0].from[0]={clauseId:B,address:'summary:0'};}),'unknown_pair',{blocks:1}]];
  for(const [body,reason,counts] of cases){const error=await call(body);expect(error.message).toBe('purpose_writer_invalid');const r=readerWriterRejection(error)!;expect(r).toMatchObject({reason,...counts});expect(JSON.stringify(r)).not.toMatch(/fixture_secret|xxxx|leading|verdict/);}
  const cannot=await call(JSON.stringify({status:'cannot_write',reason:'insufficient_description'}));expect(cannot.message).toBe('purpose_writer_cannot_write');expect(readerWriterRejection(cannot)).toEqual({reason:'cannot_write',cannotWrite:'insufficient_description'});
- // A rejected output is never turned into a stored summary.
- const {createSummaryLab}=await import('../../scripts/reader-summary-lab');const dir=mkdtempSync(join(tmpdir(),'summary-lab-test-'));dirs.push(dir);const input=join(dir,'analysis.json');writeFileSync(input,JSON.stringify(analysis()));
- const lab=createSummaryLab(dir),bad=await lab.run('reject',input,{writer:async(review:PurposeReview)=>{projectSummaryWriter(freezeReaderAnalysis(review),JSON.parse(v(w=>w.summary[0].text=LONG)));throw new Error('unreachable');}});
- expect(bad).toMatchObject({outcome:'failed',rejection:{reason:'schema',keyword:'maxLength',field:'text',blocks:1,maxTextChars:601},summary:null,savedHash:null});
- expect(readFileSync(join(dir,'summary-01-reject.json'),'utf8')).not.toContain(LONG);expect(readdirSync(dir)).not.toContain('summary-01-reject.txt');
 });

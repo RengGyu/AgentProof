@@ -32,7 +32,7 @@ describe("GET /api/dashboard/repositories", () => {
       tenantId: "tenant_a",
       installationId: 321,
       repositoryId: 100,
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       enabled: true,
       analysisEnabled: true,
       saveReportsEnabled: true,
@@ -59,7 +59,7 @@ describe("GET /api/dashboard/repositories", () => {
       repositories: [{
         installationId: 321,
         repositoryId: 100,
-        repositoryFullName: "RengGyu/dongo",
+        repositoryFullName: "RengGyu/demo-app",
         enabled: true,
         analysisEnabled: true,
         saveReportsEnabled: true,

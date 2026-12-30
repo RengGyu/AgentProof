@@ -31,7 +31,7 @@ type MatrixFixture = {
 };
 
 const fixture = JSON.parse(
-  readFileSync(new URL("../../eval/fixtures/evidence-status-matrix.json", import.meta.url), "utf8")
+  readFileSync(new URL("./__fixtures__/evidence-status-matrix.json", import.meta.url), "utf8")
 ) as MatrixFixture;
 
 const requiredCaseIds = [

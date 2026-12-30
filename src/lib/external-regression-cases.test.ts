@@ -46,7 +46,7 @@ type ExternalRegressionFixture = {
 };
 
 const fixture = JSON.parse(
-  readFileSync(new URL("../../eval/external-regression-cases.json", import.meta.url), "utf8")
+  readFileSync(new URL("./__fixtures__/external-regression-cases.json", import.meta.url), "utf8")
 ) as ExternalRegressionFixture;
 
 describe("external regression executable assertions", () => {

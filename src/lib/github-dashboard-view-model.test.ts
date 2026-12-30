@@ -70,14 +70,14 @@ describe("github dashboard view model", () => {
   });
 
   it("builds a GitHub pull URL only from a safe repository name and PR number", () => {
-    expect(buildGitHubPullUrl("RengGyu/dongo", 14)).toBe("https://github.com/RengGyu/dongo/pull/14");
+    expect(buildGitHubPullUrl("RengGyu/demo-app", 14)).toBe("https://github.com/RengGyu/demo-app/pull/14");
     expect(buildGitHubPullUrl("bad repo/name", 14)).toBeUndefined();
-    expect(buildGitHubPullUrl("RengGyu/dongo", 0)).toBeUndefined();
+    expect(buildGitHubPullUrl("RengGyu/demo-app", 0)).toBeUndefined();
   });
 
   it("maps a stale stored report to a bounded quick summary", () => {
     expect(toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 14,
       headSha: "a".repeat(40),
       createdAt: "2026-08-06T00:00:00.000Z",
@@ -95,20 +95,20 @@ describe("github dashboard view model", () => {
       checkState: "CI failed",
       primaryEvidenceState: "Some evidence linked",
       inspectFirst: "src/auth.ts",
-      githubUrl: "https://github.com/RengGyu/dongo/pull/14"
+      githubUrl: "https://github.com/RengGyu/demo-app/pull/14"
     });
   });
 
   it("uses bounded server-resolved freshness instead of treating a saved report as current", () => {
     expect(toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 14,
       freshness: "refresh_failed",
       copyEligible: false,
       report: { requirements: [] }
     }).freshness).toBe("REFRESH FAILED");
     expect(toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 14,
       freshness: "superseded",
       copyEligible: false,
@@ -123,7 +123,7 @@ describe("github dashboard view model", () => {
 
   it("uses the deterministic evidence gap as the quick-summary explanation when semantic prose differs", () => {
     const summary = toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 14,
       priority: "high",
       report: {
@@ -157,7 +157,7 @@ describe("github dashboard view model", () => {
 
   it("never exposes an internal requirement ID as the quick-summary gap", () => {
     const summary = toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 18,
       report: {
         requirements: [{ requirementId: "req_3", requirementText: "Add focused tests.", status: "partial", evidenceRefs: ["ev_1"], gaps: [] }]
@@ -170,7 +170,7 @@ describe("github dashboard view model", () => {
 
   it("marks an exhausted enhanced-analysis retry as unavailable without changing grounded evidence", () => {
     const summary = toQuickSummary({
-      repositoryFullName: "RengGyu/dongo",
+      repositoryFullName: "RengGyu/demo-app",
       pullRequestNumber: 16,
       priority: "high",
       report: {
@@ -189,10 +189,10 @@ describe("github dashboard view model", () => {
 
   it("groups saved reports under connected repositories without inventing a repository", () => {
     expect(toRepositoryWorkspaceRows(
-      [{ installationId: 1, repositoryId: 10, repositoryFullName: "RengGyu/dongo", enabled: true, analysisEnabled: true, saveReportsEnabled: true, commentEnabled: false }],
+      [{ installationId: 1, repositoryId: 10, repositoryFullName: "RengGyu/demo-app", enabled: true, analysisEnabled: true, saveReportsEnabled: true, commentEnabled: false }],
       [{ id: "report_1", repositoryId: 10, pullRequestNumber: 14, priority: "medium", createdAt: "2026-08-06T00:00:00.000Z" }, { id: "report_unknown", repositoryId: 99, pullRequestNumber: 2, priority: "high", createdAt: "2026-08-06T00:00:00.000Z" }]
     )).toEqual([
-      expect.objectContaining({ repositoryFullName: "RengGyu/dongo", reportCount: 1, commentsEnabled: false })
+      expect.objectContaining({ repositoryFullName: "RengGyu/demo-app", reportCount: 1, commentsEnabled: false })
     ]);
   });
 });

@@ -17,7 +17,7 @@ type LinkedIssueReferenceMatrix = {
 };
 
 const linkedIssueFixture = JSON.parse(
-  readFileSync(new URL("../../eval/fixtures/linked-issue-reference-matrix.json", import.meta.url), "utf8")
+  readFileSync(new URL("./__fixtures__/linked-issue-reference-matrix.json", import.meta.url), "utf8")
 ) as LinkedIssueReferenceMatrix;
 
 describe("GitHub linked issue references", () => {

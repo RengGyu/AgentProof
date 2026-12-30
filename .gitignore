@@ -11,4 +11,12 @@ codex.env
 tsconfig.tsbuildinfo
 .vercel
 supabase/.temp/
-eval/generated
+
+# local notes and generated output
+/docs/*
+!/docs/assets/
+/outputs/
+/eval/
+/.codex/
+/.superpowers/
+/mobile/store/

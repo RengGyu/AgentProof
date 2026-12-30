@@ -130,13 +130,6 @@ describe("code-keyed report copy", () => {
     expect(segments).toContainEqual({ original: "Some brand-new sentence." });
   });
 
-  it("lists every code in the review table for the user", () => {
-    const review = readFileSync(join(__dirname, "../../docs/review-requests/report-copy-ko-review.md"), "utf8");
-    const missing = [...Object.keys(REPORT_FIXED_COPY), ...Object.keys(REPORT_TEMPLATE_COPY)].filter(code => !review.includes(`\`${code}\``));
-    expect(missing).toEqual([]);
-    for (const [code, entry] of Object.entries(REPORT_FIXED_COPY) as Array<[string, FixedCopy]>) expect(review, code).toContain(entry.ko.replace(/\|/g, "\\|"));
-  });
-
   it("keeps quoted parts of a generated line verbatim", () => {
     const segments = localizeReportText("Status: failed. unit tests: FAIL InviteMemberForm.test.tsx", "ko");
     expect(segments).toEqual(["상태: 실패. ", { verbatim: "unit tests" }, ": ", { verbatim: "FAIL InviteMemberForm.test.tsx" }]);
@@ -160,16 +153,4 @@ describe("export copy (Markdown, selected-report copy, Slack)", () => {
     }
     expect(weakened).toEqual([]);
   });
-
-  it("lists every export code and template addition in the review table", () => {
-    const review = readFileSync(join(__dirname, "../../docs/review-requests/report-copy-ko-review.md"), "utf8");
-    const addendum = review.slice(review.indexOf("## 추가분"));
-    expect(addendum.length).toBeGreaterThan(0);
-    for (const [code, entry] of entries) {
-      expect(addendum, code).toContain(`\`${code}\``);
-      expect(addendum, code).toContain(entry.ko.replace(/\|/g, "\\|"));
-    }
-    for (const code of ["documentation.predicate", "static.predicate"]) expect(addendum).toContain(`\`${code}\``);
-  });
 });
-

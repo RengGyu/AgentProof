@@ -283,14 +283,10 @@ describe("resolveRuntimeReportValidation", () => {
         /import\s*\{[^}]*\bvalidateVerificationReport\b[^}]*\}\s*from\s*["'][^"']*report-validation["']/.test(source);
     });
 
-    // Offline evaluation runners and reviewer sentinels are not request,
-    // persistence, publication, or authenticated-read boundaries.
+    // Only the validator itself and the runtime boundary may call it.
     expect(lowLevelCallers).toEqual([
-      "lib/evaluation-pack.ts",
-      "lib/production-boundary-evaluation-runner.ts",
       "lib/report-runtime-validation.ts",
-      "lib/report-validation.ts",
-      "lib/reviewer-signal-sentinels.ts"
+      "lib/report-validation.ts"
     ]);
   });
 });

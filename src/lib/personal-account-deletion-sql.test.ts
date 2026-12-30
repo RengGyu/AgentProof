@@ -156,18 +156,7 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
     actual = new PGlite({ extensions: { pgcrypto } });
     await actual.exec("create role anon; create role authenticated; create role service_role; create schema extensions;");
     await actual.exec(readFileSync("supabase/migrations/202608030001_public_github_oauth_beta.sql", "utf8"));
-    for (const [file, table] of [
-      ["docs/github-app-onboarding.md", "agentproof_github_installations"],
-      ["docs/github-app-onboarding.md", "agentproof_github_onboarding_states"],
-      ["docs/github-app-webhook.md", "agentproof_analysis_jobs"],
-      ["docs/github-app-webhook.md", "agentproof_usage_records"],
-      ["docs/github-app-webhook.md", "agentproof_github_webhook_deliveries"],
-      ["docs/saved-report-storage.md", "agentproof_saved_reports"]
-    ]) {
-      const block = [...readFileSync(file, "utf8").matchAll(/```sql\n([\s\S]*?)```/g)].map(match=>match[1]).find(sql=>sql.includes(`create table if not exists ${table} (`));
-      if (!block) throw new Error(`Missing documented schema: ${table}`);
-      await actual.exec(block);
-    }
+    await actual.exec(readFileSync("supabase/base-schema.sql", "utf8"));
     for (const migration of readdirSync("supabase/migrations").filter(name=>name.endsWith(".sql")).sort()) {
       let sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
       if (migration === "202609300001_self_service_account_deletion.sql") {
@@ -221,7 +210,7 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
   });
 
   it("executes the production inspection SQL using catalog and read-only readiness checks only", async () => {
-    const sql = readFileSync("docs/account-deletion-production-check.sql", "utf8");
+    const sql = readFileSync("supabase/account-deletion-production-check.sql", "utf8");
     const statements = sql.replace(/--[^\n]*/g, "").split(";").map(value => value.trim()).filter(Boolean);
     expect(statements.length).toBeGreaterThan(0);
     for (const statement of statements) {
@@ -247,8 +236,6 @@ describe.skipIf(!modulePath)("personal deletion with repository schemas", () => 
     try {await expect(record('feedback-own')).rejects.toThrow();} finally {await actual.exec("reset role");}
     await actual.query("insert into agentproof_report_feedback(tenant_id,member_id,report_id,row_id,shown_verdict,category) select $1,$2,'feedback-own','row','unknown','other' from generate_series(1,99)",[owner.tenant_id,owner.member_id]);
     expect((await record('feedback-own')).rows[0].result).toBe('limited');
-    // Operator reading queries run as documented, against the installed schema.
-    for(const [,sql] of readFileSync("docs/report-feedback.md","utf8").matchAll(/```sql\n([\s\S]*?)```/g))expect((await actual.query(sql)).rows.length).toBeGreaterThan(0);
     for(const account of [owner,other])await actual.query("delete from agentproof_saved_reports where tenant_id=$1",[account.tenant_id]);
     await actual.query("insert into agentproof_tenant_auth_sessions(id,token_hash,tenant_id,member_id,created_at,expires_at,auth_source) values('feedback-session',repeat('5',64),$1,$2,now(),now()+interval '1 day','github')",[owner.tenant_id,owner.member_id]);
     // The deployed app does not know this table yet: the migration alone must not block its deletion flow.

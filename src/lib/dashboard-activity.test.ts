@@ -4,7 +4,7 @@ import { buildDashboardActivity } from "./dashboard-activity";
 describe("dashboard activity", () => {
   it("creates tenant-safe events from saved-report and job metadata without duplicate completion events", () => {
     const activity = buildDashboardActivity({
-      repositories: [{ repositoryId: 42, repositoryFullName: "RengGyu/dongo" }],
+      repositories: [{ repositoryId: 42, repositoryFullName: "RengGyu/demo-app" }],
       reports: [
         {
           id: "report_current",
@@ -30,7 +30,7 @@ describe("dashboard activity", () => {
           status: "completed",
           createdAt: "2026-08-06T00:55:00.000Z",
           updatedAt: "2026-08-06T01:00:00.000Z",
-          repositoryFullName: "RengGyu/dongo",
+          repositoryFullName: "RengGyu/demo-app",
           pullRequestNumber: 14,
           headShaPrefix: "aaaaaaaaaaaa",
           attempts: 1,
@@ -42,7 +42,7 @@ describe("dashboard activity", () => {
           status: "failed_retryable",
           createdAt: "2026-08-06T01:03:00.000Z",
           updatedAt: "2026-08-06T01:04:00.000Z",
-          repositoryFullName: "RengGyu/dongo",
+          repositoryFullName: "RengGyu/demo-app",
           pullRequestNumber: 15,
           headShaPrefix: "cccccccccccc",
           attempts: 2,
@@ -57,7 +57,7 @@ describe("dashboard activity", () => {
       expect.objectContaining({
         id: "job:job_failed",
         kind: "analysis_needs_attention",
-        repositoryFullName: "RengGyu/dongo",
+        repositoryFullName: "RengGyu/demo-app",
         pullRequestNumber: 15,
         state: "Needs attention",
         failure: { summary: "GitHub could not be reached. Try again shortly." }
@@ -95,7 +95,7 @@ describe("dashboard activity", () => {
         status: "queued",
         createdAt: "2026-08-06T02:00:00.000Z",
         updatedAt: "2026-08-06T02:00:00.000Z",
-        repositoryFullName: "RengGyu/dongo",
+        repositoryFullName: "RengGyu/demo-app",
         pullRequestNumber: 16,
         headShaPrefix: "dddddddddddd",
         attempts: 0,
@@ -114,11 +114,11 @@ describe("dashboard activity", () => {
   it("does not merge activity from different repositories that share a PR number and head prefix", () => {
     const activity = buildDashboardActivity({
       repositories: [
-        { repositoryId: 42, repositoryFullName: "RengGyu/dongo" },
+        { repositoryId: 42, repositoryFullName: "RengGyu/demo-app" },
         { repositoryId: 43, repositoryFullName: "RengGyu/other" }
       ],
       reports: [{
-        id: "report_dongo",
+        id: "report_demo_app",
         repositoryId: 42,
         pullRequestNumber: 14,
         headSha: "a".repeat(40),
@@ -139,7 +139,7 @@ describe("dashboard activity", () => {
       }]
     });
 
-    expect(activity.map((event) => event.id)).toEqual(["job:job_other", "report:report_dongo"]);
+    expect(activity.map((event) => event.id)).toEqual(["job:job_other", "report:report_demo_app"]);
   });
 });
 

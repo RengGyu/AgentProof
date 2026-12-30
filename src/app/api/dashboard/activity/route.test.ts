@@ -38,7 +38,7 @@ describe("GET /api/dashboard/activity", () => {
     await enqueueAnalysisJob(jobInput({
       tenantId: "tenant_a",
       pullRequestNumber: 15,
-      pullRequestUrl: "https://github.com/RengGyu/dongo/pull/15",
+      pullRequestUrl: "https://github.com/RengGyu/demo-app/pull/15",
       headSha: "b".repeat(40)
     }));
     await enqueueAnalysisJob(jobInput({
@@ -100,7 +100,7 @@ describe("GET /api/dashboard/activity", () => {
     const queued = await enqueueAnalysisJob(jobInput({
       tenantId: "tenant_a",
       pullRequestNumber: 30,
-      pullRequestUrl: "https://github.com/RengGyu/dongo/pull/30",
+      pullRequestUrl: "https://github.com/RengGyu/demo-app/pull/30",
       headSha: "d".repeat(40)
     }));
     const claim = await claimAnalysisJobById(queued.id, { now: new Date(Date.now() + 60_000) });
@@ -140,9 +140,9 @@ function jobInput(overrides: Partial<Parameters<typeof enqueueAnalysisJob>[0]> =
     action: "opened",
     installationId: 321,
     repositoryId: 100,
-    repositoryFullName: "RengGyu/dongo",
+    repositoryFullName: "RengGyu/demo-app",
     pullRequestNumber: 14,
-    pullRequestUrl: "https://github.com/RengGyu/dongo/pull/14",
+    pullRequestUrl: "https://github.com/RengGyu/demo-app/pull/14",
     headSha: "a".repeat(40),
     saveReport: true,
     comment: false,

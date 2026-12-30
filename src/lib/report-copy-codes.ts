@@ -55,7 +55,7 @@ export interface TemplateCopy<A extends string = string> {
 const fixed = (source: CopySource, en: string, ko: string): FixedCopy => ({ source, en, ko });
 const v = (verbatim: string) => ({ verbatim });
 
-/** Glossary applied to every Korean entry (also in docs/review-requests/report-copy-ko-review.md). */
+/** Glossary applied to every Korean entry. */
 export const REPORT_COPY_GLOSSARY: ReadonlyArray<readonly [string, string, string]> = [
   ["evidence", "근거", ""],
   ["requirement", "요구사항", ""],

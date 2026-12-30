@@ -3,15 +3,6 @@ import { describe, expect, it } from "vitest";
 
 const publicCopyFiles = [
   ["README", "../../README.md"],
-  ["public launch trust doc", "../../docs/public-launch-trust.md"],
-  ["support status feedback doc", "../../docs/support-status-feedback.md"],
-  ["first real PR report guide", "../../docs/first-real-pr-report.md"],
-  ["reviewer validation packet", "../../docs/reviewer-validation-packet.md"],
-  ["external PR pilot doc", "../../docs/external-pr-pilot.md"],
-  ["linked issue ingestion doc", "../../docs/linked-issue-ingestion.md"],
-  ["GitHub App onboarding doc", "../../docs/github-app-onboarding.md"],
-  ["tenant data retention doc", "../../docs/tenant-data-retention.md"],
-  ["saved report storage doc", "../../docs/saved-report-storage.md"],
   ["app metadata", "../app/layout.tsx"],
   ["home page", "../app/page.tsx"],
   ["workspace surface", "../components/AnalyzeWorkspace.tsx"],
@@ -45,24 +36,6 @@ function matchingLineContexts(source: string, pattern: RegExp): string[] {
 }
 
 describe("public launch copy boundary", () => {
-  it("keeps public setup and app copy centered on evidence verification language", () => {
-    const combined = readPublicCopySources()
-      .map(({ source }) => source)
-      .join("\n");
-
-    for (const expected of [
-      "evidence reports",
-      "verification",
-      "requirement coverage",
-      "missing proof",
-      "scope creep",
-      "re-prompt",
-      "grounded findings"
-    ]) {
-      expect(combined).toContain(expected);
-    }
-  });
-
   it("does not use broad AI review phrasing on monitored public surfaces", () => {
     for (const { label, source } of readPublicCopySources()) {
       expect(source, label).not.toMatch(/\bAI code review(?:er|ers)?\b/i);
@@ -80,106 +53,5 @@ describe("public launch copy boundary", () => {
         expect(context, `${label}: ${context}`).toMatch(limitationContext);
       }
     }
-  });
-
-  it("keeps public launch trust guidance free of unsupported market claims", () => {
-    const source = readFileSync(new URL("../../docs/public-launch-trust.md", import.meta.url), "utf8");
-
-    expect(source).toContain("Pricing language is product-owned until public launch.");
-    expect(source).toContain("Do not publish market-size, willingness-to-pay, competitor, adoption, or ROI claims unless each claim has a verified public source URL.");
-    expect(source).not.toMatch(/\b\d+%\b/);
-    expect(source).not.toMatch(/\$\d/);
-  });
-
-  it("states the durable raw-evidence and opt-in boundaries in public launch guidance", () => {
-    const source = readFileSync(new URL("../../docs/public-launch-trust.md", import.meta.url), "utf8");
-
-    for (const expected of [
-      "does not durably retain raw code evidence",
-      "Raw PR evidence is processed only as needed",
-      "raw diffs",
-      "logs",
-      "webhook payloads",
-      "tokens",
-      "evidence indexes",
-      "claims",
-      "raw re-prompt text",
-      "Commenting is a separate repo-level opt-in and is off by default",
-      "Slack summaries are optional"
-    ]) {
-      expect(source).toContain(expected);
-    }
-  });
-
-  it("keeps support and status guidance summary-only and evidence-backed", () => {
-    const source = readFileSync(new URL("../../docs/support-status-feedback.md", import.meta.url), "utf8");
-
-    for (const expected of [
-      "Support, Status, And Feedback Boundary",
-      "summary-only report",
-      "If the evidence is unavailable, say it is unavailable",
-      "`setup_blocker`",
-      "`report_usefulness`",
-      "`false_positive_or_false_confidence`",
-      "`privacy_or_retention`",
-      "`billing_or_plan`",
-      "`incident_or_status`",
-      "Status updates must not expose tenant ids",
-      "Say `unclear` when setup, report usefulness, billing, deletion, or incident evidence is incomplete"
-    ]) {
-      expect(source).toContain(expected);
-    }
-
-    for (const forbidden of [
-      /ask customers to paste raw diffs/i,
-      /full logs, full webhook payloads/i,
-      /provider customer/i,
-      /subscription id/i,
-      /payment method/i,
-      /service-role key/i,
-      /environment variable name/i
-    ]) {
-      expect(source).toMatch(forbidden);
-    }
-
-    expect(source).not.toMatch(/\bSLA\b/);
-    expect(source).not.toMatch(/\b\d+%\b/);
-    expect(source).not.toMatch(/\$\d/);
-  });
-
-  it("keeps reviewer validation outreach concrete, bounded, and bias-aware", () => {
-    const source = readFileSync(new URL("../../docs/reviewer-validation-packet.md", import.meta.url), "utf8");
-
-    for (const expected of [
-      "reviewer-1",
-      "reviewer-2",
-      "reviewer-3",
-      "ready-to-send",
-      "biased and insufficient",
-      "internal-only-biased-and-insufficient",
-      "30 seconds",
-      "summary-only",
-      "outreach prepared, reviewer usefulness still unclear",
-      "Do not count AgentProof self PRs as P0 quality proof",
-      "Do not scale the external PR pilot from five cases to twenty"
-    ]) {
-      expect(source).toContain(expected);
-    }
-
-    for (const forbidden of [
-      /raw diffs, full logs/i,
-      /private tokens/i,
-      /provider ids/i,
-      /table names/i,
-      /environment variable names/i,
-      /personal contact details/i
-    ]) {
-      expect(source).toMatch(forbidden);
-    }
-
-    expect(source).not.toMatch(/\bSLA\b/);
-    expect(source).not.toMatch(/\$\d/);
-    expect(source).not.toMatch(/customer id/i);
-    expect(source).not.toMatch(/subscription id/i);
   });
 });
