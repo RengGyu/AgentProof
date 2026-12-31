@@ -4,7 +4,7 @@
 
 **코드 변경 설명과 실제 코드가 서로 맞는지 AI로 비교하고, 근거가 된 코드 위치까지 보여 주는 웹 서비스입니다.**
 
-[사이트](https://agentproof-pearl.vercel.app) · 옛 이름은 AgentProof입니다. 저장소와 코드 곳곳에 옛 이름이 남아 있습니다.
+[사이트](https://agentproof-pearl.vercel.app) · [Build notes in English](https://checkered-popcorn-b04.notion.site/DiffEvidence-build-notes-446394a32aa28131bac8c4f50317322f) · 옛 이름은 AgentProof입니다. 저장소와 코드 곳곳에 옛 이름이 남아 있습니다.
 
 이 저장소의 코드는 대부분 Codex와 Claude가 작성했습니다. 저는 문제를 찾고, 기준을 정하고, 결과를 직접 확인했습니다. 예를 들어 분석은 화면에 머물지 않아도 계속돼야 한다고 정했고, 직접 쓰다가 "완료"인데 결과가 빠진 문제를 찾았습니다.
 
